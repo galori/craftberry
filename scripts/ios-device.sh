@@ -25,7 +25,7 @@ Commands:
   list    Show connected physical iPhones.
   run     Build, install, and launch Craftberry on the selected iPhone.
   test    Run the deterministic UI smoke test on the selected iPhone.
-  minecraft-e2e [redstone|emerald|share|weapon|armor|consumable|block|smithing|furnace|fuel|brewing|ore|crop|entity|boss|effect|biome|mechanic|enchant|structure|music-record|migration] [--fresh-world|--delete-world]
+  minecraft-e2e [redstone|emerald|share|weapon|armor|consumable|block|smithing|furnace|fuel|brewing|ore|crop|entity|boss|tameable|effect|biome|mechanic|enchant|structure|music-record|migration] [--fresh-world|--delete-world]
           Run a focused Craftberry-to-Minecraft scenario, defaulting to
           redstone. Redstone checks the .mcaddon import and activation path.
           Other scenarios import a prepared .mcworld with packs active and
@@ -44,7 +44,7 @@ Commands:
           rebuilds it, and verifies the source file and the imported texture. It
           never launches Minecraft, so it skips the world cleanup steps.
   minecraft-e2e-all [--fresh-world]
-          Run all seventeen stable acceptance scenarios sequentially. The regular .mcaddon
+          Run all eighteen stable acceptance scenarios sequentially. The regular .mcaddon
           import check runs once; the other checks use prepared .mcworlds.
           Each prepared-world check removes only its exact named test world.
           --fresh-world clears the reusable "craftberry test" world before
@@ -363,6 +363,11 @@ minecraft_e2e_on_device() {
             result_name="MinecraftBiomeE2EUITests"
             prepared_world_name="Crimson Dunes (Creative)"
             ;;
+        tameable)
+            test_selector="CraftberryUITests/MinecraftDeviceE2EUITests/testCraftberryRedstoneTameableCompanionTamesWithBoneAndFollowsOwner"
+            result_name="MinecraftRedstoneTameableCompanionE2EUITests"
+            prepared_world_name="Redstone (Creative)"
+            ;;
         mechanic)
             test_selector="CraftberryUITests/MinecraftDeviceE2EUITests/testCraftberryRedstoneCharmAppliesAndExpiresScriptedEffect"
             result_name="MinecraftRedstoneScriptedMechanicE2EUITests"
@@ -389,7 +394,7 @@ minecraft_e2e_on_device() {
             touches_minecraft="no"
             ;;
         *)
-            echo "error: unknown minecraft-e2e scenario '$scenario' (expected redstone, emerald, share, weapon, armor, consumable, block, smithing, furnace, fuel, brewing, ore, crop, entity, boss, effect, biome, mechanic, enchant, structure, music-record, or migration)." >&2
+            echo "error: unknown minecraft-e2e scenario '$scenario' (expected redstone, emerald, share, weapon, armor, consumable, block, smithing, furnace, fuel, brewing, ore, crop, entity, boss, tameable, effect, biome, mechanic, enchant, structure, music-record, or migration)." >&2
             exit 1
             ;;
     esac
@@ -495,7 +500,7 @@ minecraft_e2e_all_on_device() {
             *) echo "error: unknown flag '$1' for minecraft-e2e-all (expected --fresh-world)" >&2; exit 1 ;;
         esac
     done
-    local scenarios=(redstone emerald weapon armor consumable block smithing furnace fuel brewing ore crop entity boss mechanic enchant structure)
+    local scenarios=(redstone emerald weapon armor consumable block smithing furnace fuel brewing ore crop entity boss tameable mechanic enchant structure)
     local overall_status=0
     local first="yes"
     for scenario in "${scenarios[@]}"; do

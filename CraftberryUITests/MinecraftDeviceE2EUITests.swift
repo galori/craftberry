@@ -147,6 +147,14 @@ final class MinecraftDeviceE2EUITests: XCTestCase {
         #endif
     }
 
+    func testCraftberryRedstoneTameableCompanionTamesWithBoneAndFollowsOwner() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("This is a physical-device Minecraft acceptance test; it requires Minecraft installed on the dedicated iPhone.")
+        #else
+        try MinecraftE2EHarness(testCase: self).runPreconfiguredWorld(.redstoneTameableEntitySet, gameMode: .creative)
+        #endif
+    }
+
     func testCraftberryRedstoneCharmAppliesAndExpiresScriptedEffect() throws {
         #if targetEnvironment(simulator)
         throw XCTSkip("This is a physical-device Minecraft acceptance test; it requires Minecraft installed on the dedicated iPhone.")
@@ -822,6 +830,66 @@ extension MinecraftE2EScenario {
         ]
     )
 
+    static let redstoneTameableEntitySet = MinecraftE2EScenario(
+        launchArgument: "--ui-testing-redstone-tameable-entity-set",
+        prompt: "Generate a redstone companion tamed with bone that follows its owner",
+        projectName: "Redstone",
+        expectedCraftedItemName: "Redstone Spawn Egg",
+        behaviorPackName: "Redstone Behavior",
+        resourcePackName: "Redstone Resources",
+        craftingPlan: MinecraftCraftingPlan(
+            recipes: [
+                .init(
+                    outputName: "Redstone Spawn Egg",
+                    ingredients: [
+                        .init(searchText: "redstone ingot", resultColumn: 1, destinations: [.topCenter, .middleLeft, .middleRight, .bottomCenter]),
+                        .init(searchText: "egg", resultColumn: 1, destinations: [.middleCenter])
+                    ],
+                    beforePickupVerification: nil,
+                    afterPickupVerification: .text("Spawn"),
+                    outputDestination: firstCraftSlot,
+                    shouldResetTableAfterPickup: false
+                )
+            ],
+            finalHotbarTap: nil
+        ),
+        postCraftingSteps: [
+            MinecraftStep(name: "Set daytime for a controlled tameable test", action: .chatCommand("/time set day")),
+            MinecraftStep(name: "Clear weather for a controlled tameable test", action: .chatCommand("/weather clear")),
+            MinecraftStep(name: "Disable natural mob spawning for a deterministic tameable test", action: .chatCommand("/gamerule domobspawning false")),
+            MinecraftStep(name: "Clear prior tameable test creatures", action: .chatCommand("/kill @e[family=tameable_companion]")),
+            MinecraftStep(name: "Build a safe path from the spawn point to the owner destination", action: .chatCommand("/fill 98 79 94 114 79 96 stone")),
+            // Run 46204877882 stood the owner at 112 80 95 inside a hillside: the floor fill at y=79
+            // left the terrain above it solid, so the camera ended up buried in dirt and a walking
+            // companion had no air to follow through. Carve the two air layers the mob's 0.8-high
+            // body and the camera need, before the pedestal goes back down at 98 80 95.
+            MinecraftStep(name: "Clear the air above the path so the companion can walk to its owner", action: .chatCommand("/fill 98 80 94 114 81 96 air")),
+            MinecraftStep(name: "Place a solid, non-interactable spawn-egg target block", action: .chatCommand("/setblock 98 80 95 stone")),
+            MinecraftStep(name: "Return to the calibrated spawn-egg position", action: .chatCommand("/tp @s 100 80 95 90 45")),
+            MinecraftStep(name: "Select the crafted Redstone Spawn Egg", action: .tap(x: layout.hotbarSlot(1).x, y: layout.hotbarSlot(1).y)),
+            MinecraftStep(name: "Use the spawn egg on the nearby block", action: .tap(x: 0.5075, y: 0.265)),
+            MinecraftStep(name: "Wait for the tameable companion to spawn", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Query for the spawned tameable companion", action: .chatCommand("/testfor @e[family=tameable_companion,r=5]")),
+            MinecraftStep(name: "Confirm a tameable companion spawned", action: .assertText("Found")),
+            MinecraftStep(name: "Replace the spawn-egg slot with a bone for guaranteed taming", action: .chatCommand("/replaceitem entity @s slot.hotbar 0 bone 1")),
+            MinecraftStep(name: "Select the bone", action: .tap(x: layout.hotbarSlot(1).x, y: layout.hotbarSlot(1).y)),
+            MinecraftStep(name: "Confirm the selected item is a bone", action: .assertText("Bone")),
+            MinecraftStep(name: "Return to the calibrated tame position", action: .chatCommand("/tp @s 100 80 95 90 0")),
+            MinecraftStep(name: "Bring the companion back to the calibrated tame spot", action: .chatCommand("/tp @e[family=tameable_companion] 98 81 95")),
+            // Run 46204877882 showed a world tap on the companion does not tame it: the game drew its
+            // "Tame" action button only after the tap, the tap left it untouched (the bone stayed in
+            // the hotbar), and the same "Tame" button was still offered two seconds later. Press the
+            // button Minecraft offers, found by its own label.
+            MinecraftStep(name: "Tame the spawned companion with bone", action: .tapTextRow(x: 0.5, text: "Tame")),
+            MinecraftStep(name: "Wait for bone taming and follow behavior to activate", action: .wait(seconds: 2)),
+            // Face the companion (yaw 90 looks west along the carved path) so the follow is visible
+            // in the assertion screenshots instead of only in the distance query.
+            MinecraftStep(name: "Move the owner beyond the follow start distance", action: .chatCommand("/tp @s 112 80 95 90 0")),
+            MinecraftStep(name: "Allow the tamed companion time to follow", action: .wait(seconds: 20)),
+            MinecraftStep(name: "Query for the companion near its distant owner", action: .chatCommand("/testfor @e[family=tameable_companion,r=6]")),
+            MinecraftStep(name: "Confirm the companion followed its owner", action: .assertText("Found"))
+        ]
+    )
 
     static let redstoneMechanicSet = MinecraftE2EScenario(
         launchArgument: "--ui-testing-redstone-mechanic-set",
