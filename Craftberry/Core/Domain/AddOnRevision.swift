@@ -30,6 +30,21 @@ public extension AddOnContentNode {
         case .mechanic(let mechanic): mechanic.id
         }
     }
+
+    /// Collection name used in validation paths; the switch stays exhaustive when a kind is added.
+    var contentCollectionName: String {
+        switch self {
+        case .item: "items"
+        case .block: "blocks"
+        case .structure: "structures"
+        case .entity: "entities"
+        case .spawnRule: "spawnRules"
+        case .entityLoot: "entityLootTables"
+        case .shapedRecipe, .shapelessRecipe, .furnaceRecipe, .smithingTrimRecipe,
+             .smithingTransformRecipe, .brewingMixRecipe, .brewingContainerRecipe: "recipes"
+        case .visualResource: "visualResources"
+        }
+    }
 }
 
 // MARK: - Change summary
@@ -119,7 +134,23 @@ public enum RevisionError: LocalizedError, Equatable {
 
 // MARK: - Sidecar store
 
+public enum AddOnProjectStoreError: LocalizedError, Equatable {
+    case sidecarTooLarge(bytes: Int, limit: Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case .sidecarTooLarge(let bytes, let limit):
+            "This project file is \(bytes) bytes. Craftberry opens project files up to \(limit) bytes."
+        }
+    }
+}
+
 public enum AddOnProjectStore {
+    /// A real sidecar is tens of kilobytes; pixel art adds a few kilobytes per visual. 8 MB leaves
+    /// generous headroom while refusing a file too large to decode on a phone.
+    /// shortcut: fixed ceiling, revisit if imported pixel art grows past a few hundred visuals.
+    public static let maximumSidecarBytes = 8 * 1024 * 1024
+
     public static func sidecarURL(for projectID: UUID, in outputDirectory: URL) -> URL {
         outputDirectory
             .appending(path: projectID.uuidString.lowercased(), directoryHint: .isDirectory)
@@ -127,6 +158,10 @@ public enum AddOnProjectStore {
     }
 
     public static func load(from sidecarURL: URL) throws -> AddOnProject {
+        let size = try sidecarURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size <= maximumSidecarBytes else {
+            throw AddOnProjectStoreError.sidecarTooLarge(bytes: size, limit: maximumSidecarBytes)
+        }
         let data = try Data(contentsOf: sidecarURL)
         return try JSONDecoder().decode(AddOnProject.self, from: data)
     }

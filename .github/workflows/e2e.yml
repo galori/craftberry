@@ -46,9 +46,16 @@ concurrency:
   group: e2e-physical-device
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   e2e:
     name: Minecraft E2E on self-hosted iPhone 13 Pro
+    # No secret is injected here: the runner is a dedicated Mac that stays
+    # logged in, so its login keychain is unlocked and codesign works without
+    # a password. That keeps workflow_dispatch open on any branch, which is how
+    # the device queue runs.
     runs-on: self-hosted
     timeout-minutes: 120
     steps:
@@ -68,20 +75,12 @@ jobs:
           echo "Preparing keychain for codesign (best-effort)..."
           security list-keychains 2>&1 || true
           security show-keychain-info ~/Library/Keychains/login.keychain-db 2>&1 || true
-          # If KEYCHAIN_PASSWORD is provided as a repo secret, unlock and grant
-          # codesign access without UI prompt. This fixes errSecInternalComponent
-          # when the runner LaunchAgent runs without an unlocked login keychain.
-          if [ -n "${KEYCHAIN_PASSWORD:-}" ]; then
-            echo "Unlocking login keychain with provided password..."
-            security unlock-keychain -p "$KEYCHAIN_PASSWORD" ~/Library/Keychains/login.keychain-db 2>&1 || true
-            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" ~/Library/Keychains/login.keychain-db 2>&1 || true
-          else
-            echo "No KEYCHAIN_PASSWORD secret — attempting partition-list without password (works if keychain already unlocked in this Aqua session)..."
-            security set-key-partition-list -S apple-tool:,apple:,codesign: -s ~/Library/Keychains/login.keychain-db 2>&1 || echo "partition-list without password failed (keychain likely locked — set KEYCHAIN_PASSWORD repo secret to fix)"
-          fi
+          # No password is stored or injected. The runner is a dedicated Mac
+          # that stays logged in, so signing uses the already-unlocked login
+          # keychain. The partition-list call below is best-effort and is not
+          # required for signing here.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s ~/Library/Keychains/login.keychain-db 2>&1 || echo "set-key-partition-list wants the keychain password and was refused (expected); signing still works with the already-unlocked login keychain"
           security find-identity -v -p codesigning 2>&1 || true
-        env:
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
 
       - name: Run selected Minecraft E2E suite
         env:

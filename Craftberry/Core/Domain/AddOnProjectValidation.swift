@@ -36,6 +36,12 @@ public struct CompilationReport: Codable, Equatable, Sendable {
 }
 
 public enum AddOnProjectValidator {
+    /// Matches the limit the project factories enforce for a display name.
+    public static let maximumDisplayNameLength = 32
+    /// Comfortably above the longest identifier the generators produce (about 54), far below the
+    /// 65535-byte limit of the ZIP entry and NBT fields the identifier is written into.
+    public static let maximumContentIDLength = 64
+
     public static func validate(_ project: AddOnProject, profile: BedrockContentProfile) -> CompilationReport {
         var issues: [CompilationIssue] = []
         if project.schemaVersion != 1 && project.schemaVersion != 2 && project.schemaVersion != AddOnProject.currentSchemaVersion {
@@ -65,6 +71,16 @@ public enum AddOnProjectValidator {
                     code: "invalid_namespace",
                     path: "namespace",
                     message: "Namespaces may contain only lowercase ASCII letters, numbers, underscores, hyphens, and periods."
+                )
+            )
+        }
+        if project.displayName.count > maximumDisplayNameLength {
+            issues.append(
+                CompilationIssue(
+                    severity: .error,
+                    code: "display_name_too_long",
+                    path: "displayName",
+                    message: "Project names must be \(maximumDisplayNameLength) characters or fewer."
                 )
             )
         }
@@ -774,21 +790,30 @@ public enum AddOnProjectValidator {
         _ project: AddOnProject,
         issues: inout [CompilationIssue]
     ) {
-        let values: [(path: String, id: ContentID)] =
-            project.items.map { ("content.items.\($0.id.rawValue).id", $0.id) }
-            + project.blocks.map { ("content.blocks.\($0.id.rawValue).id", $0.id) }
-            + project.recipes.map { ("content.recipes.\($0.id.rawValue).id", $0.id) }
-            + project.shapelessRecipes.map { ("content.recipes.\($0.id.rawValue).id", $0.id) }
-            + project.visualResources.map { ("content.visualResources.\($0.id.rawValue).id", $0.id) }
-        for value in values where !isValidIdentifierSegment(value.id.rawValue) {
-            issues.append(
-                CompilationIssue(
-                    severity: .error,
-                    code: "invalid_content_id",
-                    path: value.path,
-                    message: "Content identifiers may contain only lowercase ASCII letters, numbers, underscores, hyphens, and periods."
+        // Every node kind, taken from the same source the compiler emits from, so a new kind cannot be
+        // skipped here.
+        for node in project.content {
+            let id = node.contentID
+            let path = "content.\(node.contentCollectionName).\(id.rawValue).id"
+            if !isValidIdentifierSegment(id.rawValue) {
+                issues.append(
+                    CompilationIssue(
+                        severity: .error,
+                        code: "invalid_content_id",
+                        path: path,
+                        message: "Content identifiers may contain only lowercase ASCII letters, numbers, underscores, hyphens, and periods."
+                    )
                 )
-            )
+            } else if id.rawValue.count > maximumContentIDLength {
+                issues.append(
+                    CompilationIssue(
+                        severity: .error,
+                        code: "content_id_too_long",
+                        path: path,
+                        message: "Content identifiers must be \(maximumContentIDLength) characters or fewer."
+                    )
+                )
+            }
         }
     }
 

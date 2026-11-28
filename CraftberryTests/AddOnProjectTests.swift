@@ -938,6 +938,115 @@ final class AddOnProjectTests: XCTestCase {
         )
     }
 
+    func testProjectValidationRejectsContentIdentifierLongerThanTheIdentifierLimit() throws {
+        let project = try makeSwordProject()
+        let longID = ContentID(String(repeating: "a", count: AddOnProjectValidator.maximumContentIDLength + 1))
+        let invalidProject = AddOnProject(
+            id: project.id,
+            namespace: project.namespace,
+            displayName: project.displayName,
+            packUUIDs: project.packUUIDs,
+            buildVersion: project.buildVersion,
+            targetProfileID: project.targetProfileID,
+            originalPrompt: project.originalPrompt,
+            content: project.content + [.visualResource(VisualResource(id: longID, kind: .swordPixelArt, color: .blue))]
+        )
+
+        let report = AddOnProjectValidator.validate(invalidProject, profile: .current)
+
+        XCTAssertTrue(
+            report.errors.contains { $0.code == "content_id_too_long" && $0.path == "content.visualResources.\(longID.rawValue).id" },
+            "Expected the over-long identifier to be reported, got \(report.errors.map(\.code))"
+        )
+    }
+
+    func testProjectValidationRejectsInvalidIdentifiersInEveryContentKind() throws {
+        let project = try makeSwordProject()
+        let itemID = try XCTUnwrap(project.items.first?.id)
+        let visualID = try XCTUnwrap(project.visualResources.first?.id)
+        func badID(_ index: Int) -> ContentID { ContentID("Bad ID \(index)") }
+        let entityID = badID(1)
+        // Kinds the validator skipped before this landed on the shared content list.
+        let nodes: [AddOnContentNode] = [
+            .entity(EntityDefinition(
+                id: entityID,
+                displayName: "Bad Entity",
+                health: 20,
+                movement: 0.2,
+                scale: 1,
+                spawnEggResourceID: visualID,
+                textureResourceID: visualID
+            )),
+            .spawnRule(SpawnDefinition(id: badID(2), entityID: entityID)),
+            .entityLoot(LootDefinition(id: badID(3), entityID: entityID, item: .generated(itemID), minCount: 1, maxCount: 1)),
+            .furnaceRecipe(FurnaceRecipeDefinition(
+                id: badID(4),
+                tags: ["minecraft:stone"],
+                input: .generated(itemID),
+                result: RecipeResult(item: .generated(itemID), count: 1),
+                unlock: [.generated(itemID)]
+            )),
+            .smithingTrimRecipe(SmithingTrimRecipeDefinition(
+                id: badID(5),
+                tags: ["minecraft:smithing_trim"],
+                template: .generated(itemID),
+                base: .generated(itemID),
+                addition: .generated(itemID)
+            )),
+            .smithingTransformRecipe(SmithingTransformRecipeDefinition(
+                id: badID(6),
+                tags: ["minecraft:smithing_transform"],
+                template: .generated(itemID),
+                base: .generated(itemID),
+                addition: .generated(itemID),
+                result: RecipeResult(item: .generated(itemID), count: 1)
+            )),
+            .brewingMixRecipe(BrewingMixRecipeDefinition(
+                id: badID(7),
+                tags: ["minecraft:potion"],
+                input: .generated(itemID),
+                reagent: .generated(itemID),
+                output: .generated(itemID)
+            )),
+            .brewingContainerRecipe(BrewingContainerRecipeDefinition(
+                id: badID(8),
+                tags: ["minecraft:potion"],
+                input: .generated(itemID),
+                reagent: .generated(itemID),
+                output: .generated(itemID)
+            )),
+            .structure(StructureDefinition(id: badID(9), displayName: "Bad Structure", blockID: itemID))
+        ]
+        let invalidProject = AddOnProject(
+            id: project.id,
+            namespace: project.namespace,
+            displayName: project.displayName,
+            packUUIDs: project.packUUIDs,
+            buildVersion: project.buildVersion,
+            targetProfileID: project.targetProfileID,
+            originalPrompt: project.originalPrompt,
+            content: project.content + nodes
+        )
+
+        let report = AddOnProjectValidator.validate(invalidProject, profile: .current)
+        let flagged = Set(report.errors.filter { $0.code == "invalid_content_id" }.map(\.path))
+
+        XCTAssertEqual(
+            flagged,
+            [
+                "content.entities.Bad ID 1.id",
+                "content.spawnRules.Bad ID 2.id",
+                "content.entityLootTables.Bad ID 3.id",
+                "content.recipes.Bad ID 4.id",
+                "content.recipes.Bad ID 5.id",
+                "content.recipes.Bad ID 6.id",
+                "content.recipes.Bad ID 7.id",
+                "content.recipes.Bad ID 8.id",
+                "content.structures.Bad ID 9.id"
+            ]
+        )
+    }
+
     private func makeSwordProject() throws -> AddOnProject {
         try AddOnProject.sword(
             displayName: "Azure Sword",
