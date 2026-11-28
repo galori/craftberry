@@ -5,11 +5,13 @@ on:
     paths:
       - "server/**"
       - ".github/workflows/server.yml"
+      - "Config/app-attest-bundle-versions.json"
   push:
     branches: [main]
     paths:
       - "server/**"
       - ".github/workflows/server.yml"
+      - "Config/app-attest-bundle-versions.json"
   workflow_dispatch:
     inputs:
       environment:
