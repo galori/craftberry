@@ -45,9 +45,18 @@ concurrency:
   group: e2e-physical-device
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   e2e:
     name: Minecraft E2E on self-hosted iPhone 13 Pro
+    # The self-hosted runner holds a signing keychain and a real iPhone. A
+    # workflow_dispatch can name any branch, and this job would check that
+    # branch out and run scripts/ios-device.sh from it with KEYCHAIN_PASSWORD in
+    # the environment, so only the default branch may run here. The nightly
+    # schedule fires on main.
+    if: github.ref == 'refs/heads/main'
     runs-on: self-hosted
     timeout-minutes: 120
     steps:

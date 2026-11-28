@@ -6,11 +6,14 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Unit tests (excludes E2E/UI)
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -35,6 +38,21 @@ jobs:
 
       - name: Verify Xcode project builds
         run: xcodebuild -scheme Craftberry -destination 'generic/platform=iOS' build -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Run UIKit unit tests on iOS simulator
+        # CreationViewModelTests and ExamplePromptLibraryTests are wrapped in
+        # `#if canImport(UIKit)`, so the macOS `swift test` run above skips them.
+        # Only CraftberryTests runs here: CraftberryUITests and the device E2E
+        # suites need a UI/device and stay off CI.
+        run: |
+          DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r in sorted(d) for x in d[r] if "iOS" in r and x.get("isAvailable") and "iPhone" in x["name"]))')
+          echo "Using simulator $DEVICE_ID"
+          xcodebuild test \
+            -scheme Craftberry \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -only-testing:CraftberryTests \
+            -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 
   bedrock-schema-advisory:
     name: Advisory Bedrock schema validation
