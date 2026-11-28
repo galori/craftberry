@@ -185,7 +185,7 @@ final class CreationViewModelTests: XCTestCase {
         guard case .editing = viewModel.state else {
             return XCTFail("Invalid sidecar must not replace the current screen state.")
         }
-        XCTAssertTrue(viewModel.projectFileError?.contains("migrate") == true)
+        XCTAssertTrue(viewModel.projectFileError?.lowercased().contains("migrate") == true)
         XCTAssertEqual(try Data(contentsOf: sidecarURL), originalData, "A rejected sidecar must remain recoverable.")
     }
 
