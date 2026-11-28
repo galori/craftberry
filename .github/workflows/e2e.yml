@@ -51,12 +51,15 @@ permissions:
 jobs:
   e2e:
     name: Minecraft E2E on self-hosted iPhone 13 Pro
-    # The self-hosted runner holds a signing keychain and a real iPhone. A
-    # workflow_dispatch can name any branch, and this job would check that
-    # branch out and run scripts/ios-device.sh from it with KEYCHAIN_PASSWORD in
-    # the environment, so only the default branch may run here. The nightly
-    # schedule fires on main.
-    if: github.ref == 'refs/heads/main'
+    # The self-hosted runner holds a signing keychain and a real iPhone, and a
+    # workflow_dispatch runs the workflow file from the ref it names. Any branch
+    # can therefore dispatch with KEYCHAIN_PASSWORD in reach, so every ref but
+    # main waits on the `device-runner` environment until a required reviewer
+    # approves; that is where the protection rules belong. main keeps an
+    # unprotected environment so the nightly runs unattended — do not add
+    # required reviewers to `device-runner-main`.
+    environment:
+      name: ${{ github.ref == 'refs/heads/main' && 'device-runner-main' || 'device-runner' }}
     runs-on: self-hosted
     timeout-minutes: 120
     steps:
