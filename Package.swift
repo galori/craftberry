@@ -11,9 +11,12 @@ let package = Package(
     targets: [
         .systemLibrary(name: "CSQLite", path: "Sources/CSQLite"),
         .target(name: "CraftberryCore", dependencies: ["CSQLite"], path: "Craftberry/Core"),
+        // The chat matcher lives with the device harness because MinecraftStepExecutor uses it;
+        // this target exists so `swift test` can unit-test the rule on the Mac.
+        .target(name: "MinecraftChatMatching", path: "CraftberryUITests/Support/ChatMatching"),
         .testTarget(
             name: "CraftberryTests",
-            dependencies: ["CraftberryCore", "CSQLite"],
+            dependencies: ["CraftberryCore", "CSQLite", "MinecraftChatMatching"],
             path: "CraftberryTests",
             resources: [.copy("Fixtures/GenerationV1.json"), .copy("Fixtures/AppAttest")]
         ),

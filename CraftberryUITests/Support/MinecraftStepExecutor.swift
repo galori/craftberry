@@ -70,6 +70,11 @@ final class MinecraftStepExecutor {
     private let recognizedTextCenter: (String, TimeInterval) -> CGPoint?
     private let chatScreenDetector: (TimeInterval) -> Bool
 
+    /// What the screen read before the last chat command was sent, consumed by the next
+    /// `assertText`. `nil` when no command preceded it, which keeps dialogs and tooltips matching
+    /// the whole screen the way they always did.
+    private var pendingChatBaseline: MinecraftOCRInspector.ChatBaseline?
+
     init(
         commandKeyboard: MinecraftCommandKeyboard = MinecraftCommandKeyboard(),
         ocr: MinecraftOCRInspector = MinecraftOCRInspector(),
@@ -111,6 +116,16 @@ final class MinecraftStepExecutor {
     }
 
     func execute(_ step: MinecraftPhasedStep, in minecraft: XCUIApplication, resolve: (String) -> String) -> MinecraftStepResult {
+        // A gesture moves the screen on; a baseline taken before a command no longer describes
+        // what is under the assertion. Waits and pixel reads leave the HUD alone, so the command
+        // reply is still the new text after them.
+        switch step.action {
+        case .wait, .assertText, .assertPixels, .chatCommand:
+            break
+        default:
+            pendingChatBaseline = nil
+        }
+
         switch step.action {
         case .wait(let seconds):
             Thread.sleep(forTimeInterval: seconds)
@@ -199,18 +214,9 @@ final class MinecraftStepExecutor {
             // (e.g. UI labels that differ across Minecraft releases).
             let alternatives = expected.split(separator: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             let candidates = alternatives.isEmpty ? [expected] : alternatives
-            var matched = false
-            for candidate in candidates {
-                if ocr.waitForRecognizedText(candidate, timeout: 3) {
-                    matched = true
-                    break
-                }
-            }
-            // Fallback: try the full string as a single literal (covers legacy single-value configs).
-            if !matched, candidates.count > 1, ocr.waitForRecognizedText(expected, timeout: 2) {
-                matched = true
-            }
-            guard matched else {
+            let baseline = pendingChatBaseline ?? .empty
+            pendingChatBaseline = nil
+            guard ocr.waitForChatText(candidates, baseline: baseline) else {
                 return .failure(step, reason: "OCR did not find '\(expected)' after \(step.name). Recalibrate this step if Minecraft's UI changed.")
             }
             return .success(step)
@@ -259,6 +265,11 @@ final class MinecraftStepExecutor {
     }
 
     private func sendChatCommand(_ text: String, in minecraft: XCUIApplication, step: MinecraftPhasedStep) -> MinecraftStepResult {
+        // Read the chat log before the command goes out. The next `assertText` must find its text
+        // in what appeared after this, so an identical line left by an earlier command cannot
+        // satisfy it.
+        pendingChatBaseline = ocr.chatTextBaseline()
+
         guard openChatCommandsScreen(in: minecraft) else {
             return .failure(
                 step,
