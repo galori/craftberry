@@ -280,6 +280,39 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertEqual(tappedOffsets, [CGVector(dx: 0.5, dy: 0.703)])
     }
 
+    /// Run 46198036212 reused a "craftberry test" world left in survival. A zombie killed the
+    /// player during the 45s world-load wait, the death screen covered the HUD, and all three
+    /// chat-open taps missed, so the first staging command never ran.
+    func testBlockingOverlayDismissRespawnsOnTheDeathScreen() {
+        var tappedOffsets: [CGVector] = []
+        let executor = MinecraftStepExecutor(
+            wait: { _ in },
+            tap: { _, offset in tappedOffsets.append(offset) },
+            recognizedText: { expected, _ in expected == "You Died" }
+        )
+
+        executor.dismissBlockingOverlaysIfPresent(in: XCUIApplication())
+
+        XCTAssertEqual(tappedOffsets.count, 1)
+        XCTAssertEqual(tappedOffsets[0].dx, 0.50, accuracy: 0.001)
+        XCTAssertEqual(tappedOffsets[0].dy, 0.68, accuracy: 0.001)
+    }
+
+    /// A healthy HUD must not be tapped: a stray tap here would hit the world or the chat button
+    /// while no dialog is up.
+    func testBlockingOverlayDismissLeavesAClearHudAlone() {
+        var tappedOffsets: [CGVector] = []
+        let executor = MinecraftStepExecutor(
+            wait: { _ in },
+            tap: { _, offset in tappedOffsets.append(offset) },
+            recognizedText: { _, _ in false }
+        )
+
+        executor.dismissBlockingOverlaysIfPresent(in: XCUIApplication())
+
+        XCTAssertTrue(tappedOffsets.isEmpty)
+    }
+
     func testTextRowTapUsesTheRecognizedRowAndConfiguredButtonColumn() {
         var tappedOffsets: [CGVector] = []
         let executor = MinecraftStepExecutor(

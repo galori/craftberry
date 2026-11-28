@@ -149,9 +149,11 @@ final class MinecraftE2EHarness {
         for step in slices.activation.phased(as: .config) {
             run(step, using: console)
         }
-        // Pack content errors pop the Content Log dialog over the HUD at world load; the first
-        // staging chat command cannot open chat until it is closed (crop e5b5865, biome 10dbae4).
-        executor.dismissContentLogIfPresent(in: minecraft)
+        // The world can come back with an overlay over the HUD: a pack's Content Log dialog, or
+        // the death screen when a reused world was left in survival. Neither clears itself, and
+        // the first staging chat command cannot open chat until it goes (crop e5b5865, biome
+        // 10dbae4, redstone 46198036212).
+        executor.dismissBlockingOverlaysIfPresent(in: minecraft)
         for step in slices.staging.phased(as: .config) {
             run(step, using: console)
         }
@@ -290,10 +292,9 @@ final class MinecraftE2EHarness {
         minecraft.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
         Thread.sleep(forTimeInterval: 45)
         testCase.attachScreenshot("Preconfigured world loaded in \(gameMode.rawValue) mode")
-        // Pack content errors pop the Content Log dialog over the HUD at world load; the first
-        // staging chat command cannot open chat until it is closed (crop e5b5865, biome 10dbae4,
-        // crop ace5b0b all failed here with the world rendered behind the dialog).
-        executor.dismissContentLogIfPresent(in: minecraft)
+        // Same overlays as the app-export path: Content Log at world load, or the death screen
+        // when the reused world is in survival. Either one hides the chat button.
+        executor.dismissBlockingOverlaysIfPresent(in: minecraft)
 
         MinecraftDebuggerConsole.current = console
         testCase.addTeardownBlock { MinecraftDebuggerConsole.current = nil }
