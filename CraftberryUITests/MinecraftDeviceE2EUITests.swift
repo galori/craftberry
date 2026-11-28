@@ -764,27 +764,25 @@ struct MinecraftSmithingLayout {
     let trimResultHUDSlot: MinecraftCoordinate
     let trimTemplateHotbarSlot: MinecraftCoordinate
 
-    /// Panel cells measured off the failed run 46123470566 screenshots (1170x2532 portrait
-    /// capture of the landscape UI): landscape x = capture y / height,
-    /// landscape y = 1 - capture x / width. Slot interiors measured off white-border runs:
-    /// inputs share row y 1391...1520 (centre 1455.5 -> x 0.5748), A 475...569 (centre
-    /// 519.5 -> y 0.5560), B 635...704 (centre 669.5 -> y 0.4278), C 795...890 (centre
-    /// 819.5 -> y 0.2996); result 635...764 x 1707...1836 (centre 699.5, 1771.5
-    /// -> 0.6996, 0.4021). Run 46123470566 proves the 9b5a84d swap went the wrong way:
-    /// the template tap at y 0.265 landed in the rightmost slot (netherite template
-    /// sitting in C) while A (the true template slot, ghost outline) stayed empty and
-    /// the ingot tap at y 0.539 aimed at A's edge. Bedrock order is template (A),
-    /// equipment (B), material (C) left-to-right, so template is y 0.556 and addition
-    /// y 0.300. The pixel detector was correct (result slot verified at 0.6996, 0.4021;
-    /// matched=0 because no recipe ever completed).
+    /// Panel cells measured off run 46128451816 (f5dbdb7) screenshots, 2532x1170 landscape
+    /// after rotating the 1170x2532 portrait capture. Bedrock stacks the three inputs in one
+    /// column: template on top, equipment in the middle, material at the bottom. The slot
+    /// squares are 140 px; their bright bottom/right bevels sit at y 377, 537, 697 and
+    /// x 1523, so the centres are y 307, 467, 627 (0.2624, 0.3992, 0.5359) on x 1453
+    /// (0.5739). The result square's bevels sit at y 537 and x 1839, centre (0.6987, 0.3992).
+    /// Run 46128451816 proves the order and the swap: the template tap at y 0.5560 landed in
+    /// the material cell and was rejected (smithing template back in the hotbar), the ingot
+    /// tap at y 0.2996 landed in the template cell and was rejected, and only the sword
+    /// (y 0.4278) entered the grid, in the middle cell. Result slot stayed empty, so the
+    /// matched=0 pixel assert was a true negative: region and red band were correct.
     static var measured: MinecraftSmithingLayout {
         let calibrated = MinecraftCalibratedLayout()
         return MinecraftSmithingLayout(
             smithingTableBlock: calibrated.reopenCraftingTable,
-            templateSlot: MinecraftCoordinate(x: 0.5748, y: 0.5560),
-            baseSlot: MinecraftCoordinate(x: 0.5748, y: 0.4278),
-            additionSlot: MinecraftCoordinate(x: 0.5748, y: 0.2996),
-            resultSlot: MinecraftCoordinate(x: 0.6996, y: 0.4021),
+            templateSlot: MinecraftCoordinate(x: 0.5739, y: 0.2624),
+            baseSlot: MinecraftCoordinate(x: 0.5739, y: 0.3992),
+            additionSlot: MinecraftCoordinate(x: 0.5739, y: 0.5359),
+            resultSlot: MinecraftCoordinate(x: 0.6987, y: 0.3992),
             closeButton: calibrated.closeCraftingTable,
             ingotHotbarSlot: calibrated.hotbarSlot(1),
             swordBaseHotbarSlot: calibrated.hotbarSlot(4),
@@ -852,13 +850,19 @@ struct MinecraftSmithingPlanCompiler {
             MinecraftStep(name: "Confirm smithing table interface", action: .assertText("Upgrade Gear|Smithing Table"))
         ]
 
+        // Template first: with the template cell empty the material cell returns whatever is
+        // offered to it. Run 46123470566 offered the ingot there first and got it back; once
+        // the template landed the game drew its ghost ingot in that cell. Run 46128451816
+        // offered the template to the same cell and got that back too, and its ingot tap
+        // landed in the template cell. Both runs left the material cell empty, so the result
+        // stayed empty and the matched=0 pixel assert was a true negative.
         steps += [
-            .tap("Pick the redstone ingot for \(name)", layout.ingotHotbarSlot),
-            tap("Place the redstone ingot in the smithing material slot", layout.additionSlot, missing: "smithing material slot"),
             .tap("Pick the template for \(name)", templateHotbarSlot),
             tap("Place the template for \(name)", layout.templateSlot, missing: "smithing template slot"),
             .tap("Pick the base item for \(name)", baseHotbarSlot),
             tap("Place the base item for \(name)", layout.baseSlot, missing: "smithing base slot"),
+            .tap("Pick the redstone ingot for \(name)", layout.ingotHotbarSlot),
+            tap("Place the redstone ingot in the smithing material slot", layout.additionSlot, missing: "smithing material slot"),
             MinecraftStep(name: "Wait for \(name) smithing result", action: .wait(seconds: 2)),
             pixelStep(
                 name: name == "Iron Chestplate"

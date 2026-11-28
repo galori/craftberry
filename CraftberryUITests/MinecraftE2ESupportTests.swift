@@ -266,6 +266,14 @@ final class MinecraftE2ESupportTests: XCTestCase {
         assertTap(named: "Place the template for Iron Chestplate", in: scenario.postCraftingSteps, x: templateSlot.x, y: templateSlot.y)
         assertTap(named: "Place the base item for Iron Chestplate", in: scenario.postCraftingSteps, x: baseSlot.x, y: baseSlot.y)
         assertTap(named: "Collect Iron Chestplate from the smithing result slot", in: scenario.postCraftingSteps, x: resultSlot.x, y: resultSlot.y)
+        // The material cell rejects an item offered before the template, so the flow must
+        // fill template, base, then material (runs 46123470566 and 46128451816).
+        let swordNames = scenario.postCraftingSteps.map(\.name)
+        let placeTemplate = try XCTUnwrap(swordNames.firstIndex(of: "Place the template for Redstone Sword"))
+        let placeBase = try XCTUnwrap(swordNames.firstIndex(of: "Place the base item for Redstone Sword"))
+        let placeMaterial = try XCTUnwrap(swordNames.firstIndex(of: "Place the redstone ingot in the smithing material slot"))
+        XCTAssertLessThan(placeTemplate, placeBase)
+        XCTAssertLessThan(placeBase, placeMaterial)
         let swordResult = try XCTUnwrap(scenario.postCraftingSteps.first { $0.name == "Confirm Redstone Sword in smithing result slot" })
         let trimResult = try XCTUnwrap(scenario.postCraftingSteps.first { $0.name == "Confirm redstone-trimmed chestplate in smithing result slot" })
         XCTAssertEqual(swordResult.action, .assertPixels(.redCluster(
@@ -309,10 +317,10 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let result = try XCTUnwrap(layout.resultSlot)
         XCTAssertEqual(addition.x, base.x, accuracy: 0.001)
         XCTAssertEqual(base.x, template.x, accuracy: 0.001)
-        XCTAssertTrue(addition.y < base.y && base.y < template.y,
-                      "Bedrock order is template (left), equipment, material (right): landscape y must run addition < base < template.")
-        XCTAssertEqual(result.x, 0.6996, accuracy: 0.002)
-        XCTAssertEqual(result.y, 0.4021, accuracy: 0.002)
+        XCTAssertTrue(template.y < base.y && base.y < addition.y,
+                      "Bedrock stacks the inputs template, equipment, material: landscape y must run template < base < addition.")
+        XCTAssertEqual(result.x, 0.6987, accuracy: 0.002)
+        XCTAssertEqual(result.y, 0.3992, accuracy: 0.002)
         assertTap(named: "Place the redstone ingot in the smithing material slot", in: steps, x: addition.x, y: addition.y)
     }
 
