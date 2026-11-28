@@ -43,6 +43,7 @@ public extension AddOnContentNode {
         case .shapedRecipe, .shapelessRecipe, .furnaceRecipe, .smithingTrimRecipe,
              .smithingTransformRecipe, .brewingMixRecipe, .brewingContainerRecipe: "recipes"
         case .visualResource: "visualResources"
+        case .mechanic: "mechanics"
         }
     }
 }
