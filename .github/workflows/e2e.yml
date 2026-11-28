@@ -74,10 +74,11 @@ jobs:
           echo "Preparing keychain for codesign (best-effort)..."
           security list-keychains 2>&1 || true
           security show-keychain-info ~/Library/Keychains/login.keychain-db 2>&1 || true
-          # No password is stored or injected. The login keychain is unlocked
-          # in the runner's Aqua session, so this grants codesign access without
-          # a prompt and fixes errSecInternalComponent when the LaunchAgent runs.
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s ~/Library/Keychains/login.keychain-db 2>&1 || echo "partition-list without password failed (keychain locked — unlock it in the runner's Aqua session)"
+          # No password is stored or injected. The runner is a dedicated Mac
+          # that stays logged in, so signing uses the already-unlocked login
+          # keychain. The partition-list call below is best-effort and is not
+          # required for signing here.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s ~/Library/Keychains/login.keychain-db 2>&1 || echo "set-key-partition-list wants the keychain password and was refused (expected); signing still works with the already-unlocked login keychain"
           security find-identity -v -p codesigning 2>&1 || true
 
       - name: Run selected Minecraft E2E suite
