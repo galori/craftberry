@@ -25,7 +25,7 @@ Commands:
   list    Show connected physical iPhones.
   run     Build, install, and launch Craftberry on the selected iPhone.
   test    Run the deterministic UI smoke test on the selected iPhone.
-  minecraft-e2e [redstone|emerald|share|weapon|armor|consumable|block|smithing|furnace|fuel|brewing|ore|crop|entity|boss|mechanic|enchant|structure|music-record|migration] [--fresh-world|--delete-world]
+  minecraft-e2e [redstone|emerald|share|weapon|armor|consumable|block|smithing|furnace|fuel|brewing|ore|crop|entity|boss|effect|mechanic|enchant|structure|music-record|migration] [--fresh-world|--delete-world]
           Run a focused Craftberry-to-Minecraft scenario, defaulting to
           redstone. Redstone checks the .mcaddon import and activation path.
           Other scenarios import a prepared .mcworld with packs active and
@@ -38,6 +38,8 @@ Commands:
           The mechanic scenario uses a scripted charm and observes its timed effect and expiry.
           The boss scenario verifies a health-triggered phase, a Survival attack,
           and the boss's deterministic item reward.
+          The effect scenario checks the particle burst by pixel sampling
+          when the creature spawns; its sound is played but not observed.
           The migration scenario opens a committed schema-1 sidecar, revises and
           rebuilds it, and verifies the source file and the imported texture. It
           never launches Minecraft, so it skips the world cleanup steps.
@@ -351,6 +353,11 @@ minecraft_e2e_on_device() {
             result_name="MinecraftRedstoneBossEncounterE2EUITests"
             prepared_world_name="Redstone (Creative)"
             ;;
+        effect)
+            test_selector="CraftberryUITests/MinecraftDeviceE2EUITests/testCraftberryRedstoneEffectCreatureShowsParticlesOnSpawn"
+            result_name="MinecraftRedstoneEffectCreatureE2EUITests"
+            prepared_world_name="Redstone (Creative)"
+            ;;
         mechanic)
             test_selector="CraftberryUITests/MinecraftDeviceE2EUITests/testCraftberryRedstoneCharmAppliesAndExpiresScriptedEffect"
             result_name="MinecraftRedstoneScriptedMechanicE2EUITests"
@@ -377,7 +384,7 @@ minecraft_e2e_on_device() {
             touches_minecraft="no"
             ;;
         *)
-            echo "error: unknown minecraft-e2e scenario '$scenario' (expected redstone, emerald, share, weapon, armor, consumable, block, smithing, furnace, fuel, brewing, ore, crop, entity, boss, mechanic, enchant, structure, music-record, or migration)." >&2
+            echo "error: unknown minecraft-e2e scenario '$scenario' (expected redstone, emerald, share, weapon, armor, consumable, block, smithing, furnace, fuel, brewing, ore, crop, entity, boss, effect, mechanic, enchant, structure, music-record, or migration)." >&2
             exit 1
             ;;
     esac
