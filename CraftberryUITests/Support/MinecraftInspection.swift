@@ -66,13 +66,22 @@ struct MinecraftOCRInspector {
 
     /// Reads every orientation before a chat command is sent. Minecraft keeps older chat lines on
     /// screen, so this is the watermark that stops a repeated reply from satisfying a later step.
-    func chatTextBaseline() -> ChatBaseline {
-        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return .empty }
-        var lines: [CGImagePropertyOrientation: [MinecraftOCRLine]] = [:]
-        for orientation in orientations {
-            lines[orientation] = recognizedOCRLineStates(in: image, orientation: orientation)
+    ///
+    /// Returns nil when no screenshot could be captured after three tries. Callers must not read
+    /// that as "the screen was empty": an unreadable baseline cannot prove that a later match is
+    /// new, so it must be kept distinct from `empty`.
+    func chatTextBaseline() -> ChatBaseline? {
+        for _ in 0..<3 {
+            if let image = XCUIScreen.main.screenshot().image.cgImage {
+                var lines: [CGImagePropertyOrientation: [MinecraftOCRLine]] = [:]
+                for orientation in orientations {
+                    lines[orientation] = recognizedOCRLineStates(in: image, orientation: orientation)
+                }
+                return ChatBaseline(linesByOrientation: lines)
+            }
+            usleep(100_000)
         }
-        return ChatBaseline(linesByOrientation: lines)
+        return nil
     }
 
     /// Waits for `expected` to appear in text that is new since `baseline`.

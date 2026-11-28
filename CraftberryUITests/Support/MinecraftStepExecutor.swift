@@ -70,10 +70,16 @@ final class MinecraftStepExecutor {
     private let recognizedTextCenter: (String, TimeInterval) -> CGPoint?
     private let chatScreenDetector: (TimeInterval) -> Bool
 
-    /// What the screen read before the last chat command was sent, consumed by the next
-    /// `assertText`. `nil` when no command preceded it, which keeps dialogs and tooltips matching
-    /// the whole screen the way they always did.
-    private var pendingChatBaseline: MinecraftOCRInspector.ChatBaseline?
+    /// A baseline captured before the last chat command, or why there is none. `nil` means no
+    /// command preceded the assertion, which keeps dialogs and tooltips matching the whole screen.
+    private enum PendingChatBaseline {
+        case captured(MinecraftOCRInspector.ChatBaseline)
+        /// The command went out but the screen could not be read first. An assertion cannot then
+        /// tell a reply from an older line, so it fails instead of matching everything on screen.
+        case unreadable
+    }
+
+    private var pendingChatBaseline: PendingChatBaseline?
 
     init(
         commandKeyboard: MinecraftCommandKeyboard = MinecraftCommandKeyboard(),
@@ -214,11 +220,23 @@ final class MinecraftStepExecutor {
             // (e.g. UI labels that differ across Minecraft releases).
             let alternatives = expected.split(separator: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             let candidates = alternatives.isEmpty ? [expected] : alternatives
-            let baseline = pendingChatBaseline ?? .empty
-            pendingChatBaseline = nil
+            let baseline: MinecraftOCRInspector.ChatBaseline
+            switch pendingChatBaseline {
+            case .captured(let captured):
+                baseline = captured
+            case .unreadable:
+                // Keep the marker so a retry of this step still refuses to guess.
+                return .failure(step, reason: "The screen could not be read before the command that \(step.name) checks, so its reply cannot be told apart from older chat text.")
+            case nil:
+                baseline = .empty
+            }
             guard ocr.waitForChatText(candidates, baseline: baseline) else {
+                // Keep the baseline on failure: the calibration controller can re-run this step, and
+                // the retry must stay scoped to the same command rather than fall back to the
+                // whole screen.
                 return .failure(step, reason: "OCR did not find '\(expected)' after \(step.name). Recalibrate this step if Minecraft's UI changed.")
             }
+            pendingChatBaseline = nil
             return .success(step)
         case .assertPixels(let expectation):
             let count = pixels.count(expectation) ?? -1
@@ -265,10 +283,13 @@ final class MinecraftStepExecutor {
     }
 
     private func sendChatCommand(_ text: String, in minecraft: XCUIApplication, step: MinecraftPhasedStep) -> MinecraftStepResult {
+        // A Content Log dialog covers the HUD, including the chat lines, so it has to go before the
+        // baseline is read: otherwise a reply it hides would look new once it is dismissed.
+        dismissContentLogIfPresent(in: minecraft)
         // Read the chat log before the command goes out. The next `assertText` must find its text
         // in what appeared after this, so an identical line left by an earlier command cannot
         // satisfy it.
-        pendingChatBaseline = ocr.chatTextBaseline()
+        pendingChatBaseline = ocr.chatTextBaseline().map(PendingChatBaseline.captured) ?? .unreadable
 
         guard openChatCommandsScreen(in: minecraft) else {
             return .failure(
