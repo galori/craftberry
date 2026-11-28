@@ -1135,11 +1135,14 @@ public protocol AddOnWorldExporting: Sendable {
 public enum BedrockWorldCompilationError: LocalizedError {
     case missingPack(String)
     case malformedPackManifest(String)
+    case levelTextTooLong(field: String, bytes: Int)
 
     public var errorDescription: String? {
         switch self {
         case .missingPack(let name): "The compiled add-on is missing its \(name) pack."
         case .malformedPackManifest(let name): "The compiled \(name) pack manifest is invalid."
+        case .levelTextTooLong(let field, let bytes):
+            "The world's \(field) is \(bytes) bytes long. Bedrock stores it in a 16-bit length field, so it must be \(UInt16.max) bytes or fewer."
         }
     }
 }
@@ -1178,9 +1181,17 @@ public final class BedrockWorldExporter: AddOnWorldExporting, Sendable {
 
         let worldName = "\(project.displayName) (\(gameMode.rawValue.capitalized))"
         let templateLevelData = templateEntries.first { $0.path == "level.dat" }?.data
-        let levelData = templateLevelData.map {
-            patchLevelDat($0, worldName: worldName, gameMode: gameMode)
-        } ?? makeLevelDat(project: project, profileVersion: addOn.report.profileID, gameMode: gameMode, worldName: worldName)
+        let levelData: Data
+        if let templateLevelData {
+            levelData = try patchLevelDat(templateLevelData, worldName: worldName, gameMode: gameMode)
+        } else {
+            levelData = try makeLevelDat(
+                project: project,
+                profileVersion: addOn.report.profileID,
+                gameMode: gameMode,
+                worldName: worldName
+            )
+        }
         var worldEntries = [
             ZipArchiveEntry(path: "level.dat", data: levelData),
             ZipArchiveEntry(path: "levelname.txt", data: Data(worldName.utf8)),
@@ -1190,7 +1201,7 @@ public final class BedrockWorldExporter: AddOnWorldExporting, Sendable {
         if let levelDataOld = templateEntries.first(where: { $0.path == "level.dat_old" })?.data {
             worldEntries.append(ZipArchiveEntry(
                 path: "level.dat_old",
-                data: patchLevelDat(levelDataOld, worldName: worldName, gameMode: gameMode)
+                data: try patchLevelDat(levelDataOld, worldName: worldName, gameMode: gameMode)
             ))
         }
         worldEntries += templateEntries.filter { $0.path == "world_icon.jpeg" || $0.path.hasPrefix("db/") }
@@ -1298,9 +1309,9 @@ public final class BedrockWorldExporter: AddOnWorldExporting, Sendable {
         _ data: Data,
         worldName: String,
         gameMode: BedrockWorldGameMode
-    ) -> Data {
+    ) throws -> Data {
         var patched = data
-        patched = replaceNBTString(named: "LevelName", with: worldName, in: patched)
+        patched = try replaceNBTString(named: "LevelName", with: worldName, in: patched)
         patched = replaceNBTInt(named: "GameType", with: Int32(gameMode.levelDatValue), in: patched)
         patched = replaceNBTByte(
             named: "hasBeenLoadedInCreative",
@@ -1319,7 +1330,7 @@ public final class BedrockWorldExporter: AddOnWorldExporting, Sendable {
         return patched
     }
 
-    private func replaceNBTString(named name: String, with value: String, in data: Data) -> Data {
+    private func replaceNBTString(named name: String, with value: String, in data: Data) throws -> Data {
         let prefix = nbtTagPrefix(type: 8, name: name)
         guard let range = data.range(of: prefix),
               let valueLength = data.littleEndianUInt16(at: range.upperBound) else {
@@ -1330,7 +1341,7 @@ public final class BedrockWorldExporter: AddOnWorldExporting, Sendable {
         guard valueEnd <= data.count else { return data }
         let valueData = Data(value.utf8)
         var replacement = Data()
-        replacement.appendLittleEndian(UInt16(valueData.count))
+        replacement.appendLittleEndian(try checkedNBTStringLength(bytes: valueData.count, field: name))
         replacement.append(valueData)
         var patched = data
         patched.replaceSubrange(range.upperBound..<valueEnd, with: replacement)
@@ -1415,7 +1426,7 @@ public final class BedrockWorldExporter: AddOnWorldExporting, Sendable {
         profileVersion: String,
         gameMode: BedrockWorldGameMode,
         worldName: String
-    ) -> Data {
+    ) throws -> Data {
         let version = profileVersion.split(separator: "-").last?.split(separator: ".").compactMap { Int($0) } ?? [1, 26, 30]
         let gameVersion = Array((version + [0, 0, 0]).prefix(5))
         let seedPart = Checksum.crc32(Data(project.id.uuidString.utf8))
@@ -1425,15 +1436,15 @@ public final class BedrockWorldExporter: AddOnWorldExporting, Sendable {
         var nbt = Data()
         nbt.append(10)
         nbt.appendLittleEndian(UInt16(0))
-        nbt.appendNBTString("BiomeOverride", "minecraft:plains")
+        try nbt.appendNBTString("BiomeOverride", "minecraft:plains")
         nbt.appendNBTByte("CenterMapsToOrigin", 0)
         nbt.appendNBTByte("ConfirmedPlatformLockedContent", 0)
         nbt.appendNBTInt("Difficulty", 1)
-        nbt.appendNBTString("FlatWorldLayers", "{\"biome_id\":1,\"block_layers\":[{\"block_name\":\"minecraft:bedrock\",\"count\":1},{\"block_name\":\"minecraft:dirt\",\"count\":2},{\"block_name\":\"minecraft:grass_block\",\"count\":1}],\"encoding_version\":6,\"preset_id\":\"ClassicFlat\",\"world_version\":\"version.post_1_18\"}")
+        try nbt.appendNBTString("FlatWorldLayers", "{\"biome_id\":1,\"block_layers\":[{\"block_name\":\"minecraft:bedrock\",\"count\":1},{\"block_name\":\"minecraft:dirt\",\"count\":2},{\"block_name\":\"minecraft:grass_block\",\"count\":1}],\"encoding_version\":6,\"preset_id\":\"ClassicFlat\",\"world_version\":\"version.post_1_18\"}")
         nbt.appendNBTByte("ForceGameType", 0)
         nbt.appendNBTInt("GameType", gameMode.levelDatValue)
         nbt.appendNBTByte("HasUncompleteWorldFileOnDisk", 0)
-        nbt.appendNBTString("InventoryVersion", versionString)
+        try nbt.appendNBTString("InventoryVersion", versionString)
         nbt.appendNBTByte("IsHardcore", 0)
         nbt.appendNBTByte("LANBroadcast", 0)
         nbt.appendNBTByte("LANBroadcastIntent", 0)
@@ -1452,12 +1463,12 @@ public final class BedrockWorldExporter: AddOnWorldExporting, Sendable {
         nbt.appendNBTInt("SpawnX", 0)
         nbt.appendNBTInt("SpawnY", 64)
         nbt.appendNBTInt("SpawnZ", 0)
-        nbt.appendNBTString("LevelName", worldName)
+        try nbt.appendNBTString("LevelName", worldName)
         nbt.appendNBTLong("RandomSeed", seed)
         nbt.appendNBTLong("LastPlayed", 0)
         nbt.appendNBTLong("Time", 0)
         nbt.appendNBTInt("StorageVersion", 10)
-        nbt.appendNBTString("baseGameVersion", versionString)
+        try nbt.appendNBTString("baseGameVersion", versionString)
         nbt.appendNBTListInt("lastOpenedWithVersion", gameVersion)
         nbt.appendNBTListInt("MinimumCompatibleClientVersion", gameVersion)
         nbt.appendNBTByte("hasBeenLoadedInCreative", gameMode == .creative ? 1 : 0)
@@ -1480,6 +1491,13 @@ public final class BedrockWorldExporter: AddOnWorldExporting, Sendable {
 private struct PackManifest {
     let uuid: String
     let version: [Int]
+}
+
+private func checkedNBTStringLength(bytes: Int, field: String) throws -> UInt16 {
+    guard bytes <= Int(UInt16.max) else {
+        throw BedrockWorldCompilationError.levelTextTooLong(field: field, bytes: bytes)
+    }
+    return UInt16(bytes)
 }
 
 private extension Data {
@@ -1509,11 +1527,11 @@ private extension Data {
         appendLittleEndian(UInt32(truncatingIfNeeded: raw >> 32))
     }
 
-    mutating func appendNBTString(_ name: String, _ value: String) {
+    mutating func appendNBTString(_ name: String, _ value: String) throws {
         append(8)
         appendNBTName(name)
         let data = Data(value.utf8)
-        appendLittleEndian(UInt16(data.count))
+        appendLittleEndian(try checkedNBTStringLength(bytes: data.count, field: name))
         append(data)
     }
 

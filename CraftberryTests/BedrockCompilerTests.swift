@@ -566,6 +566,57 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: first.artifact.url), try Data(contentsOf: second.artifact.url))
     }
 
+    func testOverlongDisplayNameIsRejectedInsteadOfTrappingLevelDatEncoding() throws {
+        let validProject = try makeProject()
+        let outputDirectory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: outputDirectory) }
+        let addOn = try BedrockAddOnCompiler().compile(
+            project: validProject,
+            profile: .current,
+            outputDirectory: outputDirectory
+        )
+
+        // The world name is displayName plus a mode suffix. One byte past the 16-bit length field
+        // used to trap while encoding level.dat.
+        let overlongName = String(repeating: "A", count: Int(UInt16.max) + 1)
+        let project = AddOnProject(
+            id: validProject.id,
+            namespace: validProject.namespace,
+            displayName: overlongName,
+            packUUIDs: validProject.packUUIDs,
+            buildVersion: validProject.buildVersion,
+            targetProfileID: validProject.targetProfileID,
+            originalPrompt: validProject.originalPrompt,
+            content: validProject.content
+        )
+
+        let report = AddOnProjectValidator.validate(project, profile: .current)
+        XCTAssertTrue(
+            report.errors.contains { $0.code == "display_name_too_long" },
+            "Expected the over-long display name to be reported, got \(report.errors.map(\.code))"
+        )
+
+        let existingLevelName = Data([8, 9, 0]) + Data("LevelName".utf8) + Data([5, 0]) + Data("World".utf8)
+        let templateEntries = [ZipArchiveEntry(path: "level.dat", data: existingLevelName)]
+        for entries in [[], templateEntries] {
+            XCTAssertThrowsError(
+                try BedrockWorldExporter(templateEntries: entries).compileWorld(
+                    project: project,
+                    addOn: addOn,
+                    gameMode: .creative,
+                    outputDirectory: outputDirectory
+                )
+            ) { error in
+                guard case .levelTextTooLong(let field, let bytes)? = error as? BedrockWorldCompilationError else {
+                    return XCTFail("Expected a level.dat length issue, got \(error)")
+                }
+                XCTAssertEqual(field, "LevelName")
+                XCTAssertGreaterThan(bytes, Int(UInt16.max))
+            }
+        }
+    }
+
     func testCompilerCreatesACompositeAddOnWithBothPacks() throws {
         let project = try makeProject()
         let outputDirectory = FileManager.default.temporaryDirectory

@@ -50,6 +50,108 @@ struct MinecraftOCRInspector {
         return nil
     }
 
+    /// The total budget one `assertText` chat check may spend. It polls a fresh screenshot on
+    /// every attempt and accepts a match only when two consecutive attempts read it, so a line
+    /// still being drawn cannot pass. 12s is roughly three times the old 3s single check, which
+    /// is what a render-then-settle wait costs on the dedicated iPhone 13 Pro.
+    static let chatTextBudget: TimeInterval = 12
+
+    /// What the screen's text looked like before a command was sent, per screenshot orientation.
+    /// Handed back to `waitForChatText` so the following assertion can require its text to be new.
+    struct ChatBaseline {
+        let linesByOrientation: [CGImagePropertyOrientation: [MinecraftOCRLine]]
+
+        static let empty = ChatBaseline(linesByOrientation: [:])
+    }
+
+    /// Reads every orientation before a chat command is sent. Minecraft keeps older chat lines on
+    /// screen, so this is the watermark that stops a repeated reply from satisfying a later step.
+    ///
+    /// Returns nil when no screenshot could be captured after three tries. Callers must not read
+    /// that as "the screen was empty": an unreadable baseline cannot prove that a later match is
+    /// new, so it must be kept distinct from `empty`.
+    func chatTextBaseline() -> ChatBaseline? {
+        for _ in 0..<3 {
+            if let image = XCUIScreen.main.screenshot().image.cgImage {
+                var lines: [CGImagePropertyOrientation: [MinecraftOCRLine]] = [:]
+                for orientation in orientations {
+                    lines[orientation] = recognizedOCRLineStates(in: image, orientation: orientation)
+                }
+                return ChatBaseline(linesByOrientation: lines)
+            }
+            usleep(100_000)
+        }
+        return nil
+    }
+
+    /// Waits for `expected` to appear in text that is new since `baseline`.
+    ///
+    /// Each attempt takes a fresh screenshot and re-runs OCR; nothing is cached between attempts.
+    /// An attempt that finds the phrase is not trusted on its own: the next attempt re-reads the
+    /// same orientation and the match must still be there, so OCR never decides on a chat line
+    /// that is still rendering. Every attempt's recognized text is printed when the budget runs
+    /// out, so the next miss is diagnosable from the CI log without a new run.
+    func waitForChatText(
+        _ expected: [String],
+        baseline: ChatBaseline,
+        timeout: TimeInterval = chatTextBudget
+    ) -> Bool {
+        guard !expected.isEmpty else { return true }
+        let deadline = Date().addingTimeInterval(timeout)
+        var previousMatch: (orientation: CGImagePropertyOrientation, bottom: CGFloat)?
+        var attempts: [String] = []
+
+        repeat {
+            guard let image = XCUIScreen.main.screenshot().image.cgImage else {
+                attempts.append("screenshot unavailable")
+                usleep(150_000)
+                continue
+            }
+            // Once a match is seen, only re-read the orientation that produced it; on a miss,
+            // sweep all four again so a run whose buffer flipped orientation still recovers.
+            let order = previousMatch.map { [$0.orientation] } ?? orientations
+            var attemptText: [String] = []
+            var match: (orientation: CGImagePropertyOrientation, bottom: CGFloat)?
+
+            for orientation in order {
+                let lines = recognizedOCRLineStates(in: image, orientation: orientation)
+                attemptText.append("\(orientationLabel(orientation)):\n" + lines.map(\.text).joined(separator: "\n"))
+                if let found = MinecraftChatMatching.newestMatch(
+                    for: expected,
+                    in: lines,
+                    baseline: baseline.linesByOrientation[orientation] ?? []
+                ) {
+                    match = (orientation, found.bottom)
+                    break
+                }
+            }
+            attempts.append(attemptText.joined(separator: "\n"))
+
+            if let match, let previousMatch, previousMatch.orientation == match.orientation {
+                return true
+            }
+            previousMatch = match
+            usleep(150_000)
+        } while Date() < deadline
+
+        let wanted = expected.joined(separator: " | ")
+        for (index, attempt) in attempts.enumerated() {
+            print("[MinecraftE2E] chat OCR attempt \(index + 1)/\(attempts.count) for '\(wanted)':\n\(String(attempt.prefix(2_000)))")
+        }
+        return false
+    }
+
+    private func orientationLabel(_ orientation: CGImagePropertyOrientation) -> String {
+        switch orientation {
+        case .left: "left"
+        case .right: "right"
+        case .up: "up"
+        case .down: "down"
+        case .upMirrored, .downMirrored, .leftMirrored, .rightMirrored: "mirrored"
+        @unknown default: "unknown"
+        }
+    }
+
     private func recognizedTextCenter(_ expected: String, in image: CGImage) -> CGPoint? {
         for orientation in orientations {
             let request = VNRecognizeTextRequest()
@@ -100,6 +202,10 @@ struct MinecraftOCRInspector {
     }
 
     private func recognizedLines(in image: CGImage, orientation: CGImagePropertyOrientation) -> [String] {
+        recognizedOCRLineStates(in: image, orientation: orientation).map(\.text)
+    }
+
+    private func recognizedOCRLineStates(in image: CGImage, orientation: CGImagePropertyOrientation) -> [MinecraftOCRLine] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
@@ -109,7 +215,12 @@ struct MinecraftOCRInspector {
             XCTFail("Minecraft OCR failed: \(error)")
             return []
         }
-        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+        return (request.results ?? [])
+            .compactMap { observation -> MinecraftOCRLine? in
+                guard let text = observation.topCandidates(1).first?.string else { return nil }
+                return MinecraftOCRLine(text: text, boundingBox: observation.boundingBox)
+            }
+            .sorted { $0.top < $1.top }
     }
 }
 
@@ -280,6 +391,7 @@ struct MinecraftPixelInspector {
         pixelCount(in: image, xRange: xRange, yRange: yRange, cyan: false, itemContrast: false, brown: false)
     }
 
+    // swiftlint:disable:next function_parameter_count
     private func pixelCount(
         in image: CGImage,
         xRange: ClosedRange<CGFloat>,
