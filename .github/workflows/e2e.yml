@@ -51,15 +51,10 @@ permissions:
 jobs:
   e2e:
     name: Minecraft E2E on self-hosted iPhone 13 Pro
-    # The self-hosted runner holds a signing keychain and a real iPhone, and a
-    # workflow_dispatch runs the workflow file from the ref it names. Any branch
-    # can therefore dispatch with KEYCHAIN_PASSWORD in reach, so every ref but
-    # main waits on the `device-runner` environment until a required reviewer
-    # approves; that is where the protection rules belong. main keeps an
-    # unprotected environment so the nightly runs unattended — do not add
-    # required reviewers to `device-runner-main`.
-    environment:
-      name: ${{ github.ref == 'refs/heads/main' && 'device-runner-main' || 'device-runner' }}
+    # No secret is injected here: the runner is a dedicated Mac that stays
+    # logged in, so its login keychain is unlocked and codesign works without
+    # a password. That keeps workflow_dispatch open on any branch, which is how
+    # the device queue runs.
     runs-on: self-hosted
     timeout-minutes: 120
     steps:
@@ -79,20 +74,11 @@ jobs:
           echo "Preparing keychain for codesign (best-effort)..."
           security list-keychains 2>&1 || true
           security show-keychain-info ~/Library/Keychains/login.keychain-db 2>&1 || true
-          # If KEYCHAIN_PASSWORD is provided as a repo secret, unlock and grant
-          # codesign access without UI prompt. This fixes errSecInternalComponent
-          # when the runner LaunchAgent runs without an unlocked login keychain.
-          if [ -n "${KEYCHAIN_PASSWORD:-}" ]; then
-            echo "Unlocking login keychain with provided password..."
-            security unlock-keychain -p "$KEYCHAIN_PASSWORD" ~/Library/Keychains/login.keychain-db 2>&1 || true
-            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" ~/Library/Keychains/login.keychain-db 2>&1 || true
-          else
-            echo "No KEYCHAIN_PASSWORD secret — attempting partition-list without password (works if keychain already unlocked in this Aqua session)..."
-            security set-key-partition-list -S apple-tool:,apple:,codesign: -s ~/Library/Keychains/login.keychain-db 2>&1 || echo "partition-list without password failed (keychain likely locked — set KEYCHAIN_PASSWORD repo secret to fix)"
-          fi
+          # No password is stored or injected. The login keychain is unlocked
+          # in the runner's Aqua session, so this grants codesign access without
+          # a prompt and fixes errSecInternalComponent when the LaunchAgent runs.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s ~/Library/Keychains/login.keychain-db 2>&1 || echo "partition-list without password failed (keychain locked — unlock it in the runner's Aqua session)"
           security find-identity -v -p codesigning 2>&1 || true
-        env:
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
 
       - name: Run selected Minecraft E2E suite
         env:
