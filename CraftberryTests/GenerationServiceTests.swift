@@ -860,8 +860,11 @@ final class GenerationServiceTests: XCTestCase {
                 idempotencyKey: "day-\(index)"
             ))
             XCTAssertEqual(response.statusCode, 200)
-            if index % 10 == 9 { clock.advance(by: 3_601) }
-            else { clock.advance(by: 61) }
+            if index % 10 == 9 {
+                clock.advance(by: 3_601)
+            } else {
+                clock.advance(by: 61)
+            }
         }
         let daily = await harness.service.handle(try await generationRequest(from: fixture, service: harness.service, token: harness.token, idempotencyKey: "day-limit"))
         XCTAssertEqual(daily.statusCode, 429)

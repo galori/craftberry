@@ -277,6 +277,7 @@ struct MinecraftPixelInspector {
         pixelCount(in: image, xRange: xRange, yRange: yRange, cyan: false, itemContrast: false, brown: false)
     }
 
+    // swiftlint:disable:next function_parameter_count
     private func pixelCount(
         in image: CGImage,
         xRange: ClosedRange<CGFloat>,

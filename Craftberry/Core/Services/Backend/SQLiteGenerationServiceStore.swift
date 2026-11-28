@@ -455,7 +455,7 @@ public actor SQLiteGenerationServiceStore: GenerationServiceStore {
             let result = sqlite3_exec(database, sql, nil, nil, &errorPointer)
             if result == SQLITE_OK { return }
             let baseResult = result & 0xFF
-            if (baseResult == SQLITE_BUSY || baseResult == SQLITE_LOCKED), attempts < 100 {
+            if baseResult == SQLITE_BUSY || baseResult == SQLITE_LOCKED, attempts < 100 {
                 sqlite3_free(errorPointer)
                 attempts += 1
                 Thread.sleep(forTimeInterval: 0.05)

@@ -1,5 +1,5 @@
 # SwiftLint configuration for Craftberry
-# Permissive: only warn on style, never fail CI on existing codebase.
+# Permissive rule set, run with `--strict` in CI so warnings fail the build.
 # Install with `brew install swiftlint` and run via `scripts/lint.sh` or the pre-commit hook.
 
 included:
@@ -31,13 +31,6 @@ disabled_rules:
   - vertical_whitespace
   - for_where
   - sorted_first_last
-  - large_tuple
-  - trailing_comma
-  - comma
-  - vertical_whitespace
-  - for_where
-  - identifier_name
-  - large_tuple
   - optional_data_string_conversion
   - static_over_final_class
   - empty_count
@@ -45,8 +38,6 @@ disabled_rules:
   - first_where
   - unused_declaration
   - unused_import
-  - line_length
-  - file_length
 
 # Disable all opt-in that would fail strict
 opt_in_rules: []
