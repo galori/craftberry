@@ -43,6 +43,11 @@ struct CraftberryApp: App {
             guard !trimmed.isEmpty, !trimmed.contains("$(") else { return nil }
             return URL(string: trimmed)
         }
+        do {
+            try DistributableBuildValidator().validateEndpoint(backendURL)
+        } catch {
+            fatalError("Distributable build configuration is invalid: \(error.localizedDescription)")
+        }
         let client = CachingLLMClient(
             wrapping: BackendGenerationClient(
                 baseURL: backendURL,
