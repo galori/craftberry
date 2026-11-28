@@ -377,6 +377,16 @@
       "seconds": 45
     },
     {
+      "name": "Switch the reused world to creative mode for the creative-inventory steps",
+      "action": "chatCommand",
+      "text": "/gamemode creative"
+    },
+    {
+      "name": "Wait after switching to creative mode",
+      "action": "wait",
+      "seconds": 2
+    },
+    {
       "name": "Teleport to the deterministic crafting-table staging position",
       "action": "chatCommand",
       "text": "/tp @s 100 80 95 90 45"
