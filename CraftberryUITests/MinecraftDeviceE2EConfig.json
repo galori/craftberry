@@ -245,7 +245,7 @@
       "name": "Open Available Behavior Packs",
       "action": "tapUntilText",
       "x": 0.8,
-      "y": 0.376,
+      "y": 0.19,
       "fallbackX": 0.8,
       "fallbackY": 0.31,
       "text": "Activate"
