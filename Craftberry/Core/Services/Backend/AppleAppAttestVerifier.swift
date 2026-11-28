@@ -232,6 +232,9 @@ public struct AppleAppAttestVerifier: AppAttestVerifying, Sendable {
         return try publicPoint(inCertificate: leaf)
     }
 
+    // The six inputs are the receipt, its trust anchors and the expectations
+    // an attestation must match; grouped further they stop reading as a check.
+    // swiftlint:disable:next function_parameter_count
     static func verifyAttestationReceipt(
         _ receipt: Data,
         rootCertificateDER: Data,

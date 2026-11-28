@@ -176,6 +176,17 @@ final class HardeningTests: XCTestCase {
         XCTAssertThrowsError(try validator.validate(backend: goodBackend, privacy: badPrivacy))
     }
 
+    func testDistributableValidatorEndpoints() {
+        let validator = DistributableBuildValidator()
+        let releaseEndpoint = URL(string: "https://craftberry-generation-production.gal-76f.workers.dev")!
+        XCTAssertNoThrow(try validator.validateEndpoint(releaseEndpoint))
+        XCTAssertThrowsError(try validator.validateEndpoint(nil)) { error in
+            XCTAssertEqual(error as? DistributableBuildError, .missingBackendConfiguration)
+        }
+        XCTAssertThrowsError(try validator.validateEndpoint(URL(string: "http://craftberry.cc")!))
+        XCTAssertThrowsError(try validator.validateEndpoint(URL(string: "https://")!))
+    }
+
     // MARK: - Retention
 
     func testRetentionKeepsLatestFivePerProject() {

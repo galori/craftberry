@@ -121,11 +121,23 @@ public enum DistributableBuildError: LocalizedError, Equatable {
 public struct DistributableBuildValidator: Sendable {
     public init() {}
 
+    /// Checks the generation endpoint a distributable build resolves at launch.
+    /// The bearer token is issued at runtime by App Attest enrollment, so it is not part of this check.
+    public func validateEndpoint(_ baseURL: URL?) throws {
+        guard let baseURL,
+              baseURL.scheme?.lowercased() == "https",
+              let host = baseURL.host,
+              !host.isEmpty else {
+            throw DistributableBuildError.missingBackendConfiguration
+        }
+    }
+
     public func validate(
         backend: BackendConfiguration,
         privacy: PrivacyDisclosure = .current
     ) throws {
         do {
+            try validateEndpoint(backend.baseURL)
             try backend.validateForDistributableBuild()
         } catch {
             throw DistributableBuildError.missingBackendConfiguration

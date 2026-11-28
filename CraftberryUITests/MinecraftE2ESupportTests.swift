@@ -495,13 +495,16 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertLessThan(clearIndex, craftingTableIndex)
     }
 
+    /// The Available tab shares the Behavior Packs tab strip with Active, so both taps use the same
+    /// calibrated row. Run 46172761786 measured the strip at y 0.127...0.211 and the first pack row
+    /// at y 0.244...0.385: the old y 0.376 tapped the active pack's row and never switched tabs.
     func testAvailableBehaviorPackTabRequiresAnActivateControl() throws {
         let configuration = try loadConfiguration()
         let step = try XCTUnwrap(configuration.steps.first { $0.name == "Open Available Behavior Packs" })
 
         XCTAssertEqual(
             step.action,
-            .tapUntilText(x: 0.8, y: 0.376, fallbackX: 0.8, fallbackY: 0.31, text: "Activate")
+            .tapUntilText(x: 0.8, y: 0.19, fallbackX: 0.8, fallbackY: 0.31, text: "Activate")
         )
     }
 

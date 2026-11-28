@@ -6,11 +6,14 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Unit tests (excludes E2E/UI)
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -35,6 +38,32 @@ jobs:
 
       - name: Verify Xcode project builds
         run: xcodebuild -scheme Craftberry -destination 'generic/platform=iOS' build -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Run UIKit unit tests on iOS simulator
+        # CreationViewModelTests and ExamplePromptLibraryTests are wrapped in
+        # `#if canImport(UIKit)`, so the macOS `swift test` run above skips all
+        # 21 of them. This runs the app-target CraftberryTests bundle on a
+        # simulator and never CraftberryUITests or the device E2E suites.
+        #
+        # Three suites are skipped because they already fail on iOS in main for
+        # reasons outside this change, and the macOS SwiftPM run above still
+        # exercises them: they resolve their scratch directory from the current
+        # working directory, which is "/" inside a simulator-hosted bundle, and
+        # CachingLLMClientTests checks the app's ExamplePromptLibrary against
+        # ExamplePromptResponseCache, which has no entry for three of its
+        # prompts. Follow-up work, not a CI change.
+        run: |
+          DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r in sorted(d) for x in d[r] if "iOS" in r and x.get("isAvailable") and "iPhone" in x["name"]))')
+          echo "Using simulator $DEVICE_ID"
+          xcodebuild test \
+            -scheme Craftberry \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -only-testing:CraftberryTests \
+            -skip-testing:CraftberryTests/BedrockCompilerTests \
+            -skip-testing:CraftberryTests/CachingLLMClientTests \
+            -skip-testing:CraftberryTests/PrivacyTelemetryRetentionTests \
+            -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 
   bedrock-schema-advisory:
     name: Advisory Bedrock schema validation

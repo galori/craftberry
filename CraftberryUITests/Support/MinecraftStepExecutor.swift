@@ -50,6 +50,11 @@ final class MinecraftStepExecutor {
         static let chatButton = CGVector(dx: 0.5, dy: 0.0325)
         static let commandInput = CGVector(dx: 0.495, dy: 0.935)
         static let submit = CGVector(dx: 0.9275, dy: 0.434)
+        // Close (X) control of Minecraft's Content Log History dialog, top-right of the screen.
+        // Calibrated from device screenshots where the dialog covered the HUD (crop e5b5865,
+        // biome 10dbae4, crop ace5b0b): the X sits at buffer (1102, 2385) of 1170x2532, which maps
+        // to landscape (0.94, 0.06) under the same rotation the chat button uses.
+        static let contentLogCloseButton = CGVector(dx: 0.94, dy: 0.06)
         static let maximumChatOpenAttempts = 3
         static let maximumInputFocusAttempts = 2
     }
@@ -64,6 +69,17 @@ final class MinecraftStepExecutor {
     private let recognizedText: (String, TimeInterval) -> Bool
     private let recognizedTextCenter: (String, TimeInterval) -> CGPoint?
     private let chatScreenDetector: (TimeInterval) -> Bool
+
+    /// A baseline captured before the last chat command, or why there is none. `nil` means no
+    /// command preceded the assertion, which keeps dialogs and tooltips matching the whole screen.
+    private enum PendingChatBaseline {
+        case captured(MinecraftOCRInspector.ChatBaseline)
+        /// The command went out but the screen could not be read first. An assertion cannot then
+        /// tell a reply from an older line, so it fails instead of matching everything on screen.
+        case unreadable
+    }
+
+    private var pendingChatBaseline: PendingChatBaseline?
 
     init(
         commandKeyboard: MinecraftCommandKeyboard = MinecraftCommandKeyboard(),
@@ -106,6 +122,16 @@ final class MinecraftStepExecutor {
     }
 
     func execute(_ step: MinecraftPhasedStep, in minecraft: XCUIApplication, resolve: (String) -> String) -> MinecraftStepResult {
+        // A gesture moves the screen on; a baseline taken before a command no longer describes
+        // what is under the assertion. Waits and pixel reads leave the HUD alone, so the command
+        // reply is still the new text after them.
+        switch step.action {
+        case .wait, .assertText, .assertPixels, .chatCommand:
+            break
+        default:
+            pendingChatBaseline = nil
+        }
+
         switch step.action {
         case .wait(let seconds):
             Thread.sleep(forTimeInterval: seconds)
@@ -194,20 +220,23 @@ final class MinecraftStepExecutor {
             // (e.g. UI labels that differ across Minecraft releases).
             let alternatives = expected.split(separator: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             let candidates = alternatives.isEmpty ? [expected] : alternatives
-            var matched = false
-            for candidate in candidates {
-                if ocr.waitForRecognizedText(candidate, timeout: 3) {
-                    matched = true
-                    break
-                }
+            let baseline: MinecraftOCRInspector.ChatBaseline
+            switch pendingChatBaseline {
+            case .captured(let captured):
+                baseline = captured
+            case .unreadable:
+                // Keep the marker so a retry of this step still refuses to guess.
+                return .failure(step, reason: "The screen could not be read before the command that \(step.name) checks, so its reply cannot be told apart from older chat text.")
+            case nil:
+                baseline = .empty
             }
-            // Fallback: try the full string as a single literal (covers legacy single-value configs).
-            if !matched, candidates.count > 1, ocr.waitForRecognizedText(expected, timeout: 2) {
-                matched = true
-            }
-            guard matched else {
+            guard ocr.waitForChatText(candidates, baseline: baseline) else {
+                // Keep the baseline on failure: the calibration controller can re-run this step, and
+                // the retry must stay scoped to the same command rather than fall back to the
+                // whole screen.
                 return .failure(step, reason: "OCR did not find '\(expected)' after \(step.name). Recalibrate this step if Minecraft's UI changed.")
             }
+            pendingChatBaseline = nil
             return .success(step)
         case .assertPixels(let expectation):
             let count = pixels.count(expectation) ?? -1
@@ -254,6 +283,14 @@ final class MinecraftStepExecutor {
     }
 
     private func sendChatCommand(_ text: String, in minecraft: XCUIApplication, step: MinecraftPhasedStep) -> MinecraftStepResult {
+        // A Content Log dialog covers the HUD, including the chat lines, so it has to go before the
+        // baseline is read: otherwise a reply it hides would look new once it is dismissed.
+        dismissContentLogIfPresent(in: minecraft)
+        // Read the chat log before the command goes out. The next `assertText` must find its text
+        // in what appeared after this, so an identical line left by an earlier command cannot
+        // satisfy it.
+        pendingChatBaseline = ocr.chatTextBaseline().map(PendingChatBaseline.captured) ?? .unreadable
+
         guard openChatCommandsScreen(in: minecraft) else {
             return .failure(
                 step,
@@ -288,6 +325,7 @@ final class MinecraftStepExecutor {
     }
 
     private func openChatCommandsScreen(in minecraft: XCUIApplication) -> Bool {
+        dismissContentLogIfPresent(in: minecraft)
         for attempt in 1...ChatCommandLayout.maximumChatOpenAttempts {
             tap(minecraft, ChatCommandLayout.chatButton)
             wait(2)
@@ -297,8 +335,24 @@ final class MinecraftStepExecutor {
             }
             if attempt < ChatCommandLayout.maximumChatOpenAttempts {
                 wait(1)
+                // A command that logs a content error can pop the dialog mid-run, so re-check
+                // after every missed open rather than only once before the first attempt.
+                dismissContentLogIfPresent(in: minecraft)
             }
         }
         return false
+    }
+
+    /// Dismisses Minecraft's Content Log History dialog when a pack logs content errors at world
+    /// load. The dialog covers the whole HUD (including the chat button), so the first chat
+    /// command after loading a world with pack errors fails all open attempts unless it is closed.
+    /// Seen covering the HUD at world-load on crop (e5b5865), biome (10dbae4) and crop (ace5b0b)
+    /// with the world fully rendered behind it — not a loading or keyboard-focus problem.
+    func dismissContentLogIfPresent(in minecraft: XCUIApplication) {
+        guard recognizedText("Content Log", 2) else { return }
+        onIntermediateScreenshot("Content Log dialog covering the HUD - dismissing it")
+        tap(minecraft, ChatCommandLayout.contentLogCloseButton)
+        wait(1)
+        onIntermediateScreenshot("HUD after dismissing the Content Log dialog")
     }
 }
