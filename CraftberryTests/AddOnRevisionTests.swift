@@ -67,6 +67,24 @@ final class AddOnRevisionTests: XCTestCase {
 
     // MARK: - Version increment
 
+    func testSidecarLargerThanTheSizeLimitIsRejectedBeforeDecoding() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let sidecarURL = directory.appending(path: "project.json")
+        let oversizedBytes = AddOnProjectStore.maximumSidecarBytes + 1
+        try Data(count: oversizedBytes).write(to: sidecarURL)
+
+        XCTAssertThrowsError(try AddOnProjectStore.load(from: sidecarURL)) { error in
+            guard case AddOnProjectStoreError.sidecarTooLarge(let bytes, let limit) = error else {
+                return XCTFail("Expected the size limit to reject the file, got \(error)")
+            }
+            XCTAssertEqual(bytes, oversizedBytes)
+            XCTAssertEqual(limit, AddOnProjectStore.maximumSidecarBytes)
+        }
+    }
+
     func testVersionIncrementBumpsPatch() {
         let v = VersionTriplet(major: 1, minor: 0, patch: 0)
         XCTAssertEqual(v.nextPatch(), VersionTriplet(major: 1, minor: 0, patch: 1))
