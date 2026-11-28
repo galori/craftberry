@@ -19,6 +19,7 @@
 		A1000000000000000000F101 /* EntityEffect.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F101 /* EntityEffect.swift */; };
 		A1000000000000000000F102 /* EntityEffectAssets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F102 /* EntityEffectAssets.swift */; };
 		A1000000000000000000F103 /* EntityEffectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F103 /* EntityEffectTests.swift */; };
+		A1B10E000000000000000001 /* BiomeProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B10E000000000000000001 /* BiomeProject.swift */; };
 		A10000000000000000000070 /* ProfileMigrationGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000070 /* ProfileMigrationGate.swift */; };
 		A10000000000000000000001 /* CraftberryApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* CraftberryApp.swift */; };
 		A10000000000000000000002 /* CreationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* CreationView.swift */; };
@@ -62,6 +63,7 @@
 		A10000000000000000000031 /* MinecraftCraftingPlanCompiler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* MinecraftCraftingPlanCompiler.swift */; };
 		A10000000000000000000032 /* XCTestEvidenceHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000037 /* XCTestEvidenceHelpers.swift */; };
 		A10000000000000000000033 /* MinecraftCommandKeyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000038 /* MinecraftCommandKeyboard.swift */; };
+		A1B10E000000000000000002 /* MinecraftLocateOutput.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B10E000000000000000002 /* MinecraftLocateOutput.swift */; };
 		A10000000000000000000034 /* MinecraftInspection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000039 /* MinecraftInspection.swift */; };
 		A10000000000000000000069 /* MinecraftChatMatching.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000069 /* MinecraftChatMatching.swift */; };
 		A10000000000000000000035 /* MinecraftE2EHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000040 /* MinecraftE2EHarness.swift */; };
@@ -119,6 +121,7 @@
 		A2000000000000000000F101 /* EntityEffect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntityEffect.swift; sourceTree = "<group>"; };
 		A2000000000000000000F102 /* EntityEffectAssets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntityEffectAssets.swift; sourceTree = "<group>"; };
 		A2000000000000000000F103 /* EntityEffectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntityEffectTests.swift; sourceTree = "<group>"; };
+		A2B10E000000000000000001 /* BiomeProject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiomeProject.swift; sourceTree = "<group>"; };
 		A20000000000000000000070 /* ProfileMigrationGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileMigrationGate.swift; sourceTree = "<group>"; };
 		A20000000000000000000001 /* CraftberryApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CraftberryApp.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* CreationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreationView.swift; sourceTree = "<group>"; };
@@ -167,6 +170,7 @@
 		A20000000000000000000036 /* MinecraftCraftingPlanCompiler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinecraftCraftingPlanCompiler.swift; sourceTree = "<group>"; };
 		A20000000000000000000037 /* XCTestEvidenceHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XCTestEvidenceHelpers.swift; sourceTree = "<group>"; };
 		A20000000000000000000038 /* MinecraftCommandKeyboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinecraftCommandKeyboard.swift; sourceTree = "<group>"; };
+		A2B10E000000000000000002 /* MinecraftLocateOutput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinecraftLocateOutput.swift; sourceTree = "<group>"; };
 		A20000000000000000000039 /* MinecraftInspection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinecraftInspection.swift; sourceTree = "<group>"; };
 		A20000000000000000000069 /* MinecraftChatMatching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMatching/MinecraftChatMatching.swift; sourceTree = "<group>"; };
 		A20000000000000000000040 /* MinecraftE2EHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinecraftE2EHarness.swift; sourceTree = "<group>"; };
@@ -281,6 +285,7 @@
 				A20000000000000000000056 /* AddOnRevision.swift */,
 				A20000000000000000000068 /* MusicRecordProject.swift */,
 				A2000000000000000000F101 /* EntityEffect.swift */,
+				A2B10E000000000000000001 /* BiomeProject.swift */,
 			);
 			path = Core/Domain;
 			sourceTree = "<group>";
@@ -348,6 +353,7 @@
 				D9F8424A66C447D3841D7DF1 /* MinecraftFurnacePlanCompiler.swift */,
 				A20000000000000000000037 /* XCTestEvidenceHelpers.swift */,
 				A20000000000000000000038 /* MinecraftCommandKeyboard.swift */,
+				A2B10E000000000000000002 /* MinecraftLocateOutput.swift */,
 				A20000000000000000000039 /* MinecraftInspection.swift */,
 				A20000000000000000000069 /* MinecraftChatMatching.swift */,
 				A20000000000000000000040 /* MinecraftE2EHarness.swift */,
@@ -603,6 +609,7 @@
 				A1000000000000000000F102 /* EntityEffectAssets.swift in Sources */,
 				A10000000000000000000068 /* MusicRecordProject.swift in Sources */,
 				A1000000000000000000F101 /* EntityEffect.swift in Sources */,
+				A1B10E000000000000000001 /* BiomeProject.swift in Sources */,
 				A10000000000000000000070 /* ProfileMigrationGate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -643,6 +650,7 @@
 				08248B5E06324396858B5B6B /* MinecraftFurnacePlanCompiler.swift in Sources */,
 				A10000000000000000000032 /* XCTestEvidenceHelpers.swift in Sources */,
 				A10000000000000000000033 /* MinecraftCommandKeyboard.swift in Sources */,
+				A1B10E000000000000000002 /* MinecraftLocateOutput.swift in Sources */,
 				A10000000000000000000034 /* MinecraftInspection.swift in Sources */,
 				A10000000000000000000069 /* MinecraftChatMatching.swift in Sources */,
 				A10000000000000000000035 /* MinecraftE2EHarness.swift in Sources */,

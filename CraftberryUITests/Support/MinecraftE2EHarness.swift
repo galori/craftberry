@@ -310,7 +310,8 @@ final class MinecraftE2EHarness {
         // Same late first-run dialog as the app-export path: it covered the world list in run
         // 46339510291, where the imported world was then reported missing.
         ensureWorldListVisible(in: minecraft, reopeningWithWorldListStep: slices.worldListOpenStep)
-        let visibleWorldName = scenario.preconfiguredWorldName(for: gameMode)
+        // The tile truncates long titles ("Crimson Dunes (Creativ…"), so match the project-name prefix.
+        let visibleWorldName = scenario.projectName
         testCase.attachScreenshot("World list before opening the imported world")
         // Minecraft's 3-column world grid ignores a tap on the name row (it reports success but
         // stays on PLAY); tapping the tile thumbnail opens the world. The imported world is the

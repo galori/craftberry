@@ -27,6 +27,7 @@ public extension AddOnContentNode {
         case .brewingContainerRecipe(let recipe): recipe.id
         case .visualResource(let resource): resource.id
         case .structure(let structure): structure.id
+        case .biome(let biome): biome.id
         case .mechanic(let mechanic): mechanic.id
         }
     }
@@ -37,6 +38,7 @@ public extension AddOnContentNode {
         case .item: "items"
         case .block: "blocks"
         case .structure: "structures"
+        case .biome: "biomes"
         case .entity: "entities"
         case .spawnRule: "spawnRules"
         case .entityLoot: "entityLootTables"
@@ -85,6 +87,7 @@ public struct ChangeSummary: Equatable, Sendable {
         case .brewingContainerRecipe(let v): return "brewingContainerRecipe:\(v.id.rawValue)"
         case .visualResource(let v): return "visualResource:\(v.id.rawValue)"
         case .structure(let v): return "structure:\(v.id.rawValue)"
+        case .biome(let v): return "biome:\(v.id.rawValue)"
         case .mechanic(let v): return "mechanic:\(v.id.rawValue)"
         }
     }

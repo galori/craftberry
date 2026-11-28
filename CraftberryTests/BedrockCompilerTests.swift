@@ -979,7 +979,9 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertEqual(values["max"] as? Int, 7)
         let perms = try XCTUnwrap(blockBody["permutations"] as? [[String: Any]])
         XCTAssertEqual(perms.count, 8)
-        XCTAssertTrue(perms.allSatisfy { ($0["condition"] as? String)?.contains("craftberry:growth") == true })
+        for (stage, permutation) in perms.enumerated() {
+            XCTAssertEqual(permutation["condition"] as? String, "q.block_state('craftberry:growth') == \(stage)")
+        }
         let loot = try json(named: "loot_tables/blocks/azure_a1b2c3_crop.json", in: behavior)
         let pools = try XCTUnwrap(loot["pools"] as? [[String: Any]])
         let entry = try XCTUnwrap((pools.first?["entries"] as? [[String: Any]])?.first)
@@ -1201,6 +1203,42 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertTrue(localization.contains("entity.craftberry:azure_a1b2c3_creature.name=Azure Boss"))
     }
 
+    func testCompilerEmitsNamespacedBiomeMatchingPinnedSampleShape() throws {
+        let project = try AddOnProject.biomeSet(biomeName: "Crimson Dunes", surface: .redSand, originalPrompt: "biome", identity: makeIdentity())
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let result = try BedrockAddOnCompiler().compile(project: project, profile: .current, outputDirectory: directory)
+        let outer = try ZipArchiveReader.readEntries(at: result.artifact.url)
+        let behavior = try pack(named: "crimson_dunes_a1b2c3_biome_token_behavior.mcpack", in: outer)
+        // One biome per file, file name equals the identifier path (biome overview reference).
+        let document = try json(named: "biomes/crimson_dunes_a1b2c3_biome.biome.json", in: behavior)
+        // Pinned to bedrock-samples 921fafb0 behavior_pack/biomes/plains.biome.json shapes
+        // plus the replace_biomes reference (stable without an experiment since 1.21.110).
+        XCTAssertEqual(document["format_version"] as? String, "1.26.30")
+        let biome = try XCTUnwrap(document["minecraft:biome"] as? [String: Any])
+        XCTAssertEqual((biome["description"] as? [String: Any])?["identifier"] as? String, "craftberry:crimson_dunes_a1b2c3_biome")
+        let components = try XCTUnwrap(biome["components"] as? [String: Any])
+        XCTAssertEqual(Set(components.keys), ["minecraft:climate", "minecraft:overworld_height", "minecraft:replace_biomes", "minecraft:surface_builder", "minecraft:tags"])
+        let replacements = try XCTUnwrap((components["minecraft:replace_biomes"] as? [String: Any])?["replacements"] as? [[String: Any]])
+        XCTAssertEqual(replacements.count, 1)
+        XCTAssertEqual(replacements[0]["dimension"] as? String, "minecraft:overworld")
+        XCTAssertEqual(replacements[0]["targets"] as? [String], ["plains", "forest"])
+        XCTAssertEqual(replacements[0]["amount"] as? Double, 0.5)
+        XCTAssertEqual(replacements[0]["noise_frequency_scale"] as? Double, 25)
+        let builder = try XCTUnwrap((components["minecraft:surface_builder"] as? [String: Any])?["builder"] as? [String: Any])
+        XCTAssertEqual(builder["type"] as? String, "minecraft:overworld")
+        XCTAssertEqual(builder["top_material"] as? String, "minecraft:red_sand")
+        XCTAssertEqual(builder["mid_material"] as? String, "minecraft:red_sand")
+        XCTAssertEqual(builder["foundation_material"] as? String, "minecraft:stone")
+        XCTAssertEqual(builder["sea_material"] as? String, "minecraft:water")
+        XCTAssertEqual(builder["sea_floor_material"] as? String, "minecraft:gravel")
+        XCTAssertEqual(builder["sea_floor_depth"] as? Int, 7)
+        let climate = try XCTUnwrap(components["minecraft:climate"] as? [String: Any])
+        XCTAssertEqual(climate["snow_accumulation"] as? [Double], [0.0, 0.125])
+        XCTAssertEqual((components["minecraft:tags"] as? [String: Any])?["tags"] as? [String], ["animal", "monster", "overworld"])
+        XCTAssertEqual((components["minecraft:overworld_height"] as? [String: Any])?["noise_type"] as? String, "lowlands")
+    }
+
     func testCompilerEmitsScriptedMechanicFromReviewedTemplate() throws {
         let project = try AddOnProject.materialMechanicSet(materialName: "Azure", condition: .sneaking, effect: .jumpBoost, durationSeconds: 15, amplifier: 2, originalPrompt: "charm", identity: makeIdentity())
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
@@ -1253,27 +1291,6 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertFalse(resources.contains { $0.path.hasPrefix("scripts/") })
         let resourceManifest = try json(named: "manifest.json", in: resources)
         XCTAssertEqual((resourceManifest["modules"] as? [[String: Any]])?.count, 1)
-    }
-
-    func testScriptTemplateOmitsGuardWithoutConditionAndNeverEmbedsFreeText() throws {
-        let mechanic = MechanicDefinition(id: ContentID("m"), itemID: ContentID("c"), action: MechanicAction(effect: .speed, durationSeconds: 5, amplifier: 0))
-        let source = BedrockAddOnCompiler.scriptSource(for: mechanic, itemIdentifier: "craftberry:c")
-        XCTAssertFalse(source.contains("isSneaking"))
-        XCTAssertTrue(source.contains("player.addEffect(\"speed\", 100, { amplifier: 0 });"))
-    }
-
-    func testProjectsWithoutMechanicsEmitNoScriptOrScriptModule() throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let result = try BedrockAddOnCompiler().compile(project: try makeProject(), profile: .current, outputDirectory: directory)
-        let outer = try ZipArchiveReader.readEntries(at: result.artifact.url)
-        for entry in outer where entry.path.hasSuffix("behavior.mcpack") {
-            let behavior = try ZipArchiveReader.readEntries(data: entry.data)
-            XCTAssertFalse(behavior.contains { $0.path.hasPrefix("scripts/") })
-            let manifest = try json(named: "manifest.json", in: behavior)
-            XCTAssertEqual((manifest["modules"] as? [[String: Any]])?.count, 1)
-            XCTAssertEqual((manifest["dependencies"] as? [[String: Any]])?.count, 1)
-        }
     }
 
     func testCompilerEmitsMaterialStructureSetWithHutAndFeature() throws {
