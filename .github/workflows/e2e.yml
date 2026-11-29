@@ -41,29 +41,64 @@ on:
           - structure
           - music-record
           - migration
-
-# Only one E2E run at a time — the single iPhone 13 Pro cannot parallelize.
-concurrency:
-  group: e2e-physical-device
-  cancel-in-progress: false
+      devices:
+        description: Which device lanes to run
+        required: true
+        type: choice
+        default: iphone-13-pro
+        options:
+          - iphone-13-pro
+          - iphone-se
+          - both
 
 permissions:
   contents: read
 
 jobs:
+  # Builds the matrix so a single dispatch can run one lane or both. The
+  # default is the 13 Pro alone, which keeps scheduled runs and the device
+  # queue behaving exactly as before.
+  lanes:
+    name: Select device lanes
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+    steps:
+      - id: pick
+        env:
+          REQUESTED: ${{ github.event.inputs.devices || 'iphone-13-pro' }}
+        run: |
+          pro='{"label":"iphone-13-pro","runner":"device-13pro","device_id":"00008110-001E745C1462801E"}'
+          se='{"label":"iphone-se","runner":"device-se","device_id":"00008110-001E68C2368A601E"}'
+          case "$REQUESTED" in
+            both)          matrix="[$pro,$se]" ;;
+            iphone-se)     matrix="[$se]" ;;
+            *)             matrix="[$pro]" ;;
+          esac
+          echo "matrix={\"include\":$matrix}" >> "$GITHUB_OUTPUT"
+
   e2e:
-    name: Minecraft E2E on self-hosted iPhone 13 Pro
+    name: E2E on ${{ matrix.label }}
+    needs: lanes
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.lanes.outputs.matrix) }}
+    # One run per device. Two devices may run at the same time; a device never
+    # runs two scenarios at once.
+    concurrency:
+      group: e2e-${{ matrix.label }}
+      cancel-in-progress: false
     # No secret is injected here: the runner is a dedicated Mac that stays
     # logged in, so its login keychain is unlocked and codesign works without
     # a password. That keeps workflow_dispatch open on any branch, which is how
     # the device queue runs.
-    runs-on: self-hosted
+    runs-on: [self-hosted, "${{ matrix.runner }}"]
     timeout-minutes: 120
     env:
-      # Pin the dedicated test phone. The runner host can have a second iPhone
-      # plugged in for personal use, and scripts/ios-device.sh refuses to guess
-      # when more than one is attached.
-      DEVICE_ID: "00008110-001E745C1462801E"
+      # One runner per device, and the device pinned for that lane. A runner
+      # with a second iPhone attached would otherwise make ios-device.sh refuse
+      # to guess.
+      DEVICE_ID: ${{ matrix.device_id }}
     steps:
       - uses: actions/checkout@v4
 
@@ -110,16 +145,16 @@ jobs:
         run: |
           # shortcut: one line per run (the full suite is one line), not per scenario.
           if [[ "$GITHUB_EVENT_NAME" == "schedule" || "$E2E_SUITE" == "full" ]]; then
-            echo "- $RESULT: full suite" >> "$GITHUB_STEP_SUMMARY"
+            echo "- ${{ matrix.label }} — $RESULT: full suite" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "- $RESULT: $E2E_SCENARIO" >> "$GITHUB_STEP_SUMMARY"
+            echo "- ${{ matrix.label }} — $RESULT: $E2E_SCENARIO" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload xcresult bundles
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-xcresults
+          name: e2e-xcresults-${{ matrix.label }}
           path: .build/ios-device/*.xcresult
           if-no-files-found: warn
           retention-days: 7
