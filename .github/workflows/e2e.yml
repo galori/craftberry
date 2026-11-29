@@ -88,10 +88,12 @@ jobs:
     concurrency:
       group: e2e-${{ matrix.label }}
       cancel-in-progress: false
-    # No secret is injected here: the runner is a dedicated Mac that stays
-    # logged in, so its login keychain is unlocked and codesign works without
-    # a password. That keeps workflow_dispatch open on any branch, which is how
-    # the device queue runs.
+    # The runner is a dedicated Mac that stays logged in, but its login keychain
+    # still refuses codesign to a launchd job unless the job unlocks it. The
+    # password comes from the KEYCHAIN_PASSWORD repo secret. Only the owner
+    # dispatches this workflow; a dispatch runs the branch's own copy, so a
+    # write-access collaborator could read that secret. That trade is accepted
+    # to keep the device queue unattended.
     runs-on: [self-hosted, "${{ matrix.runner }}"]
     timeout-minutes: 120
     env:
@@ -112,16 +114,20 @@ jobs:
           echo "Device check done."
 
       - name: Unlock keychain for codesign
+        env:
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
-          echo "Preparing keychain for codesign (best-effort)..."
+          echo "Preparing keychain for codesign..."
           security list-keychains 2>&1 || true
-          security show-keychain-info ~/Library/Keychains/login.keychain-db 2>&1 || true
-          # No password is stored or injected. The runner is a dedicated Mac
-          # that stays logged in, so signing uses the already-unlocked login
-          # keychain. The partition-list call below is best-effort and is not
-          # required for signing here.
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s ~/Library/Keychains/login.keychain-db 2>&1 || echo "set-key-partition-list wants the keychain password and was refused (expected); signing still works with the already-unlocked login keychain"
-          security find-identity -v -p codesigning 2>&1 || true
+          if [ -z "${KEYCHAIN_PASSWORD:-}" ]; then
+            echo "::error::KEYCHAIN_PASSWORD is not set. codesign cannot open the login keychain from a launchd job without it."
+            exit 1
+          fi
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$HOME/Library/Keychains/login.keychain-db"
+          # Grant codesign permanent access to the signing key so later builds
+          # in this job do not prompt. Output is summarised, not printed.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$HOME/Library/Keychains/login.keychain-db" >/dev/null 2>&1
+          security find-identity -v -p codesigning 2>&1 | tail -3
 
       - name: Run selected Minecraft E2E suite
         env:
