@@ -204,16 +204,20 @@ testPartialWorldContentsListingFailureAbortsBeforeMutation() {
     assert_exists "$CASE_ROOT/behavior_packs/target"
 }
 
-testUnreadableWorldTitlesAbortExactCleanup() {
+testUnreadableWorldTitlesSkipInsteadOfAborting() {
+    # An entry whose title cannot be read can never equal an exact target, so it is
+    # skipped with a warning and never deleted. The rest of the cleanup proceeds.
     create_fixture
     FAKE_FAIL_GET_PATH="$WORLD_PATH/other/levelname.txt"
-    expect_cleanup_failure "unreadable unrelated world title"
-    assert_exists "$CASE_ROOT/minecraftWorlds/target"
+    expect_cleanup_success "unreadable unrelated world title"
+    assert_missing "$CASE_ROOT/minecraftWorlds/target"
     assert_exists "$CASE_ROOT/minecraftWorlds/other"
 
+    # When the target's own title is unreadable it cannot be matched, so nothing is
+    # deleted and the cleanup still exits cleanly rather than blocking every run.
     create_fixture
     FAKE_FAIL_GET_PATH="$WORLD_PATH/target/levelname.txt"
-    expect_cleanup_failure "unreadable target world title"
+    expect_cleanup_success "unreadable target world title"
     assert_exists "$CASE_ROOT/minecraftWorlds/target"
 }
 
@@ -339,8 +343,8 @@ testPartialResourcePackListingFailureAbortsBeforeMutation
 echo "PASS: partial resource-pack listing failure"
 testPartialWorldContentsListingFailureAbortsBeforeMutation
 echo "PASS: partial world-content listing failure"
-testUnreadableWorldTitlesAbortExactCleanup
-echo "PASS: unreadable world title"
+testUnreadableWorldTitlesSkipInsteadOfAborting
+echo "PASS: unreadable world title is skipped, not fatal"
 testMissingPackReferenceFilesAreEmptyLists
 echo "PASS: absent pack-reference files"
 testEmptyOrWhitespacePackReferencesAbortCleanup
