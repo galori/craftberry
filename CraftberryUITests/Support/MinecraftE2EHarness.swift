@@ -394,6 +394,110 @@ final class MinecraftE2EHarness {
         throw MinecraftE2EError.unavailableElement("Minecraft share destination")
     }
 
+    /// Saved-project profile migration, run app-only.
+    ///
+    /// The four requirements of this scenario are facts about files: an older sidecar
+    /// opens, a revision rebuilds and exports, the opened sidecar keeps its bytes, and
+    /// the rebuilt pack still carries the imported texture. A physical-device UI test
+    /// cannot read the app's container, so the app publishes those facts as one
+    /// accessibility label computed from the bytes it actually wrote and read.
+    func runLegacyProjectMigration() throws {
+        let configuration = try loadConfiguration()
+        guard configuration.enabled else {
+            throw XCTSkip("This is a physical-device acceptance test. Calibrate and enable MinecraftDeviceE2EConfig.json before running it on the dedicated iPhone.")
+        }
+        guard let migration = configuration.migration else {
+            throw MinecraftE2EError.missingResource
+        }
+
+        let craftberry = XCUIApplication()
+        craftberry.launchArguments = [
+            "--ui-testing",
+            "--ui-testing-open-legacy-project",
+            "--ui-testing-revision-flow"
+        ]
+        craftberry.launch()
+
+        // 1) The older sidecar opens: the app reaches its ready state, shows no failure
+        // card, and reports the schema version it read from the fixture itself.
+        XCTAssertTrue(
+            testCase.waitForAppElement("craftberry.state.ready", in: craftberry, timeout: 8),
+            "The older saved project did not open on the device."
+        )
+        XCTAssertFalse(
+            craftberry.descendants(matching: .any)["craftberry.state.failed"].exists,
+            "The older saved project opened with an error."
+        )
+        XCTAssertTrue(
+            craftberry.staticTexts[migration.fixtureDisplayName].waitForExistence(timeout: 2),
+            "The opened project is not the fixture's \(migration.fixtureDisplayName)."
+        )
+        testCase.attachAccessibilityTree("Older project opened", app: craftberry)
+        try assertEvidence(
+            "craftberry.migration.open",
+            in: craftberry,
+            contains: ["schema=\(migration.fixtureSchemaVersion)"],
+            timeout: 2
+        )
+
+        // 2) Revise and rebuild through the same controls the app tests use.
+        craftberry.buttons["craftberry.reviseProject"].tap()
+        let revisionPrompt = craftberry.textViews["craftberry.revisionPrompt"]
+        XCTAssertTrue(revisionPrompt.waitForExistence(timeout: 3))
+        revisionPrompt.tap()
+        revisionPrompt.typeText(migration.revisionPrompt)
+        craftberry.buttons["craftberry.dismissRevisionKeyboard"].tap()
+        craftberry.buttons["craftberry.applyRevision"].tap()
+        XCTAssertTrue(
+            testCase.waitForAppElement("craftberry.state.built", in: craftberry, timeout: 12),
+            "The revision did not finish building on the device."
+        )
+        XCTAssertTrue(
+            craftberry.staticTexts[migration.revisedDisplayName].waitForExistence(timeout: 2),
+            "The revision did not produce \(migration.revisedDisplayName)."
+        )
+
+        // 3) and 4) The source sidecar kept its bytes, the pack identity survived, and
+        // the rebuilt resource pack carries the fixture's imported pixels byte for byte.
+        try assertEvidence(
+            "craftberry.migration.revised",
+            in: craftberry,
+            contains: [
+                "schema=\(migration.fixtureSchemaVersion)",
+                "original-intact=true",
+                "texture-in-build=true",
+                "packs-stable=true",
+                "version=\(migration.expectedBuildVersion)"
+            ],
+            timeout: 3
+        )
+        testCase.attachAccessibilityTree("Revision evidence published", app: craftberry)
+
+        craftberry.buttons["craftberry.exportToMinecraft"].tap()
+        XCTAssertTrue(
+            craftberry.descendants(matching: .any)["ActivityListView"].waitForExistence(timeout: 8),
+            "The rebuilt revision did not export an .mcaddon."
+        )
+        testCase.attachScreenshot("Rebuilt legacy project exported as an .mcaddon")
+    }
+
+    private func assertEvidence(
+        _ identifier: String,
+        in app: XCUIApplication,
+        contains tokens: [String],
+        timeout: TimeInterval
+    ) throws {
+        let element = app.descendants(matching: .any)[identifier]
+        guard element.waitForExistence(timeout: timeout) else {
+            testCase.attachScreenshot("Missing \(identifier)")
+            throw MinecraftE2EError.unavailableElement(identifier)
+        }
+        let label = element.label
+        for token in tokens {
+            XCTAssertTrue(label.contains(token), "\(identifier) read '\(label)' and is missing '\(token)'.")
+        }
+    }
+
     private func loadConfiguration() throws -> MinecraftE2EConfiguration {
         guard let url = Bundle(for: MinecraftDeviceE2EUITests.self).url(forResource: "MinecraftDeviceE2EConfig", withExtension: "json") else {
             throw MinecraftE2EError.missingResource

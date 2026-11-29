@@ -37,6 +37,11 @@ final class CreationViewModel: ObservableObject {
     @Published private(set) var lastRevisionSummary: ChangeSummary?
     @Published private(set) var revisionError: String?
     @Published private(set) var projectFileError: String?
+    @Published private(set) var migrationLoadSummary: String?
+    @Published private(set) var migrationRevisionSummary: String?
+    private var migrationFixture: AddOnProject?
+    private var migrationSourceSidecarURL: URL?
+    private var migrationOriginalSidecarData: Data?
 
     init(
         apiKey: String,
@@ -168,6 +173,20 @@ final class CreationViewModel: ObservableObject {
         }
     }
 
+    /// Device-test hook: remembers the legacy sidecar this run opens, so the revision
+    /// can report whether the source survived and whether the imported art reached
+    /// the rebuilt pack. The device test cannot read the app's files, so the result
+    /// is published as an accessibility label.
+    func beginMigrationEvidence(fixtureURL: URL, sourceSidecarURL: URL) {
+        migrationFixture = try? AddOnProjectStore.load(from: fixtureURL)
+        migrationSourceSidecarURL = sourceSidecarURL
+        migrationOriginalSidecarData = try? Data(contentsOf: sourceSidecarURL)
+        migrationLoadSummary = migrationFixture.map {
+            ProjectMigrationEvidence.loadDescription(fixtureSchemaVersion: $0.schemaVersion)
+        }
+        migrationRevisionSummary = nil
+    }
+
     func saveProjectSidecar(for project: AddOnProject) -> URL? {
         do {
             let outputDirectory = try artifactDirectoryProvider()
@@ -296,6 +315,7 @@ final class CreationViewModel: ObservableObject {
                 outputDirectory: directory
             )
             lastRevisionSummary = result.changeSummary
+            publishMigrationEvidence(for: result)
             telemetryManager?.record(name: "generation.succeeded", properties: ["outcome": "ready"])
             telemetryManager?.record(name: "build.succeeded")
             state = .built(result.project, result.compilationResult)
@@ -305,6 +325,19 @@ final class CreationViewModel: ObservableObject {
             telemetryManager?.record(name: "build.failed", properties: ["outcome": "failed"])
             revisionError = error.localizedDescription
         }
+    }
+
+    private func publishMigrationEvidence(for result: RevisionResult) {
+        guard let fixture = migrationFixture,
+              let sourceSidecarURL = migrationSourceSidecarURL,
+              let originalSidecarData = migrationOriginalSidecarData else { return }
+        migrationRevisionSummary = ProjectMigrationEvidence.verify(
+            fixture: fixture,
+            sourceSidecarURL: sourceSidecarURL,
+            originalSidecarData: originalSidecarData,
+            revisedProject: result.project,
+            artifactURL: result.compilationResult.artifact.url
+        ).revisionDescription
     }
 
     func reviseStoredProject(projectID: UUID, newPrompt: String) async {

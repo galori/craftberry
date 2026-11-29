@@ -155,6 +155,11 @@ Add in-game steps and visible assertions before claiming those mechanics pass.
 Keep broader capability status pending until a scenario exercises the actual
 behavior in Minecraft.
 
+The `migration` scenario is the one app-only case: it opens a committed
+schema-1 sidecar, revises and rebuilds it, and asserts the source file and the
+imported texture, so it drives no Minecraft coordinates and skips the world
+cleanup.
+
 ## Deleting test worlds and installed packs after a test (cleanup)
 
 Confirmed live on iPhone 13 Pro / Minecraft 26.40:

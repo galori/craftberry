@@ -154,6 +154,17 @@ final class MinecraftDeviceE2EUITests: XCTestCase {
         throw XCTSkip("The experiments-off stable profile cannot use custom minecraft:record sound-event names; this scenario is blocked until that changes.")
         #endif
     }
+
+    /// Saved-project profile migration. Runs on the dedicated iPhone and drives only
+    /// Craftberry: the scenario's four requirements are facts about the sidecar and the
+    /// rebuilt pack, so there is no Minecraft world to calibrate or drive here.
+    func testCraftberryLegacyProjectMigratesAndKeepsImportedTexture() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("This is a physical-device acceptance test; it requires the app container on the dedicated iPhone.")
+        #else
+        try MinecraftE2EHarness(testCase: self).runLegacyProjectMigration()
+        #endif
+    }
 }
 
 /// Where each recipe's output lands in the hotbar.

@@ -106,6 +106,26 @@ private extension CreationViewModel {
             }
         }
 
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing-open-legacy-project"),
+           let fixtureURL = Bundle.main.url(forResource: "LegacyProjectSchema1", withExtension: "json") {
+            let sidecarURL = FileManager.default.temporaryDirectory
+                .appending(path: "CraftberryUITestingSidecars/legacy-project-schema1.json")
+            do {
+                try FileManager.default.createDirectory(
+                    at: sidecarURL.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                if FileManager.default.fileExists(atPath: sidecarURL.path) {
+                    try FileManager.default.removeItem(at: sidecarURL)
+                }
+                try FileManager.default.copyItem(at: fixtureURL, to: sidecarURL)
+                viewModel.beginMigrationEvidence(fixtureURL: fixtureURL, sourceSidecarURL: sidecarURL)
+                viewModel.openProject(from: sidecarURL)
+            } catch {
+                viewModel.reportProjectFileError(error)
+            }
+        }
+
         return viewModel
     }
 }
