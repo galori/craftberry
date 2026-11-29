@@ -130,10 +130,11 @@ find_world_dir_names() {
         if level_file="$(afc_get_to_temp "$dir/levelname.txt" "levelname-$name.txt")"; then
             level_name="$(cat "$level_file")"
         else
-            if [[ "$WORLD_MATCH_MODE" == "exact" ]]; then
-                echo "error: could not read the title for world directory '$name'; refusing exact-name cleanup." >&2
-                return 1
-            fi
+            # An entry whose title cannot be read can never equal an exact target, so
+            # it is never deleted. Skipping it keeps the "only delete what you can
+            # verify" guarantee while letting one corrupt leftover entry stop
+            # blocking every device run.
+            echo "warning: skipping world directory '$name': its title could not be read; it will not be deleted." >&2
             continue
         fi
 
