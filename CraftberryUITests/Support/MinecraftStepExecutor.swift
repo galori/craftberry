@@ -59,6 +59,14 @@ final class MinecraftStepExecutor {
         static let maximumInputFocusAttempts = 2
     }
 
+    private enum DeathScreenLayout {
+        // RESPAWN is the upper of the death screen's two buttons, centred across the screen.
+        // Measured from run 46198036212 (redstone, 5722177): its centre sits at buffer (371, 1269)
+        // of 1170x2532, which maps to landscape (0.50, 0.68) under the rotation the chat button
+        // uses. "Game menu" sits below it at landscape y 0.79.
+        static let respawnButton = CGVector(dx: 0.50, dy: 0.68)
+    }
+
     private let commandKeyboard: MinecraftCommandKeyboard
     private let ocr: MinecraftOCRInspector
     private let pixels: MinecraftPixelInspector
@@ -283,9 +291,10 @@ final class MinecraftStepExecutor {
     }
 
     private func sendChatCommand(_ text: String, in minecraft: XCUIApplication, step: MinecraftPhasedStep) -> MinecraftStepResult {
-        // A Content Log dialog covers the HUD, including the chat lines, so it has to go before the
-        // baseline is read: otherwise a reply it hides would look new once it is dismissed.
-        dismissContentLogIfPresent(in: minecraft)
+        // A Content Log dialog, or the death screen, covers the HUD and the chat lines, so it has to
+        // go before the baseline is read: otherwise a reply it hides would look new once it is
+        // dismissed.
+        dismissBlockingOverlaysIfPresent(in: minecraft)
         // Read the chat log before the command goes out. The next `assertText` must find its text
         // in what appeared after this, so an identical line left by an earlier command cannot
         // satisfy it.
@@ -325,7 +334,7 @@ final class MinecraftStepExecutor {
     }
 
     private func openChatCommandsScreen(in minecraft: XCUIApplication) -> Bool {
-        dismissContentLogIfPresent(in: minecraft)
+        dismissBlockingOverlaysIfPresent(in: minecraft)
         for attempt in 1...ChatCommandLayout.maximumChatOpenAttempts {
             tap(minecraft, ChatCommandLayout.chatButton)
             wait(2)
@@ -335,24 +344,49 @@ final class MinecraftStepExecutor {
             }
             if attempt < ChatCommandLayout.maximumChatOpenAttempts {
                 wait(1)
-                // A command that logs a content error can pop the dialog mid-run, so re-check
-                // after every missed open rather than only once before the first attempt.
-                dismissContentLogIfPresent(in: minecraft)
+                // A command that logs a content error can pop the Content Log mid-run, and a mob
+                // can kill a survival player between commands, so re-check after every missed
+                // open rather than only once before the first attempt.
+                dismissBlockingOverlaysIfPresent(in: minecraft)
             }
         }
         return false
+    }
+
+    /// Clears the screens Minecraft can draw over the whole HUD between a world loading and the
+    /// next chat command. Each one covers the chat button, so every open attempt taps nothing and
+    /// the command never runs. Both are seen on device: a pack's Content Log History at world load,
+    /// and the death screen when a reused world is left in survival.
+    func dismissBlockingOverlaysIfPresent(in minecraft: XCUIApplication) {
+        dismissContentLogIfPresent(in: minecraft)
+        dismissDeathScreenIfPresent(in: minecraft)
     }
 
     /// Dismisses Minecraft's Content Log History dialog when a pack logs content errors at world
     /// load. The dialog covers the whole HUD (including the chat button), so the first chat
     /// command after loading a world with pack errors fails all open attempts unless it is closed.
     /// Seen covering the HUD at world-load on crop (e5b5865), biome (10dbae4) and crop (ace5b0b)
-    /// with the world fully rendered behind it — not a loading or keyboard-focus problem.
-    func dismissContentLogIfPresent(in minecraft: XCUIApplication) {
+    /// with the world fully rendered behind it — not a loading, keyboard-focus or missed-tap problem.
+    private func dismissContentLogIfPresent(in minecraft: XCUIApplication) {
         guard recognizedText("Content Log", 2) else { return }
         onIntermediateScreenshot("Content Log dialog covering the HUD - dismissing it")
         tap(minecraft, ChatCommandLayout.contentLogCloseButton)
         wait(1)
         onIntermediateScreenshot("HUD after dismissing the Content Log dialog")
+    }
+
+    /// Dismisses the death screen left by survival damage. Run 46198036212 reused a "craftberry
+    /// test" world left in survival: a zombie killed the player during the 45s world-load wait, and
+    /// all three chat-open taps landed on the death screen instead of the chat button. Respawn is
+    /// the only path back to the HUD; the scenario's own `/tp` and gamemode steps recover position.
+    private func dismissDeathScreenIfPresent(in minecraft: XCUIApplication) {
+        // Guard on the title only: "Respawn" is a common word and a false positive would tap the
+        // world mid-run, while "You Died" is unique to this screen. The check is bounded at 1s
+        // because it runs before every chat command and the title is the largest text on screen.
+        guard recognizedText("You Died", 1) else { return }
+        onIntermediateScreenshot("Death screen covering the HUD - respawning")
+        tap(minecraft, DeathScreenLayout.respawnButton)
+        wait(2)
+        onIntermediateScreenshot("HUD after respawning")
     }
 }

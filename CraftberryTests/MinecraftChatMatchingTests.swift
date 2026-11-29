@@ -97,6 +97,33 @@ final class MinecraftChatMatchingTests: XCTestCase {
         )
     }
 
+    /// Run 46203583071: the same `/testfor` reply text arrived twice, and the first copy had
+    /// already faded from the chat HUD, so the second landed in the same slot. The baseline's
+    /// copy cannot still be on screen once the HUD's lifetime has passed, so it must not veto
+    /// the reply that is plainly there now.
+    func testAnIdenticalReplyInTheSameSlotMatchesOnceTheBaselineCopyHasFaded() {
+        let screen = [
+            line("Position: 100, 80, 95", top: 0.148),
+            line("Days played: 1", top: 0.201),
+            line("Found Redstone Creature,", top: 0.234),
+            line("Redstone Creature", top: 0.286)
+        ]
+
+        XCTAssertNil(
+            MinecraftChatMatching.newestMatch(for: ["Found"], in: screen, baseline: screen),
+            "A copy the baseline read at the same height is the same line while the HUD still shows it."
+        )
+        XCTAssertEqual(
+            MinecraftChatMatching.newestMatch(
+                for: ["Found"],
+                in: screen,
+                baseline: screen,
+                baselineExpired: true
+            )?.text,
+            "Found Redstone Creature,"
+        )
+    }
+
     /// `|`-separated alternatives match whichever phrase the screen carries.
     func testAlternativesMatchThePhraseThatIsPresent() {
         let screen = [line("Successfully found the block at 98,81,95.", top: 0.30)]

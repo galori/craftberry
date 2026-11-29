@@ -60,8 +60,21 @@ struct MinecraftOCRInspector {
     /// Handed back to `waitForChatText` so the following assertion can require its text to be new.
     struct ChatBaseline {
         let linesByOrientation: [CGImagePropertyOrientation: [MinecraftOCRLine]]
+        /// When the screen was read. Minecraft clears a chat line from the fading HUD about 15s
+        /// after it arrives (run 46203583071: the reply was still read 14s after it rendered and
+        /// gone in the next screenshot), so a copy this baseline saw cannot still be on screen
+        /// once that window has passed.
+        let capturedAt: Date
 
-        static let empty = ChatBaseline(linesByOrientation: [:])
+        static let chatHUDLifetime: TimeInterval = 20
+
+        /// No command preceded the assertion, so every occurrence counts and the window is moot.
+        static let empty = ChatBaseline(linesByOrientation: [:], capturedAt: .distantPast)
+    }
+
+    /// True once the pre-command copy of a chat line must have faded out of the HUD.
+    static func baselineHasExpired(_ baseline: ChatBaseline) -> Bool {
+        Date().timeIntervalSince(baseline.capturedAt) > ChatBaseline.chatHUDLifetime
     }
 
     /// Reads every orientation before a chat command is sent. Minecraft keeps older chat lines on
@@ -77,7 +90,7 @@ struct MinecraftOCRInspector {
                 for orientation in orientations {
                     lines[orientation] = recognizedOCRLineStates(in: image, orientation: orientation)
                 }
-                return ChatBaseline(linesByOrientation: lines)
+                return ChatBaseline(linesByOrientation: lines, capturedAt: Date())
             }
             usleep(100_000)
         }
@@ -112,6 +125,7 @@ struct MinecraftOCRInspector {
             let order = previousMatch.map { [$0.orientation] } ?? orientations
             var attemptText: [String] = []
             var match: (orientation: CGImagePropertyOrientation, bottom: CGFloat)?
+            let baselineExpired = Self.baselineHasExpired(baseline)
 
             for orientation in order {
                 let lines = recognizedOCRLineStates(in: image, orientation: orientation)
@@ -119,7 +133,8 @@ struct MinecraftOCRInspector {
                 if let found = MinecraftChatMatching.newestMatch(
                     for: expected,
                     in: lines,
-                    baseline: baseline.linesByOrientation[orientation] ?? []
+                    baseline: baseline.linesByOrientation[orientation] ?? [],
+                    baselineExpired: baselineExpired
                 ) {
                     match = (orientation, found.bottom)
                     break

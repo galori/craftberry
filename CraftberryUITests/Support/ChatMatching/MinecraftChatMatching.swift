@@ -56,10 +56,17 @@ enum MinecraftChatMatching {
     ///
     /// `baseline` is empty when no command preceded the assertion; then every occurrence counts,
     /// which is the whole-screen behavior non-chat assertions (dialogs, tooltips) rely on.
+    ///
+    /// `baselineExpired` says the chat HUD has had time to clear the copy `baseline` read. Its
+    /// line cannot still be on screen by then, so an identical reply that lands in the same slot
+    /// is still new — run 46203583071 showed two `/testfor` replies with the same text, where the
+    /// first had faded before the second arrived and the old count-and-position rules rejected
+    /// the reply that was plainly on screen.
     static func newestMatch(
         for expected: [String],
         in lines: [MinecraftOCRLine],
-        baseline: [MinecraftOCRLine]
+        baseline: [MinecraftOCRLine],
+        baselineExpired: Bool = false
     ) -> MinecraftChatMatch? {
         let baselineBottom = baseline.map(\.bottom).max()
         var newest: MinecraftChatMatch?
@@ -72,7 +79,7 @@ enum MinecraftChatMatching {
                     occurrence.bottom > $0 + baselineTolerance
                 } ?? true
                 let appearedAgain = now.count > before.count
-                guard appearedBelowCommand || appearedAgain else { continue }
+                guard appearedBelowCommand || appearedAgain || baselineExpired else { continue }
                 if newest == nil || occurrence.bottom > newest!.bottom {
                     newest = occurrence
                 }

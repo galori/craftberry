@@ -27,6 +27,7 @@ public extension AddOnContentNode {
         case .brewingContainerRecipe(let recipe): recipe.id
         case .visualResource(let resource): resource.id
         case .structure(let structure): structure.id
+        case .mechanic(let mechanic): mechanic.id
         }
     }
 
@@ -42,6 +43,7 @@ public extension AddOnContentNode {
         case .shapedRecipe, .shapelessRecipe, .furnaceRecipe, .smithingTrimRecipe,
              .smithingTransformRecipe, .brewingMixRecipe, .brewingContainerRecipe: "recipes"
         case .visualResource: "visualResources"
+        case .mechanic: "mechanics"
         }
     }
 }
@@ -83,6 +85,7 @@ public struct ChangeSummary: Equatable, Sendable {
         case .brewingContainerRecipe(let v): return "brewingContainerRecipe:\(v.id.rawValue)"
         case .visualResource(let v): return "visualResource:\(v.id.rawValue)"
         case .structure(let v): return "structure:\(v.id.rawValue)"
+        case .mechanic(let v): return "mechanic:\(v.id.rawValue)"
         }
     }
 
