@@ -268,7 +268,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
             "/setblock 98 80 95 air",
             "/setblock 98 80 95 smithing_table",
             "/clear @s minecraft:redstone",
-            "/give @s minecraft:stone",
+            "/give @s minecraft:netherite_ingot",
             "/give @s minecraft:stick",
             "/give @s minecraft:diamond_sword",
             "/give @s minecraft:dirt",
@@ -301,7 +301,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let baseSlot = try XCTUnwrap(layout.baseSlot)
         let additionSlot = try XCTUnwrap(layout.additionSlot)
         let resultSlot = try XCTUnwrap(layout.resultSlot)
-        assertTap(named: "Place the redstone ingot in the smithing material slot", in: scenario.postCraftingSteps, x: additionSlot.x, y: additionSlot.y)
+        assertTap(named: "Place the netherite probe ingot in the smithing material slot", in: scenario.postCraftingSteps, x: additionSlot.x, y: additionSlot.y)
         assertTap(named: "Place the template for Redstone Sword", in: scenario.postCraftingSteps, x: templateSlot.x, y: templateSlot.y)
         assertTap(named: "Place the base item for Redstone Sword", in: scenario.postCraftingSteps, x: baseSlot.x, y: baseSlot.y)
         assertTap(named: "Collect Redstone Sword from the smithing result slot", in: scenario.postCraftingSteps, x: resultSlot.x, y: resultSlot.y)
@@ -313,23 +313,23 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let swordNames = scenario.postCraftingSteps.map(\.name)
         let placeTemplate = try XCTUnwrap(swordNames.firstIndex(of: "Place the template for Redstone Sword"))
         let placeBase = try XCTUnwrap(swordNames.firstIndex(of: "Place the base item for Redstone Sword"))
-        let placeMaterial = try XCTUnwrap(swordNames.firstIndex(of: "Place the redstone ingot in the smithing material slot"))
+        let placeMaterial = try XCTUnwrap(swordNames.firstIndex(of: "Place the netherite probe ingot in the smithing material slot"))
         XCTAssertLessThan(placeTemplate, placeBase)
         XCTAssertLessThan(placeBase, placeMaterial)
         // A cell that returns its item must fail by name at that cell, not at the result slot.
         for check in [
             "Confirm the smithing template cell holds the template for Redstone Sword",
             "Confirm the smithing base cell holds the base item for Redstone Sword",
-            "Confirm the smithing material cell holds the redstone ingot for Redstone Sword"
+            "Confirm the smithing material cell holds the netherite probe ingot for Redstone Sword"
         ] {
             XCTAssertTrue(swordNames.contains(check), "Missing smithing cell check: \(check)")
         }
         let swordResult = try XCTUnwrap(scenario.postCraftingSteps.first { $0.name == "Confirm Redstone Sword in smithing result slot" })
         let trimResult = try XCTUnwrap(scenario.postCraftingSteps.first { $0.name == "Confirm redstone-trimmed chestplate in smithing result slot" })
-        XCTAssertEqual(swordResult.action, .assertPixels(.redCluster(
+        XCTAssertEqual(swordResult.action, .assertPixels(.itemContrastCluster(
             xRange: (resultSlot.x - 0.018)...(resultSlot.x + 0.018),
             yRange: (resultSlot.y - 0.034)...(resultSlot.y + 0.034),
-            minimumCount: 4
+            minimumCount: 20
         )))
         XCTAssertEqual(trimResult.action, .assertPixels(.redCluster(
             xRange: (resultSlot.x - 0.018)...(resultSlot.x + 0.018),
@@ -371,7 +371,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
                       "Bedrock stacks the inputs template, equipment, material: landscape y must run template < base < addition.")
         XCTAssertEqual(result.x, 0.6987, accuracy: 0.002)
         XCTAssertEqual(result.y, 0.3992, accuracy: 0.002)
-        assertTap(named: "Place the redstone ingot in the smithing material slot", in: steps, x: addition.x, y: addition.y)
+        assertTap(named: "Place the netherite probe ingot in the smithing material slot", in: steps, x: addition.x, y: addition.y)
     }
 
     private var testSmithingLayout: MinecraftSmithingLayout {

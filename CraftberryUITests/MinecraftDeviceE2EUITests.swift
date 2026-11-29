@@ -859,7 +859,7 @@ struct MinecraftSmithingLayout {
             additionSlot: MinecraftCoordinate(x: 0.5739, y: 0.5359),
             resultSlot: MinecraftCoordinate(x: 0.6987, y: 0.3992),
             closeButton: calibrated.closeCraftingTable,
-            ingotHotbarSlot: calibrated.hotbarSlot(1),
+            ingotHotbarSlot: calibrated.hotbarSlot(2),
             swordBaseHotbarSlot: calibrated.hotbarSlot(4),
             swordResultHUDSlot: calibrated.hudHotbarSlot(4),
             swordTemplateHotbarSlot: calibrated.hotbarSlot(9),
@@ -938,12 +938,12 @@ struct MinecraftSmithingPlanCompiler {
             .tap("Pick the base item for \(name)", baseHotbarSlot),
             tap("Place the base item for \(name)", layout.baseSlot, missing: "smithing base slot"),
             filledCell("Confirm the smithing base cell holds the base item for \(name)", layout.baseSlot, missing: "smithing base slot"),
-            .tap("Pick the redstone ingot for \(name)", layout.ingotHotbarSlot),
-            tap("Place the redstone ingot in the smithing material slot", layout.additionSlot, missing: "smithing material slot"),
+            .tap("Pick the netherite probe ingot for \(name)", layout.ingotHotbarSlot),
+            tap("Place the netherite probe ingot in the smithing material slot", layout.additionSlot, missing: "smithing material slot"),
             // Run 46219257241 placed template and base but the material cell returned the
             // redstone ingot, so the run failed at the result slot with matched=0. Naming the
             // refusing cell here keeps the next run from blaming the result detector.
-            filledCell("Confirm the smithing material cell holds the redstone ingot for \(name)", layout.additionSlot, missing: "smithing material slot"),
+            filledCell("Confirm the smithing material cell holds the netherite probe ingot for \(name)", layout.additionSlot, missing: "smithing material slot"),
             MinecraftStep(name: "Wait for \(name) smithing result", action: .wait(seconds: 2)),
             pixelStep(
                 name: name == "Iron Chestplate"
@@ -952,12 +952,13 @@ struct MinecraftSmithingPlanCompiler {
                 coordinate: layout.resultSlot,
                 missing: "smithing result slot",
                 expectation: { coordinate in
-                    redItem(
-                        in: coordinate,
-                        horizontalRadius: 0.018,
-                        verticalRadius: 0.034,
-                        minimumCount: name == "Iron Chestplate" ? 2 : 4
-                    )
+                    name == "Iron Chestplate"
+                        ? redItem(in: coordinate, horizontalRadius: 0.018, verticalRadius: 0.034, minimumCount: 2)
+                        : .itemContrastCluster(
+                            xRange: (coordinate.x - 0.018)...(coordinate.x + 0.018),
+                            yRange: (coordinate.y - 0.034)...(coordinate.y + 0.034),
+                            minimumCount: 20
+                        )
                 }
             ),
             tap("Collect \(name) from the smithing result slot", layout.resultSlot, missing: "smithing result slot"),
@@ -1051,13 +1052,17 @@ struct MinecraftSmithingPlanCompiler {
     }
 }
 
+// DIAGNOSTIC BRANCH ONLY (diag/smithing-netherite-probe): the material is a vanilla
+// netherite ingot, not this set's ingot, and the sword result check accepts any item.
+// It answers one question: does the built-in netherite pair own the material cell?
+// Run with: gh workflow run e2e.yml --ref diag/smithing-netherite-probe -f suite=focused -f scenario=smithing
 enum MinecraftSmithingScenarioFactory {
     static func redstoneSmithingSet(layout: MinecraftSmithingLayout) -> MinecraftE2EScenario {
         let setup = [
             MinecraftStep(name: "Replace the staged crafting table with a smithing table", action: .chatCommand("/setblock 98 80 95 air")),
             MinecraftStep(name: "Place the smithing table for both recipes", action: .chatCommand("/setblock 98 80 95 smithing_table")),
             MinecraftStep(name: "Clear returned redstone ingredients before filling the smithing hotbar", action: .chatCommand("/clear @s minecraft:redstone")),
-            MinecraftStep(name: "Fill smithing hotbar slot 2 with a stone spacer", action: .chatCommand("/give @s minecraft:stone")),
+            MinecraftStep(name: "Give the netherite probe ingot into hotbar slot 2", action: .chatCommand("/give @s minecraft:netherite_ingot")),
             MinecraftStep(name: "Fill smithing hotbar slot 3 with a stick spacer", action: .chatCommand("/give @s minecraft:stick")),
             MinecraftStep(name: "Give the diamond sword for the transform recipe", action: .chatCommand("/give @s minecraft:diamond_sword")),
             MinecraftStep(name: "Fill smithing hotbar slot 5 with a dirt spacer", action: .chatCommand("/give @s minecraft:dirt")),
