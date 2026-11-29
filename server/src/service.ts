@@ -1,5 +1,6 @@
 import { AppAttestError } from "./appattest";
 import type { VerifyAssertionInput, VerifyAttestationInput } from "./appattest";
+import type { StoreConfig, StoreVerifier, VerifiedNotification } from "./appstore";
 import {
 	base64Decode,
 	base64Encode,
@@ -11,7 +12,14 @@ import {
 } from "./encoding";
 import { validateIntentDocument } from "./intent";
 import type { IntentProvider } from "./openai";
-import type { AppAttestEnvironment, GenerationStore, QuotaPolicy } from "./store";
+import type {
+	Allowance,
+	AppAttestEnvironment,
+	GenerationCompletion,
+	GenerationStore,
+	QuotaPolicy,
+	SubscriptionUpdate,
+} from "./store";
 import { QUOTA_RETRY_AFTER } from "./store";
 
 export const PROFILE_ID = "bedrock-stable-1.26.30";
@@ -33,6 +41,8 @@ export interface ServiceConfig {
 	maxRequestBytes: number;
 	challengeLifetimeMs: number;
 	quota: QuotaPolicy;
+	/** null when the App Store trust anchor or product identifiers are not configured. */
+	store: StoreConfig | null;
 }
 
 export interface ServiceDeps {
@@ -41,6 +51,8 @@ export interface ServiceDeps {
 	/** null when OPENAI_API_KEY is not set; generation then answers 503 service_not_configured. */
 	provider: IntentProvider | null;
 	config: ServiceConfig;
+	/** null when App Store verification is not configured; store routes then answer 503. */
+	storeVerifier: StoreVerifier | null;
 	now: () => number;
 }
 
@@ -160,6 +172,8 @@ export async function handleRequest(
 	}
 	if (request.method !== "POST") return fail(404, "not_found");
 	try {
+		const refund = /^\/v1\/generations\/([^/]+)\/refund$/.exec(path);
+		if (refund) return await refundGeneration(request, deps, refund[1]);
 		switch (path) {
 			case "/v1/session/challenge":
 				return await issueChallenge(request, deps, clientKey);
@@ -167,6 +181,10 @@ export async function handleRequest(
 				return await enroll(request, deps, clientKey);
 			case "/v1/generate":
 				return await generate(request, deps);
+			case "/v1/entitlement":
+				return await submitEntitlement(request, deps);
+			case "/v1/appstore/notifications":
+				return await appStoreNotification(request, deps);
 			default:
 				return fail(404, "not_found");
 		}
@@ -289,13 +307,108 @@ async function generate(request: Request, deps: ServiceDeps): Promise<Response> 
 		return fail(400, "invalid_idempotency_key");
 	}
 
+	const authFailure = await authenticateAssertion(request, deps, {
+		installationID,
+		rawBody: raw,
+		path: "/v1/generate",
+		idempotencyKey,
+	});
+	if (authFailure) return authFailure;
+
+	// Checked after authentication so unauthenticated callers cannot probe configuration,
+	// and before reserving so a missing secret never spends quota.
+	if (deps.provider === null) return fail(503, "service_not_configured");
+
+	const fingerprint = base64Encode(await sha256(canonicalFingerprintInput(prompt)));
+	const reservation = await store.reserveGeneration({
+		installationID,
+		idempotencyKey,
+		fingerprint,
+		now: deps.now(),
+		quota: config.quota,
+	});
+	switch (reservation.kind) {
+		case "replay": {
+			const allowance = await store.allowance(installationID, deps.now());
+			return new Response(withAllowance(reservation.response, allowance, idempotencyKey), {
+				status: 200,
+				headers: JSON_HEADERS,
+			});
+		}
+		case "inProgress":
+			return fail(409, "generation_in_progress", { "Retry-After": "1" });
+		case "idempotencyConflict":
+			return fail(409, "idempotency_conflict");
+		case "limited":
+			return fail(429, "quota_exceeded", {
+				"Retry-After": String(QUOTA_RETRY_AFTER[reservation.window]),
+			});
+		case "paymentRequired":
+			return json(402, { error: "payment_required", freeCraftsRemaining: 0, isPro: false });
+		case "reserved":
+			break;
+	}
+
+	const { reservationID } = reservation;
+	try {
+		const intent = await deps.provider.generateIntent(prompt);
+		validateIntentDocument(intent);
+		// An unsupported answer builds nothing, so it must not spend a craft.
+		const charge = (JSON.parse(intent) as { outcome: string }).outcome === "ready";
+		let completion: GenerationCompletion | null = null;
+		for (let attempt = 1; attempt <= 3; attempt++) {
+			try {
+				completion = await store.completeGeneration({
+					installationID,
+					idempotencyKey,
+					reservationID,
+					response: intent,
+					now: deps.now(),
+					charge,
+				});
+				break;
+			} catch (error) {
+				if (attempt === 3) throw error;
+			}
+		}
+		if (completion === null || !completion.completed) {
+			return fail(409, "generation_in_progress", { "Retry-After": "1" });
+		}
+		return new Response(withAllowance(intent, completion.allowance, idempotencyKey), {
+			status: 200,
+			headers: JSON_HEADERS,
+		});
+	} catch {
+		try {
+			const marked = await store.markGenerationRetryable({
+				installationID,
+				idempotencyKey,
+				reservationID,
+				now: deps.now(),
+			});
+			if (!marked) return fail(409, "generation_in_progress", { "Retry-After": "1" });
+		} catch {
+			return UNAVAILABLE();
+		}
+		return UNAVAILABLE();
+	}
+}
+
+/** Verifies one request's App Attest assertion, including its binding to method, path, body and key. */
+async function authenticateAssertion(
+	request: Request,
+	deps: ServiceDeps,
+	input: { installationID: string; rawBody: Uint8Array; path: string; idempotencyKey: string },
+): Promise<Response | null> {
+	const { config, store } = deps;
 	const challengeID = request.headers.get("App-Attest-Challenge-ID");
 	const clientDataHeader = request.headers.get("App-Attest-Client-Data");
 	const assertionHeader = request.headers.get("App-Attest-Assertion");
 	const clientData = clientDataHeader === null ? null : base64Decode(clientDataHeader);
 	const assertion = assertionHeader === null ? null : base64Decode(assertionHeader);
-	if (challengeID === null || clientData === null || assertion === null)
+	if (challengeID === null || clientData === null || assertion === null) {
 		return fail(401, "unauthorized");
+	}
 	const parsedClientData = parseJSONObject(clientData);
 	if (
 		!parsedClientData ||
@@ -320,16 +433,16 @@ async function generate(request: Request, deps: ServiceDeps): Promise<Response> 
 		signed.challengeID !== challengeID ||
 		canonicalClientData(signed) !== new TextDecoder().decode(clientData) ||
 		signed.method !== "POST" ||
-		signed.path !== "/v1/generate" ||
-		signed.idempotencyKey !== idempotencyKey ||
-		signed.requestBodySHA256 !== base64URL(await sha256(raw))
+		signed.path !== input.path ||
+		signed.idempotencyKey !== input.idempotencyKey ||
+		signed.requestBodySHA256 !== base64URL(await sha256(input.rawBody))
 	) {
 		return fail(401, "unauthorized");
 	}
 
 	const challenge = await store.getChallenge(challengeID, deps.now());
 	const signedChallenge = base64Decode(signed.challenge);
-	const credential = await store.credential(installationID);
+	const credential = await store.credential(input.installationID);
 	if (
 		!challenge ||
 		!signedChallenge ||
@@ -361,73 +474,168 @@ async function generate(request: Request, deps: ServiceDeps): Promise<Response> 
 	if (verifiedCounter <= credential.counter) return fail(409, "assertion_counter_out_of_order");
 	const consumed = await store.consumeAssertion({
 		challengeID,
-		installationID,
+		installationID: input.installationID,
 		expectedCounter: credential.counter,
 		newCounter: verifiedCounter,
 		now: deps.now(),
 	});
 	if (!consumed) return fail(409, "assertion_counter_out_of_order");
+	return null;
+}
 
-	// Checked after authentication so unauthenticated callers cannot probe configuration,
-	// and before reserving so a missing secret never spends quota.
-	if (deps.provider === null) return fail(503, "service_not_configured");
-
-	const fingerprint = base64Encode(await sha256(canonicalFingerprintInput(prompt)));
-	const reservation = await store.reserveGeneration({
-		installationID,
-		idempotencyKey,
-		fingerprint,
-		now: deps.now(),
-		quota: config.quota,
-	});
-	switch (reservation.kind) {
-		case "replay":
-			return new Response(reservation.response, { status: 200, headers: JSON_HEADERS });
-		case "inProgress":
-			return fail(409, "generation_in_progress", { "Retry-After": "1" });
-		case "idempotencyConflict":
-			return fail(409, "idempotency_conflict");
-		case "limited":
-			return fail(429, "quota_exceeded", {
-				"Retry-After": String(QUOTA_RETRY_AFTER[reservation.window]),
-			});
-		case "reserved":
-			break;
-	}
-
-	const { reservationID } = reservation;
+/** Adds the allowance fields and the refundable generation id to the intent document. */
+function withAllowance(body: string, allowance: Allowance, generationID: string): string {
 	try {
-		const intent = await deps.provider.generateIntent(prompt);
-		validateIntentDocument(intent);
-		let completed = false;
-		for (let attempt = 1; attempt <= 3; attempt++) {
-			try {
-				completed = await store.completeGeneration({
-					installationID,
-					idempotencyKey,
-					reservationID,
-					response: intent,
-					now: deps.now(),
-				});
-				break;
-			} catch (error) {
-				if (attempt === 3) throw error;
-			}
-		}
-		if (!completed) return fail(409, "generation_in_progress", { "Retry-After": "1" });
-		return new Response(intent, { status: 200, headers: JSON_HEADERS });
+		const document = JSON.parse(body) as Record<string, unknown>;
+		document.generationID = generationID;
+		document.freeCraftsRemaining = allowance.remaining;
+		document.isPro = allowance.isPro;
+		return JSON.stringify(document);
 	} catch {
-		try {
-			const marked = await store.markGenerationRetryable({
-				installationID,
-				idempotencyKey,
-				reservationID,
-				now: deps.now(),
-			});
-			if (!marked) return fail(409, "generation_in_progress", { "Retry-After": "1" });
-		} catch {
-			return UNAVAILABLE();
-		}
-		return UNAVAILABLE();
+		return body;
 	}
+}
+
+const EMPTY_BODY = new TextEncoder().encode("");
+
+async function refundGeneration(
+	request: Request,
+	deps: ServiceDeps,
+	generationID: string,
+): Promise<Response> {
+	const { config, store } = deps;
+	const raw = await readBody(request, config.maxRequestBytes);
+	if (raw === null) return fail(413, "request_too_large");
+	const bearer = bearerToken(request.headers.get("Authorization"));
+	if (bearer === null) return fail(401, "unauthorized");
+	if (!isValidIdempotencyKey(generationID) || raw.length !== 0) return fail(400, "invalid_request");
+	const installationID = await store.installationForToken(await sha256(bearer));
+	if (installationID === null) return fail(401, "unknown_session");
+	const authFailure = await authenticateAssertion(request, deps, {
+		installationID,
+		rawBody: EMPTY_BODY,
+		path: `/v1/generations/${generationID}/refund`,
+		idempotencyKey: generationID,
+	});
+	if (authFailure) return authFailure;
+	const result = await store.refundGeneration({
+		installationID,
+		generationID,
+		now: deps.now(),
+	});
+	if (result.kind === "notFound") return fail(404, "generation_not_found");
+	return json(200, {
+		refunded: result.kind === "refunded",
+		freeCraftsRemaining: result.allowance.remaining,
+		isPro: result.allowance.isPro,
+	});
+}
+
+async function submitEntitlement(request: Request, deps: ServiceDeps): Promise<Response> {
+	const { config, store, storeVerifier } = deps;
+	if (storeVerifier === null || config.store === null) return fail(503, "store_not_configured");
+	const raw = await readBody(request, config.maxRequestBytes);
+	if (raw === null) return fail(413, "request_too_large");
+	const bearer = bearerToken(request.headers.get("Authorization"));
+	if (bearer === null) return fail(401, "unauthorized");
+	const body = parseJSONObject(raw);
+	if (!body || !isString(body.signedTransaction)) return fail(400, "invalid_request");
+	const idempotencyKey = request.headers.get("Idempotency-Key");
+	if (idempotencyKey === null || !isValidIdempotencyKey(idempotencyKey)) {
+		return fail(400, "invalid_idempotency_key");
+	}
+	const installationID = await store.installationForToken(await sha256(bearer));
+	if (installationID === null) return fail(401, "unknown_session");
+	const authFailure = await authenticateAssertion(request, deps, {
+		installationID,
+		rawBody: raw,
+		path: "/v1/entitlement",
+		idempotencyKey,
+	});
+	if (authFailure) return authFailure;
+
+	let transaction;
+	try {
+		transaction = await storeVerifier.verifyTransaction(body.signedTransaction);
+	} catch {
+		return fail(401, "unauthorized");
+	}
+	if (transaction.productID !== config.store.productID || transaction.expiresAt === null) {
+		return fail(400, "invalid_transaction");
+	}
+	const allowance = await store.applySubscriptionUpdate({
+		originalTransactionID: transaction.originalTransactionID,
+		installationID,
+		productID: transaction.productID,
+		update: transaction.revoked
+			? { kind: "refund" }
+			: { kind: "grant", proUntil: transaction.expiresAt },
+		now: deps.now(),
+	});
+	if (allowance === null) return UNAVAILABLE();
+	return json(200, {
+		isPro: allowance.isPro,
+		proUntil: allowance.proUntil === null ? null : isoSeconds(allowance.proUntil),
+		freeCraftsRemaining: allowance.remaining,
+	});
+}
+
+/** Maps a verified Apple notification to one allowance transition. */
+function subscriptionUpdate(notification: VerifiedNotification): SubscriptionUpdate {
+	switch (notification.notificationType) {
+		case "REFUND":
+		case "REVOKE":
+			return { kind: "refund" };
+		case "GRACE_PERIOD_EXPIRED":
+		case "EXPIRED":
+			return { kind: "expire" };
+		case "REFUND_REVERSED":
+			return { kind: "restore", proUntil: notification.transaction?.expiresAt ?? null };
+		case "DID_FAIL_TO_RENEW":
+			return notification.subtype === "GRACE_PERIOD" && notification.gracePeriodEndsAt !== null
+				? { kind: "grant", proUntil: notification.gracePeriodEndsAt }
+				: { kind: "none" };
+		case "SUBSCRIBED":
+		case "DID_RENEW":
+		case "OFFER_REDEEMED":
+		case "DID_CHANGE_RENEWAL_STATUS":
+		case "RENEWAL_EXTENDED":
+		case "RENEWAL_EXTENSION":
+			return notification.transaction?.expiresAt
+				? { kind: "grant", proUntil: notification.transaction.expiresAt }
+				: { kind: "none" };
+		default:
+			return { kind: "none" };
+	}
+}
+
+async function appStoreNotification(request: Request, deps: ServiceDeps): Promise<Response> {
+	const { config, store, storeVerifier } = deps;
+	if (storeVerifier === null || config.store === null) {
+		return fail(503, "notifications_not_configured");
+	}
+	const raw = await readBody(request, config.maxRequestBytes);
+	if (raw === null) return fail(413, "request_too_large");
+	const body = parseJSONObject(raw);
+	if (!body || !isString(body.signedPayload)) return fail(400, "invalid_request");
+	let notification: VerifiedNotification;
+	try {
+		notification = await storeVerifier.verifyNotification(body.signedPayload);
+	} catch {
+		// A bad signature is refused; nothing is applied.
+		return fail(401, "unauthorized");
+	}
+	const transaction = notification.transaction;
+	// A notification for another product in the bundle does not move this entitlement.
+	if (transaction === null || transaction.productID !== config.store.productID) {
+		return json(200, { ok: true });
+	}
+	await store.applySubscriptionUpdate({
+		originalTransactionID: transaction.originalTransactionID,
+		installationID: null,
+		productID: transaction.productID,
+		update: subscriptionUpdate(notification),
+		now: deps.now(),
+	});
+	return json(200, { ok: true });
 }
