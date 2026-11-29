@@ -1,5 +1,12 @@
 {
   "enabled": true,
+  "migration": {
+    "fixtureDisplayName": "Saved Cyan Sword",
+    "fixtureSchemaVersion": 1,
+    "revisedDisplayName": "Cyan Test Sword",
+    "revisionPrompt": "Increase the sword's damage",
+    "expectedBuildVersion": "1.0.1"
+  },
   "steps": [
     {
       "name": "Open the world list from Minecraft's main menu",

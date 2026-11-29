@@ -1,0 +1,88 @@
+{
+  "buildVersion" : {
+    "major" : 1,
+    "minor" : 0,
+    "patch" : 0
+  },
+  "content" : [
+    {
+      "type" : "item",
+      "value" : {
+        "displayName" : "Saved Cyan Sword",
+        "id" : "saved_cyan_sword_legacy",
+        "menuCategory" : "equipment",
+        "menuGroup" : "minecraft:itemGroup.name.sword",
+        "traits" : {
+          "combat" : {
+            "attackBonus" : 12
+          },
+          "durability" : {
+            "maximum" : 400
+          },
+          "handEquipped" : true,
+          "maximumStackSize" : 1
+        },
+        "visualResourceID" : "saved_cyan_sword_legacy"
+      }
+    },
+    {
+      "type" : "shapedRecipe",
+      "value" : {
+        "id" : "saved_cyan_sword_legacy_recipe",
+        "ingredients" : {
+          "M" : {
+            "kind" : "vanilla",
+            "value" : "minecraft:diamond"
+          },
+          "S" : {
+            "kind" : "vanilla",
+            "value" : "minecraft:stick"
+          }
+        },
+        "pattern" : [
+          " M ",
+          " M ",
+          " S "
+        ],
+        "result" : {
+          "count" : 1,
+          "item" : {
+            "kind" : "generated",
+            "value" : "saved_cyan_sword_legacy"
+          }
+        },
+        "tags" : [
+          "crafting_table"
+        ],
+        "unlock" : [
+          {
+            "kind" : "vanilla",
+            "value" : "minecraft:diamond"
+          }
+        ]
+      }
+    },
+    {
+      "type" : "visualResource",
+      "value" : {
+        "color" : "cyan",
+        "customPixels" : "Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/ws9XP8LPVz\/Cz1c\/ws9XP8intb\/Ip7W\/yKe1v8intb\/Cz1c\/ws9XP8LPVz\/Cz1c\/yKe1v8intb\/Ip7W\/yKe1v8LPVz\/Cz1c\/ws9XP8LPVz\/Ip7W\/yKe1v8intb\/Ip7W\/w==",
+        "id" : "saved_cyan_sword_legacy",
+        "kind" : "swordPixelArt"
+      }
+    }
+  ],
+  "displayName" : "Saved Cyan Sword",
+  "id" : "D1000000-0000-4000-8000-000000000070",
+  "namespace" : "craftberry",
+  "originalPrompt" : "A saved cyan sword",
+  "packUUIDs" : {
+    "behaviorHeader" : "E1000000-0000-4000-8000-000000000071",
+    "behaviorModule" : "E1000000-0000-4000-8000-000000000072",
+    "resourceHeader" : "E1000000-0000-4000-8000-000000000073",
+    "resourceModule" : "E1000000-0000-4000-8000-000000000074"
+  },
+  "schemaVersion" : 1,
+  "shortDescription" : "A saved cyan sword with imported art.",
+  "targetProfileID" : "bedrock-stable-1.21.80"
+}

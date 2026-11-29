@@ -141,7 +141,7 @@ for unrelated feature checks.
 Run the focused scenario for changed behavior. Run
 `scripts/ios-device.sh minecraft-e2e-all` for a roadmap milestone, a broad
 compiler or packaging change, a Minecraft profile upgrade, or a release. It
-runs the sixteen stable scenarios, including the boss health phase, Survival
+runs the seventeen stable scenarios, including the scripted charm effect and expiry check, the boss health phase, Survival
 attack, and deterministic reward check. The focused music-record scenario is blocked
 because custom `minecraft:record` sound-event names require the Beta APIs
 experiment, which the stable profile keeps off; it is excluded from this suite
@@ -154,6 +154,11 @@ example, crafting the intermediate ingot does not verify brewing or smithing.
 Add in-game steps and visible assertions before claiming those mechanics pass.
 Keep broader capability status pending until a scenario exercises the actual
 behavior in Minecraft.
+
+The `migration` scenario is the one app-only case: it opens a committed
+schema-1 sidecar, revises and rebuilds it, and asserts the source file and the
+imported texture, so it drives no Minecraft coordinates and skips the world
+cleanup.
 
 ## Deleting test worlds and installed packs after a test (cleanup)
 

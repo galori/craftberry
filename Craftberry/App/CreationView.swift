@@ -306,6 +306,15 @@ struct CreationView: View {
                     revisionSummary(summary, project: project)
                 }
 
+                #if DEBUG
+                if let migrationSummary = viewModel.migrationLoadSummary {
+                    migrationEvidence(migrationSummary, identifier: "craftberry.migration.open")
+                }
+                if let migrationSummary = viewModel.migrationRevisionSummary {
+                    migrationEvidence(migrationSummary, identifier: "craftberry.migration.revised")
+                }
+                #endif
+
                 hero(summary.visualResource)
 
                 HStack(alignment: .center) {
@@ -505,6 +514,15 @@ struct CreationView: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("craftberry.revisionSummary")
     }
+
+    #if DEBUG
+    private func migrationEvidence(_ summary: String, identifier: String) -> some View {
+        Text(summary)
+            .font(.caption2.monospaced())
+            .foregroundStyle(Color.craftberryMuted)
+            .accessibilityIdentifier(identifier)
+    }
+    #endif
 
     private func exportAddOn(project: AddOnProject, existingResult: BedrockCompilationResult?) {
         Task {
