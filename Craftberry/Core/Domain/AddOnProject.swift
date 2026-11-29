@@ -1449,6 +1449,12 @@ extension AddOnProject {
         let ingot = ItemDefinition(id: ingotID, displayName: "\(material) Ingot", menuCategory: .items, menuGroup: nil, traits: ItemTraits(), visualResourceID: ingotID)
         let sword = ItemDefinition(id: swordID, displayName: "\(material) Sword", menuCategory: .equipment, menuGroup: "minecraft:itemGroup.name.sword", traits: ItemTraits(combat: CombatTrait(attackBonus: attackBonus), durability: DurabilityTrait(maximum: durability), handEquipped: true, maximumStackSize: 1), visualResourceID: swordID)
         let ingotRecipe = ShapelessRecipeDefinition(id: ContentID("\(stem)_ingot_recipe"), tags: ["crafting_table"], ingredients: Array(repeating: .vanilla(sourceItem), count: sourceCount), result: RecipeResult(item: .generated(ingotID), count: 1), unlock: [.vanilla(sourceItem)])
+        // shortcut: Bedrock's built-in recipe owns the vanilla pair (netherite upgrade template
+        // + diamond sword) and its material cell accepts only minecraft:netherite_ingot, so this
+        // transform never matches. Runs 46123470566, 46128451816 and 46219257241 each had the
+        // template and base placed while the generated ingot went back to the hotbar. Give the
+        // recipe a pair the game does not already know (a generated base or template) before
+        // expecting it to craft.
         let smithingTransformRecipe = SmithingTransformRecipeDefinition(
             id: ContentID("\(stem)_sword_smithing_recipe"),
             tags: ["smithing_table"],
