@@ -683,6 +683,130 @@ final class AddOnRevisionTests: XCTestCase {
         let loaded = try AddOnProjectStore.load(from: sidecarURL)
         XCTAssertEqual(loaded, project)
     }
+    // MARK: - Device migration evidence
+
+    /// The committed schema-1 sidecar the device scenario opens. It ships in the Debug
+    /// app bundle (Release excludes it) and the device run opens a copy of it.
+    private func committedLegacyFixtureURL() -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appending(path: "Craftberry/Resources/LegacyProjectSchema1.json")
+    }
+
+    private func stagedLegacyFixture() throws -> (outputDirectory: URL, sourceURL: URL, sourceData: Data, fixture: AddOnProject) {
+        let sourceDirectory = try projectScratchDirectory()
+        let outputDirectory = try projectScratchDirectory()
+        let sourceURL = sourceDirectory.appending(path: "legacy-project-schema1.json")
+        try FileManager.default.copyItem(at: committedLegacyFixtureURL(), to: sourceURL)
+        return (outputDirectory, sourceURL, try Data(contentsOf: sourceURL), try AddOnProjectStore.load(from: committedLegacyFixtureURL()))
+    }
+
+    func testCommittedLegacyFixtureStillMigratesAndRoundTripsUnchanged() throws {
+        let fixtureURL = committedLegacyFixtureURL()
+        let fixture = try AddOnProjectStore.load(from: fixtureURL)
+
+        XCTAssertEqual(fixture.schemaVersion, 1, "The device fixture must stay on the oldest accepted schema.")
+        XCTAssertEqual(fixture.targetProfileID, "bedrock-stable-1.21.80")
+        XCTAssertEqual(fixture.displayName, "Saved Cyan Sword")
+        XCTAssertEqual(fixture.visualResources.first { $0.kind == .swordPixelArt }?.customPixels?.count, 32 * 32 * 4)
+        // Byte equality keeps the fixture producible by the app's own encoder: a new
+        // sidecar field fails here, before the phone run finds it.
+        XCTAssertEqual(try BedrockDocumentEncoder.encode(fixture), try Data(contentsOf: fixtureURL))
+
+        let migrated = try AddOnRevisionService().loadProject(from: fixtureURL)
+        XCTAssertEqual(migrated.schemaVersion, AddOnProject.currentSchemaVersion)
+        XCTAssertEqual(migrated.targetProfileID, BedrockContentProfile.current.id)
+        XCTAssertEqual(
+            migrated.visualResources.first { $0.kind == .swordPixelArt }?.customPixels,
+            fixture.visualResources.first { $0.kind == .swordPixelArt }?.customPixels
+        )
+    }
+
+    func testMigrationEvidenceProvesSourceIntactAndImportedTextureInRebuiltPack() async throws {
+        let staged = try stagedLegacyFixture()
+        defer { try? FileManager.default.removeItem(at: staged.outputDirectory) }
+        let service = AddOnRevisionService()
+        let migrated = try service.loadProject(from: staged.sourceURL)
+        let result = try await service.reviseWithDraft(
+            baseProject: migrated,
+            draft: try makeSwordProject(displayName: "Cyan Test Sword", attack: 20),
+            newPrompt: "Increase the sword's damage",
+            outputDirectory: staged.outputDirectory
+        )
+
+        let evidence = ProjectMigrationEvidence.verify(
+            fixture: staged.fixture,
+            sourceSidecarURL: staged.sourceURL,
+            originalSidecarData: staged.sourceData,
+            revisedProject: result.project,
+            artifactURL: result.compilationResult.artifact.url
+        )
+
+        XCTAssertEqual(evidence.fixtureSchemaVersion, 1)
+        XCTAssertTrue(evidence.originalSidecarIntact)
+        XCTAssertTrue(evidence.importedTexturePresentInBuild)
+        XCTAssertTrue(evidence.packIdentityStable)
+        XCTAssertEqual(evidence.buildVersion, "1.0.1")
+        XCTAssertEqual(
+            evidence.revisionDescription,
+            "schema=1 original-intact=true texture-in-build=true packs-stable=true version=1.0.1"
+        )
+    }
+
+    func testMigrationEvidenceReportsTextureMissingWhenTheBuildDroppedImportedPixels() async throws {
+        let staged = try stagedLegacyFixture()
+        defer { try? FileManager.default.removeItem(at: staged.outputDirectory) }
+        let migrated = try AddOnRevisionService().loadProject(from: staged.sourceURL)
+        let stripped = AddOnProject(
+            schemaVersion: migrated.schemaVersion,
+            id: migrated.id,
+            namespace: migrated.namespace,
+            displayName: migrated.displayName,
+            shortDescription: migrated.shortDescription,
+            packUUIDs: migrated.packUUIDs,
+            buildVersion: migrated.buildVersion,
+            targetProfileID: migrated.targetProfileID,
+            originalPrompt: migrated.originalPrompt,
+            content: migrated.content.map { node in
+                guard case .visualResource(let visual) = node, visual.kind == .swordPixelArt else { return node }
+                return .visualResource(VisualResource(id: visual.id, kind: visual.kind, color: visual.color))
+            }
+        )
+        let compiled = try BedrockAddOnCompiler().compile(
+            project: stripped,
+            profile: .current,
+            outputDirectory: staged.outputDirectory
+        )
+
+        let evidence = ProjectMigrationEvidence.verify(
+            fixture: staged.fixture,
+            sourceSidecarURL: staged.sourceURL,
+            originalSidecarData: staged.sourceData,
+            revisedProject: stripped,
+            artifactURL: compiled.artifact.url
+        )
+
+        XCTAssertFalse(evidence.importedTexturePresentInBuild)
+        XCTAssertTrue(evidence.originalSidecarIntact)
+    }
+
+    func testMigrationEvidenceReportsARewrittenSourceSidecarAsNotIntact() throws {
+        let staged = try stagedLegacyFixture()
+        defer { try? FileManager.default.removeItem(at: staged.outputDirectory) }
+        try Data("{}".utf8).write(to: staged.sourceURL)
+
+        let evidence = ProjectMigrationEvidence.verify(
+            fixture: staged.fixture,
+            sourceSidecarURL: staged.sourceURL,
+            originalSidecarData: staged.sourceData,
+            revisedProject: staged.fixture,
+            artifactURL: staged.outputDirectory.appending(path: "missing.mcaddon")
+        )
+
+        XCTAssertFalse(evidence.originalSidecarIntact)
+        XCTAssertFalse(evidence.importedTexturePresentInBuild)
+    }
 }
 
 // MARK: - Test doubles

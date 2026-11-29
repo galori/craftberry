@@ -16,6 +16,76 @@ public enum ProfileMigrationError: LocalizedError, Equatable {
     }
 }
 
+/// Facts a device UI test cannot read for itself: the app process owns the files.
+/// The view model publishes this as an accessibility label, computed from the bytes
+/// on disk and the built archive rather than from what the app intended to do.
+public struct ProjectMigrationEvidence: Equatable, Sendable {
+    public let fixtureSchemaVersion: Int
+    public let originalSidecarIntact: Bool
+    public let importedTexturePresentInBuild: Bool
+    public let packIdentityStable: Bool
+    public let buildVersion: String
+
+    public init(
+        fixtureSchemaVersion: Int,
+        originalSidecarIntact: Bool,
+        importedTexturePresentInBuild: Bool,
+        packIdentityStable: Bool,
+        buildVersion: String
+    ) {
+        self.fixtureSchemaVersion = fixtureSchemaVersion
+        self.originalSidecarIntact = originalSidecarIntact
+        self.importedTexturePresentInBuild = importedTexturePresentInBuild
+        self.packIdentityStable = packIdentityStable
+        self.buildVersion = buildVersion
+    }
+
+    /// The open-time half of the evidence, published before any revision exists.
+    public static func loadDescription(fixtureSchemaVersion: Int) -> String {
+        "schema=\(fixtureSchemaVersion)"
+    }
+
+    public var revisionDescription: String {
+        "schema=\(fixtureSchemaVersion) original-intact=\(originalSidecarIntact) texture-in-build=\(importedTexturePresentInBuild) packs-stable=\(packIdentityStable) version=\(buildVersion)"
+    }
+
+    public static func verify(
+        fixture: AddOnProject,
+        sourceSidecarURL: URL,
+        originalSidecarData: Data,
+        revisedProject: AddOnProject,
+        artifactURL: URL
+    ) -> ProjectMigrationEvidence {
+        ProjectMigrationEvidence(
+            fixtureSchemaVersion: fixture.schemaVersion,
+            originalSidecarIntact: (try? Data(contentsOf: sourceSidecarURL)) == originalSidecarData,
+            importedTexturePresentInBuild: importedTexturePresent(fixture: fixture, artifactURL: artifactURL),
+            packIdentityStable: revisedProject.id == fixture.id && revisedProject.packUUIDs == fixture.packUUIDs,
+            buildVersion: revisedProject.buildVersion.components.map(String.init).joined(separator: ".")
+        )
+    }
+
+    /// The imported art is present when a rebuilt resource pack carries a PNG whose
+    /// bytes equal the rendering of the fixture's own pixels. Matching by content
+    /// rather than by identifier keeps the check honest: a revision renames items
+    /// and visuals, and a stale identifier must not be able to fake a pass.
+    private static func importedTexturePresent(fixture: AddOnProject, artifactURL: URL) -> Bool {
+        guard let visual = fixture.visualResources.first(where: { $0.kind == .swordPixelArt }),
+              visual.customPixels?.count == 32 * 32 * 4,
+              let outerEntries = try? ZipArchiveReader.readEntries(at: artifactURL) else { return false }
+        let expectedTexture = PixelArtTextureRenderer.render(visual)
+        return outerEntries
+            .filter { $0.path.hasSuffix("_resources.mcpack") }
+            .compactMap { try? ZipArchiveReader.readEntries(data: $0.data) }
+            .flatMap { $0 }
+            .contains { entry in
+                entry.path.hasPrefix("textures/items/")
+                    && entry.path.hasSuffix(".png")
+                    && entry.data == expectedTexture
+            }
+    }
+}
+
 public struct ProfileMigrationGate: Sendable {
     private static let supportedLegacyProfileIDs: Set<String> = ["bedrock-stable-1.21.80"]
 

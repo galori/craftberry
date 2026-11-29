@@ -35,3 +35,13 @@ content keeps the draft's generated identity.
 Only the explicitly listed legacy schema/profile pair above is supported.
 Future sidecar versions and unrecognized profile IDs require a deliberate
 migration before Craftberry will open them.
+
+## Device acceptance
+
+`scripts/ios-device.sh minecraft-e2e migration` opens
+`Craftberry/Resources/LegacyProjectSchema1.json` — schema 1 with the
+`bedrock-stable-1.21.80` profile and imported sword pixels — revises it, and
+rebuilds it. The run asserts that the opened sidecar kept its bytes, that the
+project and all four pack UUIDs were reused, and that the rebuilt resource pack
+carries the imported texture byte for byte. It drives only Craftberry, so it
+needs no Minecraft coordinates.

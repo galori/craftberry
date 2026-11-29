@@ -438,6 +438,18 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertLessThan(clearIndex, craftingTableIndex)
     }
 
+    /// The migration scenario asserts these values, so a fixture or prompt edit that
+    /// leaves the config behind fails here on the Mac instead of on the phone.
+    func testMigrationSliceNamesTheLegacyFixtureAndItsRevision() throws {
+        let migration = try XCTUnwrap(try loadConfiguration().migration)
+
+        XCTAssertEqual(migration.fixtureDisplayName, "Saved Cyan Sword")
+        XCTAssertEqual(migration.fixtureSchemaVersion, 1)
+        XCTAssertEqual(migration.revisedDisplayName, "Cyan Test Sword")
+        XCTAssertEqual(migration.revisionPrompt, "Increase the sword's damage")
+        XCTAssertEqual(migration.expectedBuildVersion, "1.0.1")
+    }
+
     /// The Available tab shares the Behavior Packs tab strip with Active, so both taps use the same
     /// calibrated row. Run 46172761786 measured the strip at y 0.127...0.211 and the first pack row
     /// at y 0.244...0.385: the old y 0.376 tapped the active pack's row and never switched tabs.
