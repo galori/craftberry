@@ -59,6 +59,11 @@ jobs:
     # the device queue runs.
     runs-on: self-hosted
     timeout-minutes: 120
+    env:
+      # Pin the dedicated test phone. The runner host can have a second iPhone
+      # plugged in for personal use, and scripts/ios-device.sh refuses to guess
+      # when more than one is attached.
+      DEVICE_ID: "00008110-001E745C1462801E"
     steps:
       - uses: actions/checkout@v4
 
