@@ -25,7 +25,7 @@ Commands:
   list    Show connected physical iPhones.
   run     Build, install, and launch Craftberry on the selected iPhone.
   test    Run the deterministic UI smoke test on the selected iPhone.
-  minecraft-e2e [redstone|emerald|share|weapon|armor|consumable|block|smithing|furnace|fuel|brewing|ore|crop|entity|boss|mechanic|enchant|structure|music-record] [--fresh-world|--delete-world]
+  minecraft-e2e [redstone|emerald|share|weapon|armor|consumable|block|smithing|furnace|fuel|brewing|ore|crop|entity|boss|mechanic|enchant|structure|music-record|migration] [--fresh-world|--delete-world]
           Run a focused Craftberry-to-Minecraft scenario, defaulting to
           redstone. Redstone checks the .mcaddon import and activation path.
           Other scenarios import a prepared .mcworld with packs active and
@@ -38,6 +38,9 @@ Commands:
           The mechanic scenario uses a scripted charm and observes its timed effect and expiry.
           The boss scenario verifies a health-triggered phase, a Survival attack,
           and the boss's deterministic item reward.
+          The migration scenario opens a committed schema-1 sidecar, revises and
+          rebuilds it, and verifies the source file and the imported texture. It
+          never launches Minecraft, so it skips the world cleanup steps.
   minecraft-e2e-all [--fresh-world]
           Run all seventeen stable acceptance scenarios sequentially. The regular .mcaddon
           import check runs once; the other checks use prepared .mcworlds.
@@ -270,6 +273,9 @@ minecraft_e2e_on_device() {
     local test_selector
     local result_name
     local prepared_world_name=""
+    # The migration scenario drives only Craftberry. It touches no Minecraft data,
+    # so the AFC world probe and cleanup below would add risk without proving anything.
+    local touches_minecraft="yes"
     case "$scenario" in
         redstone)
             test_selector="CraftberryUITests/MinecraftDeviceE2EUITests/testCraftberryRedstoneToolSetCanBeImportedActivatedAndCraftedIntoPickaxe"
@@ -365,8 +371,13 @@ minecraft_e2e_on_device() {
             result_name="MinecraftMusicRecordE2EUITests"
             prepared_world_name="First Light (Creative)"
             ;;
+        migration)
+            test_selector="CraftberryUITests/MinecraftDeviceE2EUITests/testCraftberryLegacyProjectMigratesAndKeepsImportedTexture"
+            result_name="CraftberryLegacyMigrationE2EUITests"
+            touches_minecraft="no"
+            ;;
         *)
-            echo "error: unknown minecraft-e2e scenario '$scenario' (expected redstone, emerald, share, weapon, armor, consumable, block, smithing, furnace, fuel, brewing, ore, crop, entity, boss, mechanic, enchant, structure, or music-record)." >&2
+            echo "error: unknown minecraft-e2e scenario '$scenario' (expected redstone, emerald, share, weapon, armor, consumable, block, smithing, furnace, fuel, brewing, ore, crop, entity, boss, mechanic, enchant, structure, music-record, or migration)." >&2
             exit 1
             ;;
     esac
@@ -374,34 +385,38 @@ minecraft_e2e_on_device() {
     select_device
     mkdir -p "$OUTPUT_DIR"
 
-    if [[ -n "$prepared_world_name" ]]; then
-        echo "Removing only the prior '$prepared_world_name' test world and its exclusively referenced generated packs..."
-        terminate_minecraft_on_device "$CORE_DEVICE_ID"
-        if CRAFTBERRY_CLEANUP_WORLD_NAME="$prepared_world_name" \
-            CRAFTBERRY_CLEANUP_WORLD_MATCH_MODE=exact \
-            CRAFTBERRY_CLEANUP_PACK_SCOPE=referenced \
-            "$CLEANUP_SCRIPT" clean --delete-world --yes; then
-            :
-        else
-            pre_cleanup_status=$?
-            echo "error: pre-test cleanup failed with status $pre_cleanup_status; skipping Minecraft E2E." >&2
-            return "$pre_cleanup_status"
+    if [[ "$touches_minecraft" == "yes" ]]; then
+        if [[ -n "$prepared_world_name" ]]; then
+            echo "Removing only the prior '$prepared_world_name' test world and its exclusively referenced generated packs..."
+            terminate_minecraft_on_device "$CORE_DEVICE_ID"
+            if CRAFTBERRY_CLEANUP_WORLD_NAME="$prepared_world_name" \
+                CRAFTBERRY_CLEANUP_WORLD_MATCH_MODE=exact \
+                CRAFTBERRY_CLEANUP_PACK_SCOPE=referenced \
+                "$CLEANUP_SCRIPT" clean --delete-world --yes; then
+                :
+            else
+                pre_cleanup_status=$?
+                echo "error: pre-test cleanup failed with status $pre_cleanup_status; skipping Minecraft E2E." >&2
+                return "$pre_cleanup_status"
+            fi
+        elif [[ "$fresh_world" == "yes" ]]; then
+            echo "Fresh-world requested — deleting existing craftberry test world and packs via AFC..."
+            terminate_minecraft_on_device "$CORE_DEVICE_ID"
+            set +e
+            "$CLEANUP_SCRIPT" clean --delete-world --yes
+            set -e
+            echo "Fresh-world cleanup done."
         fi
-    elif [[ "$fresh_world" == "yes" ]]; then
-        echo "Fresh-world requested — deleting existing craftberry test world and packs via AFC..."
-        terminate_minecraft_on_device "$CORE_DEVICE_ID"
-        set +e
-        "$CLEANUP_SCRIPT" clean --delete-world --yes
-        set -e
-        echo "Fresh-world cleanup done."
     fi
 
     local world_exists_flag="0"
-    if [[ -z "$prepared_world_name" ]] && afc_world_exists; then
-        world_exists_flag="1"
-        echo "Existing craftberry test world found via AFC — harness will reuse it (skip creation)."
-    else
-        echo "No existing craftberry test world found via AFC — harness will create one."
+    if [[ "$touches_minecraft" == "yes" ]]; then
+        if [[ -z "$prepared_world_name" ]] && afc_world_exists; then
+            world_exists_flag="1"
+            echo "Existing craftberry test world found via AFC — harness will reuse it (skip creation)."
+        else
+            echo "No existing craftberry test world found via AFC — harness will create one."
+        fi
     fi
 
     local timestamp
@@ -427,23 +442,27 @@ minecraft_e2e_on_device() {
     set -e
 
     echo "Result bundle: $result_path"
-    terminate_minecraft_on_device "$CORE_DEVICE_ID"
-    echo "Cleaning Minecraft test data via AFC..."
 
-    set +e
-    if [[ -n "$prepared_world_name" ]]; then
-        CRAFTBERRY_CLEANUP_WORLD_NAME="$prepared_world_name" \
-            CRAFTBERRY_CLEANUP_WORLD_MATCH_MODE=exact \
-            CRAFTBERRY_CLEANUP_PACK_SCOPE=referenced \
-            "$CLEANUP_SCRIPT" clean --delete-world --yes
-    else
-        "$CLEANUP_SCRIPT" clean --yes
-    fi
-    local cleanup_status=$?
-    set -e
+    local cleanup_status=0
+    if [[ "$touches_minecraft" == "yes" ]]; then
+        terminate_minecraft_on_device "$CORE_DEVICE_ID"
+        echo "Cleaning Minecraft test data via AFC..."
 
-    if [[ "$cleanup_status" -ne 0 ]]; then
-        echo "error: Minecraft AFC cleanup failed with status $cleanup_status" >&2
+        set +e
+        if [[ -n "$prepared_world_name" ]]; then
+            CRAFTBERRY_CLEANUP_WORLD_NAME="$prepared_world_name" \
+                CRAFTBERRY_CLEANUP_WORLD_MATCH_MODE=exact \
+                CRAFTBERRY_CLEANUP_PACK_SCOPE=referenced \
+                "$CLEANUP_SCRIPT" clean --delete-world --yes
+        else
+            "$CLEANUP_SCRIPT" clean --yes
+        fi
+        cleanup_status=$?
+        set -e
+
+        if [[ "$cleanup_status" -ne 0 ]]; then
+            echo "error: Minecraft AFC cleanup failed with status $cleanup_status" >&2
+        fi
     fi
 
     if [[ "$test_status" -ne 0 ]]; then

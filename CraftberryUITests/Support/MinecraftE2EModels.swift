@@ -4,6 +4,19 @@ import Foundation
 struct MinecraftE2EConfiguration: Decodable {
     let enabled: Bool
     let steps: [MinecraftStep]
+    let migration: MinecraftMigrationConfiguration?
+}
+
+/// The saved-project profile migration check drives only Craftberry: its four
+/// requirements are app-side facts about a sidecar and a built pack, so it needs no
+/// Minecraft coordinates and has no steps of its own. The values here are asserted,
+/// so a fixture or prompt edit cannot silently change what the run proves.
+struct MinecraftMigrationConfiguration: Decodable {
+    let fixtureDisplayName: String
+    let fixtureSchemaVersion: Int
+    let revisedDisplayName: String
+    let revisionPrompt: String
+    let expectedBuildVersion: String
 }
 
 struct MinecraftStep: Equatable {

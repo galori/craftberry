@@ -40,6 +40,7 @@ on:
           - enchant
           - structure
           - music-record
+          - migration
 
 # Only one E2E run at a time — the single iPhone 13 Pro cannot parallelize.
 concurrency:
