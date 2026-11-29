@@ -844,6 +844,12 @@ struct MinecraftSmithingLayout {
     /// tap at y 0.2996 landed in the template cell and was rejected, and only the sword
     /// (y 0.4278) entered the grid, in the middle cell. Result slot stayed empty, so the
     /// matched=0 pixel assert was a true negative: region and red band were correct.
+    /// Run 46219257241 repeats those bevels to the pixel and lands template (top) and sword
+    /// (middle) with this map, but its material cell still returns the redstone ingot while
+    /// holding 3 in the hotbar. The cell's ghost is a 16x16-style ingot about 118x90 px in a
+    /// 140 px cell; this set's ingot ink is 18x14 of a 32x32 texture, which draws near 79x62 px
+    /// at that cell scale. So the ghost is not this set's item: the built-in netherite upgrade
+    /// recipe owns this template and base and filters the material to minecraft:netherite_ingot.
     static var measured: MinecraftSmithingLayout {
         let calibrated = MinecraftCalibratedLayout()
         return MinecraftSmithingLayout(
@@ -928,10 +934,16 @@ struct MinecraftSmithingPlanCompiler {
         steps += [
             .tap("Pick the template for \(name)", templateHotbarSlot),
             tap("Place the template for \(name)", layout.templateSlot, missing: "smithing template slot"),
+            filledCell("Confirm the smithing template cell holds the template for \(name)", layout.templateSlot, missing: "smithing template slot"),
             .tap("Pick the base item for \(name)", baseHotbarSlot),
             tap("Place the base item for \(name)", layout.baseSlot, missing: "smithing base slot"),
+            filledCell("Confirm the smithing base cell holds the base item for \(name)", layout.baseSlot, missing: "smithing base slot"),
             .tap("Pick the redstone ingot for \(name)", layout.ingotHotbarSlot),
             tap("Place the redstone ingot in the smithing material slot", layout.additionSlot, missing: "smithing material slot"),
+            // Run 46219257241 placed template and base but the material cell returned the
+            // redstone ingot, so the run failed at the result slot with matched=0. Naming the
+            // refusing cell here keeps the next run from blaming the result detector.
+            filledCell("Confirm the smithing material cell holds the redstone ingot for \(name)", layout.additionSlot, missing: "smithing material slot"),
             MinecraftStep(name: "Wait for \(name) smithing result", action: .wait(seconds: 2)),
             pixelStep(
                 name: name == "Iron Chestplate"
@@ -982,6 +994,23 @@ struct MinecraftSmithingPlanCompiler {
             return MinecraftStep(name: "Calibrate \(name)", action: .calibrationRequired("Missing calibrated \(missing) coordinate."))
         }
         return .tap(name, coordinate)
+    }
+
+    /// An empty smithing cell shows only its ghost outline, which stays inside the slot grey
+    /// (no pixel brighter than 205 or darker than 72); a placed item always has one or the
+    /// other. Same region and floor as the furnace plan's filled-slot check.
+    private func filledCell(_ name: String, _ coordinate: MinecraftCoordinate?, missing: String) -> MinecraftStep {
+        guard let coordinate else {
+            return MinecraftStep(name: "Calibrate \(name)", action: .calibrationRequired("Missing calibrated \(missing) coordinate."))
+        }
+        return MinecraftStep(
+            name: name,
+            action: .assertPixels(.itemContrastCluster(
+                xRange: (coordinate.x - 0.018)...(coordinate.x + 0.018),
+                yRange: (coordinate.y - 0.034)...(coordinate.y + 0.034),
+                minimumCount: 20
+            ))
+        )
     }
 
     private func pixelStep(

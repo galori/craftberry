@@ -316,6 +316,14 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let placeMaterial = try XCTUnwrap(swordNames.firstIndex(of: "Place the redstone ingot in the smithing material slot"))
         XCTAssertLessThan(placeTemplate, placeBase)
         XCTAssertLessThan(placeBase, placeMaterial)
+        // A cell that returns its item must fail by name at that cell, not at the result slot.
+        for check in [
+            "Confirm the smithing template cell holds the template for Redstone Sword",
+            "Confirm the smithing base cell holds the base item for Redstone Sword",
+            "Confirm the smithing material cell holds the redstone ingot for Redstone Sword"
+        ] {
+            XCTAssertTrue(swordNames.contains(check), "Missing smithing cell check: \(check)")
+        }
         let swordResult = try XCTUnwrap(scenario.postCraftingSteps.first { $0.name == "Confirm Redstone Sword in smithing result slot" })
         let trimResult = try XCTUnwrap(scenario.postCraftingSteps.first { $0.name == "Confirm redstone-trimmed chestplate in smithing result slot" })
         XCTAssertEqual(swordResult.action, .assertPixels(.redCluster(
