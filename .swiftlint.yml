@@ -5,6 +5,7 @@
 included:
   - Craftberry
   - CraftberryTests
+  - CraftberryProTests
   - CraftberryUITests
   - Tools
 

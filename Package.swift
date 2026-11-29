@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "CraftberryCore", targets: ["CraftberryCore"]),
+        .library(name: "CraftberryPro", targets: ["CraftberryPro"]),
         .executable(name: "GenerationServer", targets: ["GenerationServer"])
     ],
     targets: [
@@ -14,11 +15,17 @@ let package = Package(
         // The chat matcher lives with the device harness because MinecraftStepExecutor uses it;
         // this target exists so `swift test` can unit-test the rule on the Mac.
         .target(name: "MinecraftChatMatching", path: "CraftberryUITests/Support/ChatMatching"),
+        .target(name: "CraftberryPro", path: "Craftberry/Pro"),
         .testTarget(
             name: "CraftberryTests",
             dependencies: ["CraftberryCore", "CSQLite", "MinecraftChatMatching"],
             path: "CraftberryTests",
             resources: [.copy("Fixtures/GenerationV1.json"), .copy("Fixtures/AppAttest")]
+        ),
+        .testTarget(
+            name: "CraftberryProTests",
+            dependencies: ["CraftberryPro"],
+            path: "CraftberryProTests"
         ),
         .executableTarget(
             name: "GenerationServer",
