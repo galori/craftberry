@@ -51,7 +51,37 @@ export type Reservation =
 	| { kind: "replay"; response: string }
 	| { kind: "inProgress" }
 	| { kind: "idempotencyConflict" }
-	| { kind: "limited"; window: QuotaWindow };
+	| { kind: "limited"; window: QuotaWindow }
+	| { kind: "paymentRequired" };
+
+/** Free crafts per installation. The server is the authority; the app only displays this. */
+export const FREE_CRAFT_ALLOWANCE = 5;
+
+export interface Allowance {
+	freeCraftsUsed: number;
+	proUntil: number | null;
+	isPro: boolean;
+	remaining: number;
+}
+
+export interface GenerationCompletion {
+	completed: boolean;
+	allowance: Allowance;
+}
+
+export type RefundOutcome =
+	| { kind: "refunded"; allowance: Allowance }
+	| { kind: "alreadyRefunded"; allowance: Allowance }
+	| { kind: "notCharged"; allowance: Allowance }
+	| { kind: "notFound" };
+
+/** A signed App Store event reduced to what the allowance store needs. */
+export type SubscriptionUpdate =
+	| { kind: "grant"; proUntil: number }
+	| { kind: "expire" }
+	| { kind: "refund" }
+	| { kind: "restore"; proUntil: number | null }
+	| { kind: "none" };
 
 export type ChallengeResult = "ok" | "rate_limited" | "full";
 
@@ -99,6 +129,27 @@ const SCHEMA = [
 		occurred_at INTEGER NOT NULL
 	)`,
 	`CREATE INDEX IF NOT EXISTS quota_events_install_time ON quota_events(installation_id, occurred_at)`,
+	`CREATE TABLE IF NOT EXISTS allowances (
+		installation_id TEXT PRIMARY KEY NOT NULL REFERENCES installations(installation_id),
+		free_crafts_used INTEGER NOT NULL DEFAULT 0,
+		pro_until INTEGER
+	)`,
+	`CREATE TABLE IF NOT EXISTS generation_allowance (
+		installation_id TEXT NOT NULL REFERENCES installations(installation_id),
+		generation_id TEXT NOT NULL,
+		charged INTEGER NOT NULL DEFAULT 0,
+		refunded INTEGER NOT NULL DEFAULT 0,
+		occurred_at INTEGER NOT NULL,
+		PRIMARY KEY (installation_id, generation_id)
+	)`,
+	`CREATE TABLE IF NOT EXISTS app_store_subscriptions (
+		original_transaction_id TEXT PRIMARY KEY NOT NULL,
+		installation_id TEXT,
+		product_id TEXT NOT NULL,
+		pro_until INTEGER,
+		refunded INTEGER NOT NULL DEFAULT 0,
+		updated_at INTEGER NOT NULL
+	)`,
 ];
 
 function bytes(value: unknown): Uint8Array {
@@ -315,6 +366,11 @@ export class GenerationStore extends DurableObject<Env> {
 				}
 			}
 
+			// Enforced here, after authentication, so the paid gate cannot be bypassed by the app.
+			// Checked before the rate limit so a user at 0 gets the paywall, not a retry timer.
+			const allowance = this.allowanceRow(id, now);
+			if (!allowance.isPro && allowance.remaining <= 0) return { kind: "paymentRequired" };
+
 			const count = (since: number) =>
 				this.sql
 					.exec(
@@ -363,16 +419,214 @@ export class GenerationStore extends DurableObject<Env> {
 		reservationID: string;
 		response: string;
 		now: number;
-	}): boolean {
-		const result = this.sql.exec(
-			"UPDATE generation_events SET state = 'completed', response = ?, updated_at = ? WHERE installation_id = ? AND idempotency_key = ? AND reservation_id = ? AND state = 'processing'",
-			input.response,
-			input.now,
-			input.installationID,
-			input.idempotencyKey,
-			input.reservationID,
+		charge: boolean;
+	}): GenerationCompletion {
+		return this.ctx.storage.transactionSync((): GenerationCompletion => {
+			const result = this.sql.exec(
+				"UPDATE generation_events SET state = 'completed', response = ?, updated_at = ? WHERE installation_id = ? AND idempotency_key = ? AND reservation_id = ? AND state = 'processing'",
+				input.response,
+				input.now,
+				input.installationID,
+				input.idempotencyKey,
+				input.reservationID,
+			);
+			if (result.rowsWritten !== 1) {
+				return { completed: false, allowance: this.allowanceRow(input.installationID, input.now) };
+			}
+			const before = this.allowanceRow(input.installationID, input.now);
+			const charged = input.charge && !before.isPro ? 1 : 0;
+			this.sql.exec(
+				"INSERT OR IGNORE INTO generation_allowance(installation_id, generation_id, charged, refunded, occurred_at) VALUES(?, ?, ?, 0, ?)",
+				input.installationID,
+				input.idempotencyKey,
+				charged,
+				input.now,
+			);
+			if (charged === 1) {
+				this.sql.exec(
+					"UPDATE allowances SET free_crafts_used = free_crafts_used + 1 WHERE installation_id = ?",
+					input.installationID,
+				);
+			}
+			return {
+				completed: true,
+				allowance: this.allowanceRow(input.installationID, input.now),
+			};
+		});
+	}
+
+	/** Current allowance, lazily ending a lapsed Pro period before it is read. */
+	allowance(installationID: string, now: number): Allowance {
+		return this.ctx.storage.transactionSync(() => this.allowanceRow(installationID, now));
+	}
+
+	/**
+	 * Refunds one generation at most once. Only a generation that spent a free craft
+	 * decrements the counter; a Pro generation is marked refunded without a change.
+	 */
+	refundGeneration(input: {
+		installationID: string;
+		generationID: string;
+		now: number;
+	}): RefundOutcome {
+		return this.ctx.storage.transactionSync((): RefundOutcome => {
+			const rows = this.sql
+				.exec(
+					"SELECT charged, refunded FROM generation_allowance WHERE installation_id = ? AND generation_id = ?",
+					input.installationID,
+					input.generationID,
+				)
+				.toArray();
+			if (rows.length === 0) return { kind: "notFound" };
+			const charged = rows[0].charged as number;
+			if ((rows[0].refunded as number) === 1) {
+				return {
+					kind: "alreadyRefunded",
+					allowance: this.allowanceRow(input.installationID, input.now),
+				};
+			}
+			this.sql.exec(
+				"UPDATE generation_allowance SET refunded = 1 WHERE installation_id = ? AND generation_id = ?",
+				input.installationID,
+				input.generationID,
+			);
+			if (charged === 1) {
+				this.sql.exec(
+					"UPDATE allowances SET free_crafts_used = MAX(0, free_crafts_used - 1) WHERE installation_id = ?",
+					input.installationID,
+				);
+			}
+			const allowance = this.allowanceRow(input.installationID, input.now);
+			return { kind: charged === 1 ? "refunded" : "notCharged", allowance };
+		});
+	}
+
+	/**
+	 * Applies a signed App Store event. The row is kept even before an installation is
+	 * bound, so a notification that arrives before the first entitlement post is not lost.
+	 */
+	applySubscriptionUpdate(input: {
+		originalTransactionID: string;
+		installationID: string | null;
+		productID: string;
+		update: SubscriptionUpdate;
+		now: number;
+	}): Allowance | null {
+		return this.ctx.storage.transactionSync((): Allowance | null => {
+			const rows = this.sql
+				.exec(
+					"SELECT installation_id, pro_until, refunded FROM app_store_subscriptions WHERE original_transaction_id = ?",
+					input.originalTransactionID,
+				)
+				.toArray();
+			const existing = rows[0];
+			const installationID =
+				input.installationID ?? (existing ? (existing.installation_id as string | null) : null);
+			let proUntil = existing ? (existing.pro_until as number | null) : null;
+			let refunded = existing ? (existing.refunded as number) : 0;
+			switch (input.update.kind) {
+				case "grant":
+					if (refunded === 0) proUntil = Math.max(proUntil ?? 0, input.update.proUntil);
+					break;
+				case "expire":
+					proUntil = input.now;
+					break;
+				case "refund":
+					proUntil = input.now;
+					refunded = 1;
+					break;
+				case "restore":
+					refunded = 0;
+					if (input.update.proUntil !== null) {
+						proUntil = Math.max(proUntil ?? 0, input.update.proUntil);
+					}
+					break;
+				case "none":
+					break;
+			}
+			this.sql.exec(
+				`INSERT INTO app_store_subscriptions(original_transaction_id, installation_id, product_id, pro_until, refunded, updated_at)
+				 VALUES(?, ?, ?, ?, ?, ?)
+				 ON CONFLICT(original_transaction_id) DO UPDATE SET
+					installation_id = excluded.installation_id,
+					product_id = excluded.product_id,
+					pro_until = excluded.pro_until,
+					refunded = excluded.refunded,
+					updated_at = excluded.updated_at`,
+				input.originalTransactionID,
+				installationID,
+				input.productID,
+				proUntil,
+				refunded,
+				input.now,
+			);
+			if (installationID === null) return null;
+			return this.syncAllowance(installationID, proUntil, refunded, input.now);
+		});
+	}
+
+	/**
+	 * Reads the allowance inside an open transaction and ends a pro_until that has passed.
+	 * A lapse leaves the user on the free tier with 0 left, as the design requires.
+	 */
+	private allowanceRow(installationID: string, now: number): Allowance {
+		this.sql.exec(
+			"INSERT OR IGNORE INTO allowances(installation_id, free_crafts_used, pro_until) VALUES(?, 0, NULL)",
+			installationID,
 		);
-		return result.rowsWritten === 1;
+		const row = this.sql
+			.exec(
+				"SELECT free_crafts_used, pro_until FROM allowances WHERE installation_id = ?",
+				installationID,
+			)
+			.one();
+		let used = row.free_crafts_used as number;
+		let proUntil = row.pro_until as number | null;
+		if (proUntil !== null && proUntil <= now) {
+			used = FREE_CRAFT_ALLOWANCE;
+			proUntil = null;
+			this.sql.exec(
+				"UPDATE allowances SET free_crafts_used = ?, pro_until = NULL WHERE installation_id = ?",
+				used,
+				installationID,
+			);
+		}
+		return {
+			freeCraftsUsed: used,
+			proUntil,
+			isPro: proUntil !== null,
+			remaining: Math.max(0, FREE_CRAFT_ALLOWANCE - used),
+		};
+	}
+
+	private syncAllowance(
+		installationID: string,
+		proUntil: number | null,
+		refunded: number,
+		now: number,
+	): Allowance {
+		this.sql.exec(
+			"INSERT OR IGNORE INTO allowances(installation_id, free_crafts_used, pro_until) VALUES(?, 0, NULL)",
+			installationID,
+		);
+		const current = this.allowanceRow(installationID, now);
+		if (refunded === 1 || proUntil === null || proUntil <= now) {
+			// A subscription that actually lapsed leaves 0 free crafts. A free installation
+			// that merely posts an old expired transaction keeps what it had.
+			const used = current.isPro ? FREE_CRAFT_ALLOWANCE : current.freeCraftsUsed;
+			this.sql.exec(
+				"UPDATE allowances SET free_crafts_used = ?, pro_until = NULL WHERE installation_id = ?",
+				used,
+				installationID,
+			);
+		} else {
+			this.sql.exec(
+				"UPDATE allowances SET pro_until = MAX(COALESCE(pro_until, 0), ?) WHERE installation_id = ?",
+				proUntil,
+				installationID,
+			);
+		}
+		return this.allowanceRow(installationID, now);
 	}
 
 	markGenerationRetryable(input: {

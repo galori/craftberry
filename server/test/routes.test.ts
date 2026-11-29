@@ -8,6 +8,7 @@ import {
 	generateHeaders,
 	harness,
 	READY_INTENT,
+	submitEntitlement,
 } from "./helpers";
 import type { Harness } from "./helpers";
 
@@ -106,10 +107,19 @@ describe("generate", () => {
 		const token = await enrollSession(h);
 		const first = await generate(h, token, "key-1");
 		expect(first.status).toBe(200);
-		expect(await first.text()).toBe(READY_INTENT);
+		expect(await first.json()).toMatchObject({
+			...JSON.parse(READY_INTENT),
+			generationID: "key-1",
+			freeCraftsRemaining: 4,
+			isPro: false,
+		});
 		const replay = await generate(h, token, "key-1");
 		expect(replay.status).toBe(200);
-		expect(await replay.text()).toBe(READY_INTENT);
+		expect(await replay.json()).toMatchObject({
+			...JSON.parse(READY_INTENT),
+			freeCraftsRemaining: 4,
+			isPro: false,
+		});
 		expect(h.provider.calls).toBe(1);
 	});
 
@@ -191,6 +201,8 @@ describe("generate", () => {
 	it("rejects a different request under a used key and limits to 5 per minute", async () => {
 		const h = harness();
 		const token = await enrollSession(h);
+		// Pro, so the free craft allowance does not answer before the rate limiter does.
+		await submitEntitlement(h, token);
 		expect((await generate(h, token, "same", "one")).status).toBe(200);
 		const conflict = await generate(h, token, "same", "two");
 		expect(conflict.status).toBe(409);

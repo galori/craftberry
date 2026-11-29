@@ -1,5 +1,7 @@
 import { APPLE_APP_ATTESTATION_ROOT_CA_PEM } from "./appleRootCA";
 import * as appattest from "./appattest";
+import { AppleStoreVerifier } from "./appstore";
+import type { StoreConfig } from "./appstore";
 import { OpenAIIntentProvider } from "./openai";
 import { handleRequest, PROFILE_ID } from "./service";
 import type { ServiceConfig } from "./service";
@@ -8,6 +10,23 @@ import { DEFAULT_QUOTA, storeStub } from "./store";
 export { GenerationStore } from "./store";
 
 const STORE_NAME = "primary";
+
+function storeConfig(env: Env): StoreConfig | null {
+	const bundleID = env.APP_STORE_BUNDLE_ID?.trim();
+	const productID = env.APP_STORE_PRO_PRODUCT_ID?.trim();
+	const rootCA = env.APP_STORE_ROOT_CA?.trim();
+	const environment = env.APP_STORE_ENVIRONMENT;
+	// Fail closed: an unsigned or unverifiable payload is never applied.
+	if (
+		!bundleID ||
+		!productID ||
+		!rootCA ||
+		(environment !== "Sandbox" && environment !== "Production")
+	) {
+		return null;
+	}
+	return { bundleID, productID, environment, rootCA };
+}
 
 export function serviceConfig(env: Env): ServiceConfig | null {
 	const appId = env.APP_ATTEST_APP_ID?.trim();
@@ -29,6 +48,7 @@ export function serviceConfig(env: Env): ServiceConfig | null {
 		maxRequestBytes: 65_536,
 		challengeLifetimeMs: 300_000,
 		quota: DEFAULT_QUOTA,
+		store: storeConfig(env),
 	};
 }
 
@@ -58,6 +78,7 @@ export default {
 				verifier: appattest,
 				provider: apiKey ? new OpenAIIntentProvider(apiKey) : null,
 				config,
+				storeVerifier: config.store === null ? null : new AppleStoreVerifier(config.store),
 				now: () => Date.now(),
 			},
 			clientKey,

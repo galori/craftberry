@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
 	CHALLENGE_RATE_LIMIT_PER_MINUTE,
 	DEFAULT_QUOTA,
+	FREE_CRAFT_ALLOWANCE,
 	PROCESSING_TIMEOUT_MS,
 } from "../src/store";
 import { freshStore } from "./helpers";
@@ -104,6 +105,7 @@ describe("idempotency", () => {
 			reservationID: first.reservationID,
 			response: '{"ok":1}',
 			now: T0,
+			charge: false,
 		});
 		for (let i = 0; i < 20; i++) {
 			expect(await reserve(s, "key", T0 + 1)).toEqual({ kind: "replay", response: '{"ok":1}' });
@@ -142,11 +144,44 @@ describe("idempotency", () => {
 			reservationID: first.reservationID,
 			response: "{}",
 			now: T0 + 2,
+			charge: true,
 		});
-		expect(stale).toBe(false);
+		expect(stale.completed).toBe(false);
 		// two attempts with one key used two of the five per-minute events
 		for (let i = 0; i < 3; i++) expect((await reserve(s, `n${i}`, T0 + 3)).kind).toBe("reserved");
 		expect((await reserve(s, "n3", T0 + 3)).kind).toBe("limited");
+	});
+});
+
+describe("allowance", () => {
+	it("counts completed generations and refunds each at most once, never below zero", async () => {
+		const s = await installation();
+		const keys = ["r0", "r1", "r2", "r3", "r4"];
+		for (const key of keys) {
+			const reserved = await reserve(s, key, T0);
+			if (reserved.kind !== "reserved") throw new Error("expected reservation");
+			const completion = await s.store.completeGeneration({
+				installationID: s.installationID,
+				idempotencyKey: key,
+				reservationID: reserved.reservationID,
+				response: "{}",
+				now: T0,
+				charge: true,
+			});
+			expect(completion.completed).toBe(true);
+		}
+		expect((await s.store.allowance(s.installationID, T0)).remaining).toBe(0);
+		// Each generation is refunded twice at once; only the first of each pair decrements.
+		const outcomes = await Promise.all(
+			[...keys, ...keys].map((generationID) =>
+				s.store.refundGeneration({ installationID: s.installationID, generationID, now: T0 }),
+			),
+		);
+		expect(outcomes.filter((outcome) => outcome.kind === "refunded")).toHaveLength(5);
+		expect(outcomes.filter((outcome) => outcome.kind === "alreadyRefunded")).toHaveLength(5);
+		const after = await s.store.allowance(s.installationID, T0);
+		expect(after.freeCraftsUsed).toBe(0);
+		expect(after.remaining).toBe(FREE_CRAFT_ALLOWANCE);
 	});
 });
 
