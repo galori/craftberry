@@ -468,7 +468,9 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
         for item in project.items.sorted(by: contentOrder) {
             let identifier = identifier(for: item.id, namespace: project.namespace)
             let document = ItemDocument(
-                formatVersion: item.traits.armor == nil ? profile.itemFormatVersion : profile.armorItemFormatVersion,
+                formatVersion: item.traits.armor != nil
+                    ? profile.armorItemFormatVersion
+                    : item.traits.potion != nil ? profile.potionItemFormatVersion : profile.itemFormatVersion,
                 item: ItemDocument.Item(
                     description: ItemDocument.Description(
                         identifier: identifier,

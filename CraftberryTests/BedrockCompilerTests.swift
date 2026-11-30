@@ -211,6 +211,7 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertEqual(potion["potion_delivery_type"] as? String, "Consume")
         XCTAssertEqual(potion["potion_effect_type"] as? String, "minecraft:awkward")
         XCTAssertEqual(elixirComponents["minecraft:max_stack_size"] as? Int, 1)
+        XCTAssertEqual(elixirItem["format_version"] as? String, "1.26.30")
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_elixir_brewing_mix_recipe.json" })
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_elixir_brewing_container_recipe.json" })
 

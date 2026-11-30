@@ -54,6 +54,9 @@ public struct BedrockContentProfile: Codable, Equatable, Sendable, Identifiable 
     /// clean Content Log (confirmed live), matching the working
     /// Bedrock Wiki custom-armor reference exactly.
     public let armorItemFormatVersion: String
+    /// Potion items pin the item format version that introduced the built-in
+    /// `minecraft:potion` component; older formats ignore it.
+    public let potionItemFormatVersion: String
     public let recipeFormatVersion: String
     public let blockFormatVersion: String
     public let entityFormatVersion: String
@@ -71,6 +74,7 @@ public struct BedrockContentProfile: Codable, Equatable, Sendable, Identifiable 
         manifestFormatVersion: Int,
         itemFormatVersion: String,
         armorItemFormatVersion: String = "1.26.60",
+        potionItemFormatVersion: String = "1.26.30",
         recipeFormatVersion: String,
         blockFormatVersion: String,
         entityFormatVersion: String,
@@ -87,6 +91,7 @@ public struct BedrockContentProfile: Codable, Equatable, Sendable, Identifiable 
         self.manifestFormatVersion = manifestFormatVersion
         self.itemFormatVersion = itemFormatVersion
         self.armorItemFormatVersion = armorItemFormatVersion
+        self.potionItemFormatVersion = potionItemFormatVersion
         self.recipeFormatVersion = recipeFormatVersion
         self.blockFormatVersion = blockFormatVersion
         self.entityFormatVersion = entityFormatVersion
@@ -108,6 +113,7 @@ public struct BedrockContentProfile: Codable, Equatable, Sendable, Identifiable 
         manifestFormatVersion: 2,
         itemFormatVersion: "1.21.100",
         armorItemFormatVersion: "1.26.60",
+        potionItemFormatVersion: "1.26.30",
         recipeFormatVersion: "1.20.10",
         blockFormatVersion: "1.21.100",
         entityFormatVersion: "1.26.10",
