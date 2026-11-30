@@ -17,6 +17,12 @@ UNREFERENCED_BEHAVIOR_UUID="00000000-0000-4000-8000-000000000003"
 UNTRUSTED_BEHAVIOR_UUID="00000000-0000-4000-8000-000000000004"
 TARGET_RESOURCE_UUID="00000000-0000-4000-8000-000000000005"
 UNREFERENCED_RESOURCE_UUID="00000000-0000-4000-8000-000000000006"
+# The pinned UITest pack identity from `fixedUITestingIdentity` in CraftberryApp.swift. These are the
+# header UUIDs cleanup knows before the import.
+PINNED_BEHAVIOR_UUID="20000000-0000-4000-8000-000000000101"
+PINNED_RESOURCE_UUID="20000000-0000-4000-8000-000000000103"
+OTHER_PROJECT_UUID="c0000000-0000-4000-8000-000000000001"
+OVERRIDDEN_PINNED_UUID="d0000000-0000-4000-8000-000000000001"
 CASE_ROOT=""
 OUTPUT_PATH="$TEST_ROOT/output.txt"
 
@@ -108,6 +114,7 @@ EOF
     write_manifest "$CASE_ROOT/resource_packs/unreferenced" "$UNREFERENCED_RESOURCE_UUID"
 
     unset FAKE_FAIL_LIST_PATH FAKE_PARTIAL_LIST_ENTRY FAKE_FAIL_GET_PATH
+    unset CRAFTBERRY_CLEANUP_PINNED_PACK_UUIDS
 }
 
 cat > "$MOCK_BIN/afcclient" <<'EOF'
@@ -333,6 +340,82 @@ testOnlyUnsharedTargetPacksAreRemoved() {
     assert_exists "$CASE_ROOT/resource_packs/unreferenced"
 }
 
+testStalePinnedIdentityPackIsRemovedByManifestUUID() {
+    # A copy an older build left behind: an unrelated folder name, no world references it, and its
+    # manifest version may equal the incoming one, so only the pinned header UUID identifies it.
+    create_fixture
+    write_manifest "$CASE_ROOT/behavior_packs/stale-crop-packs" "$PINNED_BEHAVIOR_UUID" "Crop Growth Behavior"
+    write_manifest "$CASE_ROOT/resource_packs/stale-crop-resources" "$PINNED_RESOURCE_UUID" "Crop Growth Resources"
+
+    expect_cleanup_success "stale pinned-identity packs"
+    assert_missing "$CASE_ROOT/behavior_packs/stale-crop-packs"
+    assert_missing "$CASE_ROOT/resource_packs/stale-crop-resources"
+    grep -F "Removing stale pinned-identity behavior pack: stale-crop-packs" "$OUTPUT_PATH" >/dev/null \
+        || fail "cleanup did not log the removed stale behavior pack by folder name"
+    grep -F "stale-crop-packs ($PINNED_BEHAVIOR_UUID, $PINNED_BEHAVIOR_UUID)" "$OUTPUT_PATH" >/dev/null \
+        || fail "cleanup did not log the removed stale behavior pack's name and UUID"
+    grep -F "Removing stale pinned-identity resource pack: stale-crop-resources" "$OUTPUT_PATH" >/dev/null \
+        || fail "cleanup did not log the removed stale resource pack by folder name"
+    grep -F "Removed 2 stale pinned-identity pack folder(s)." "$OUTPUT_PATH" >/dev/null \
+        || fail "cleanup did not report the pinned sweep count"
+}
+
+testPinnedSweepKeepsEveryPackTheSetDoesNotName() {
+    # Deletion is by UUID only: an unrelated project's pack, a malformed-UUID folder and every
+    # fixture pack must survive the pinned sweep whatever their folder names say.
+    create_fixture
+    write_manifest "$CASE_ROOT/behavior_packs/other-project" "$OTHER_PROJECT_UUID"
+    write_manifest "$CASE_ROOT/behavior_packs/malformed" "not-a-uuid"
+
+    expect_cleanup_success "packs the pinned set does not name"
+    assert_exists "$CASE_ROOT/behavior_packs/other-project"
+    assert_exists "$CASE_ROOT/behavior_packs/malformed"
+    assert_exists "$CASE_ROOT/behavior_packs/unreferenced"
+    assert_exists "$CASE_ROOT/resource_packs/unreferenced"
+    grep -F "malformed header.uuid 'not-a-uuid'" "$OUTPUT_PATH" >/dev/null \
+        || fail "cleanup did not warn about the malformed manifest UUID"
+    ! grep -F "Removing stale pinned-identity" "$OUTPUT_PATH" >/dev/null \
+        || fail "cleanup removed a pack the pinned set does not name"
+}
+
+testPinnedUUIDSetCanBeOverridden() {
+    # The caller may name the project being imported; only that set is deleted.
+    create_fixture
+    write_manifest "$CASE_ROOT/behavior_packs/incoming-project" "$OVERRIDDEN_PINNED_UUID"
+    write_manifest "$CASE_ROOT/behavior_packs/default-pinned" "$PINNED_BEHAVIOR_UUID"
+    export CRAFTBERRY_CLEANUP_PINNED_PACK_UUIDS="$(printf '%s' "$OVERRIDDEN_PINNED_UUID" | tr '[:lower:]' '[:upper:]')"
+
+    expect_cleanup_success "overridden pinned UUID set"
+    assert_missing "$CASE_ROOT/behavior_packs/incoming-project"
+    assert_exists "$CASE_ROOT/behavior_packs/default-pinned"
+}
+
+testUnreadablePinnedManifestAbortsBeforeMutation() {
+    create_fixture
+    mkdir -p "$CASE_ROOT/behavior_packs/unreadable"
+    FAKE_FAIL_GET_PATH="$BEHAVIOR_PATH/unreadable/manifest.json"
+
+    expect_cleanup_failure "unreadable installed pack manifest"
+    assert_exists "$CASE_ROOT/behavior_packs/unreadable"
+    assert_exists "$CASE_ROOT/minecraftWorlds/target"
+    assert_exists "$CASE_ROOT/behavior_packs/target"
+    grep -F "could not read the manifest of installed behavior pack folder 'unreadable'" "$OUTPUT_PATH" >/dev/null \
+        || fail "cleanup did not report the unreadable manifest"
+}
+
+testManifestWithoutUUIDIsReportedNotGuessed() {
+    create_fixture
+    mkdir -p "$CASE_ROOT/behavior_packs/no-uuid"
+    printf 'not json\n' > "$CASE_ROOT/behavior_packs/no-uuid/manifest.json"
+
+    expect_cleanup_failure "installed pack manifest without a header UUID"
+    assert_exists "$CASE_ROOT/behavior_packs/no-uuid"
+    assert_exists "$CASE_ROOT/minecraftWorlds/target"
+    assert_exists "$CASE_ROOT/behavior_packs/target"
+    grep -F "has no readable header.uuid" "$OUTPUT_PATH" >/dev/null \
+        || fail "cleanup did not report the UUID-less manifest"
+}
+
 testPartialWorldListingFailureAbortsBeforeMutation
 echo "PASS: partial world listing failure"
 testEmptyWorldListingFailureAbortsBeforeMutation
@@ -361,3 +444,13 @@ testPackUUIDCaseDoesNotBreakSharedReferences
 echo "PASS: mixed-case UUID references match and protect shared packs"
 testOnlyUnsharedTargetPacksAreRemoved
 echo "PASS: shared references and exclusive pack cleanup"
+testStalePinnedIdentityPackIsRemovedByManifestUUID
+echo "PASS: stale pinned-identity pack removed by manifest UUID"
+testPinnedSweepKeepsEveryPackTheSetDoesNotName
+echo "PASS: packs outside the pinned UUID set are kept"
+testPinnedUUIDSetCanBeOverridden
+echo "PASS: pinned UUID set override"
+testUnreadablePinnedManifestAbortsBeforeMutation
+echo "PASS: unreadable installed manifest aborts before mutation"
+testManifestWithoutUUIDIsReportedNotGuessed
+echo "PASS: manifest without a UUID is reported, not guessed"
