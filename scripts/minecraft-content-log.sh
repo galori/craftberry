@@ -26,10 +26,42 @@ Commands:
 
 Set CONTENT_LOG_QUIET=1 to drop [verbose] and blank lines from show/since.
 Minecraft writes the file in chunks (32 KB seen), so very recent lines may lag.
+
+CI use (after a failed device run):
+  CONTENT_LOG_FAIL_SOFT=1  A missing setting, an empty log directory or a
+                           disconnected device prints one line and exits 0, so
+                           capturing the log never fails or masks the job.
+  CONTENT_LOG_SAVE_DIR=D   Copy each log it reads into D and print the path, so
+                           the workflow can upload it as an artifact.
+
+The script reads, it never writes or deletes on the device. afcclient targets
+whichever single iPhone is attached, exactly as minecraft-cleanup.sh does; the
+workflow's DEVICE_ID is an Xcode UDID and is not passed as afcclient's --udid.
 USAGE
 }
 
 afc() { afcclient --documents "$BUNDLE_ID" -- "$@"; }
+
+# CI captures this log after a failed scenario, where an absent setting or an
+# empty log directory is normal. With CONTENT_LOG_FAIL_SOFT=1 those paths print
+# one line and exit 0, so the step cannot fail the job or hide the real failure.
+soft_fail() {
+    if [[ "${CONTENT_LOG_FAIL_SOFT:-0}" == 1 ]]; then
+        echo "content log unavailable: $1"
+        exit 0
+    fi
+    echo "error: $1" >&2
+    exit 1
+}
+
+# Keeps the fetched log for an artifact upload when CONTENT_LOG_SAVE_DIR is set.
+save_copy() {
+    local src="$1" name="$2"
+    [[ -n "${CONTENT_LOG_SAVE_DIR:-}" ]] || return 0
+    mkdir -p "$CONTENT_LOG_SAVE_DIR"
+    cp "$src" "$CONTENT_LOG_SAVE_DIR/$name"
+    echo "saved: $CONTENT_LOG_SAVE_DIR/$name"
+}
 
 # Log names sort chronologically because they embed a timestamp.
 # Fails (nonzero, with afcclient's message) if the listing itself fails, so a
@@ -67,7 +99,7 @@ filter() { if [[ "${CONTENT_LOG_QUIET:-0}" == 1 ]]; then grep -v -e '\]\[verbose
 size_of() { wc -c <"$1" | tr -d ' '; }
 
 cmd="${1:-}"; shift || true
-command -v afcclient >/dev/null || { echo "error: afcclient not on PATH (brew install libimobiledevice)" >&2; exit 1; }
+command -v afcclient >/dev/null || soft_fail "afcclient not on PATH (brew install libimobiledevice)"
 
 case "$cmd" in
     status)
@@ -85,7 +117,15 @@ case "$cmd" in
     show)
         f="${1:-$(newest)}"; tmp="$(fetch "$f")" || exit 1; filter <"$tmp"; rm -f "$tmp" ;;
     errors)
-        f="${1:-$(newest)}"; tmp="$(fetch "$f")" || exit 1; grep -iE '\]\[(warn|warning|error)\]' "$tmp" || true; rm -f "$tmp" ;;
+        names="$(log_names)" || soft_fail "cannot list $LOG_DIR (device locked, disconnected, or Minecraft not installed)"
+        f="${1:-$(printf '%s\n' "$names" | tail -1)}"
+        [[ -n "$f" ]] || soft_fail "no ContentLog files on device (enable Settings > Creator > Enable Content Log File, then restart Minecraft)"
+        tmp="$(fetch "$f")" || soft_fail "failed to download $f"
+        echo "== content log: $f, device ${DEVICE_ID:-unspecified} =="
+        save_copy "$tmp" "$f"
+        grep -iE '\]\[(warn|warning|error)\]' "$tmp" || echo "(no [warn]/[error] lines in $f)"
+        rm -f "$tmp"
+        ;;
     mark)
         f="$(newest)"; tmp="$(fetch "$f")" || exit 1; mkdir -p "$STATE_DIR"
         printf '%s %s\n' "$f" "$(size_of "$tmp")" >"$STATE_DIR/mark"
