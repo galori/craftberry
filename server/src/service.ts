@@ -204,7 +204,19 @@ async function issueChallenge(
 	const id = crypto.randomUUID();
 	const challenge = randomBytes(32);
 	const expiresAt = now + deps.config.challengeLifetimeMs;
-	const result = await deps.store.createChallenge({ id, challenge, expiresAt, now, clientKey });
+	// Bind the challenge to the caller's session when one is presented; the app does not
+	// send a token here yet, so those challenges stay unbound and work as before.
+	const bearer = bearerToken(request.headers.get("Authorization"));
+	const installationID =
+		bearer === null ? null : await deps.store.installationForToken(await sha256(bearer), now);
+	const result = await deps.store.createChallenge({
+		id,
+		challenge,
+		expiresAt,
+		now,
+		clientKey,
+		installationID,
+	});
 	if (result === "rate_limited") return fail(429, "quota_exceeded", { "Retry-After": "60" });
 	if (result === "full") return UNAVAILABLE();
 	return json(200, {
@@ -299,7 +311,7 @@ async function generate(request: Request, deps: ServiceDeps): Promise<Response> 
 	const prompt = body.prompt;
 	if (graphemeCount(prompt) > config.maxPromptCharacters) return fail(400, "prompt_too_long");
 
-	const installationID = await store.installationForToken(await sha256(bearer));
+	const installationID = await store.installationForToken(await sha256(bearer), deps.now());
 	if (installationID === null) return fail(401, "unknown_session");
 
 	const idempotencyKey = request.headers.get("Idempotency-Key");
@@ -445,6 +457,7 @@ async function authenticateAssertion(
 	const credential = await store.credential(input.installationID);
 	if (
 		!challenge ||
+		(challenge.installationID !== null && challenge.installationID !== input.installationID) ||
 		!signedChallenge ||
 		base64Encode(challenge.challenge) !== base64Encode(signedChallenge) ||
 		!credential ||
@@ -509,7 +522,7 @@ async function refundGeneration(
 	const bearer = bearerToken(request.headers.get("Authorization"));
 	if (bearer === null) return fail(401, "unauthorized");
 	if (!isValidIdempotencyKey(generationID) || raw.length !== 0) return fail(400, "invalid_request");
-	const installationID = await store.installationForToken(await sha256(bearer));
+	const installationID = await store.installationForToken(await sha256(bearer), deps.now());
 	if (installationID === null) return fail(401, "unknown_session");
 	const authFailure = await authenticateAssertion(request, deps, {
 		installationID,
@@ -544,7 +557,7 @@ async function submitEntitlement(request: Request, deps: ServiceDeps): Promise<R
 	if (idempotencyKey === null || !isValidIdempotencyKey(idempotencyKey)) {
 		return fail(400, "invalid_idempotency_key");
 	}
-	const installationID = await store.installationForToken(await sha256(bearer));
+	const installationID = await store.installationForToken(await sha256(bearer), deps.now());
 	if (installationID === null) return fail(401, "unknown_session");
 	const authFailure = await authenticateAssertion(request, deps, {
 		installationID,

@@ -19,6 +19,12 @@ export const QUOTA_RETRY_AFTER: Record<QuotaWindow, number> = {
 /** A provider call that has not finished within this time is treated as abandoned and may be retried. */
 export const PROCESSING_TIMEOUT_MS = 120_000;
 const DAY_MS = 86_400_000;
+/** A session token is valid for 30 days; after that the app re-enrolls. */
+export const SESSION_TTL_MS = 30 * DAY_MS;
+/** Rate-limit rows only matter for the 1-minute window; older rows are swept. */
+export const RATE_LIMIT_RETENTION_MS = 60_000;
+/** How often the sweep runs while the store has seen traffic. */
+export const RATE_LIMIT_PURGE_INTERVAL_MS = 3_600_000;
 /** shortcut: fixed per-client challenge cap, tune when real traffic shows the right number. */
 export const CHALLENGE_RATE_LIMIT_PER_MINUTE = 30;
 /** shortcut: fixed per-client enroll cap, tune when real traffic shows the right number. */
@@ -89,7 +95,8 @@ const SCHEMA = [
 	`CREATE TABLE IF NOT EXISTS challenges (
 		challenge_id TEXT PRIMARY KEY NOT NULL,
 		challenge BLOB NOT NULL,
-		expires_at INTEGER NOT NULL
+		expires_at INTEGER NOT NULL,
+		installation_id TEXT
 	)`,
 	`CREATE TABLE IF NOT EXISTS challenge_requests (
 		client_key TEXT NOT NULL,
@@ -168,6 +175,42 @@ export class GenerationStore extends DurableObject<Env> {
 		super(ctx, env);
 		this.sql = ctx.storage.sql;
 		for (const statement of SCHEMA) this.sql.exec(statement);
+		this.migrate();
+	}
+
+	/** Adds columns that predate the stored table; DO SQLite has no ADD COLUMN IF NOT EXISTS. */
+	private migrate(): void {
+		const columns = new Set(
+			this.sql
+				.exec("PRAGMA table_info(challenges)")
+				.toArray()
+				.map((row) => row.name as string),
+		);
+		if (!columns.has("installation_id")) {
+			this.sql.exec("ALTER TABLE challenges ADD COLUMN installation_id TEXT");
+		}
+	}
+
+	/** Arms one sweep so rows for clients that stopped calling are removed without traffic. */
+	private scheduleRateLimitPurge(): void {
+		if (this.ctx.storage.getAlarm() !== null) return;
+		// Best effort: the per-request sweep still bounds the table if an alarm cannot be armed.
+		void this.ctx.storage.setAlarm(Date.now() + RATE_LIMIT_PURGE_INTERVAL_MS).catch(() => {});
+	}
+
+	async alarm(): Promise<void> {
+		const now = Date.now();
+		this.purgeRateLimitRows(now - RATE_LIMIT_RETENTION_MS);
+		this.sql.exec("DELETE FROM sessions WHERE created_at <= ?", now - SESSION_TTL_MS);
+		const remaining = this.sql.exec("SELECT COUNT(*) AS n FROM challenge_requests").one()
+			.n as number;
+		if (remaining > 0) await this.ctx.storage.setAlarm(now + RATE_LIMIT_PURGE_INTERVAL_MS);
+	}
+
+	/** Removes rate-limit rows at or before `before` and returns how many went. */
+	purgeRateLimitRows(before: number): number {
+		return this.sql.exec("DELETE FROM challenge_requests WHERE occurred_at <= ?", before)
+			.rowsWritten;
 	}
 
 	createChallenge(input: {
@@ -176,10 +219,12 @@ export class GenerationStore extends DurableObject<Env> {
 		expiresAt: number;
 		now: number;
 		clientKey: string;
+		installationID: string | null;
 	}): ChallengeResult {
+		this.scheduleRateLimitPurge();
 		return this.ctx.storage.transactionSync(() => {
 			this.sql.exec("DELETE FROM challenges WHERE expires_at <= ?", input.now);
-			this.sql.exec("DELETE FROM challenge_requests WHERE occurred_at <= ?", input.now - 60_000);
+			this.purgeRateLimitRows(input.now - RATE_LIMIT_RETENTION_MS);
 			const recent = this.sql
 				.exec("SELECT COUNT(*) AS n FROM challenge_requests WHERE client_key = ?", input.clientKey)
 				.one().n as number;
@@ -192,10 +237,11 @@ export class GenerationStore extends DurableObject<Env> {
 				input.now,
 			);
 			this.sql.exec(
-				"INSERT INTO challenges(challenge_id, challenge, expires_at) VALUES(?, ?, ?)",
+				"INSERT INTO challenges(challenge_id, challenge, expires_at, installation_id) VALUES(?, ?, ?, ?)",
 				input.id,
 				input.challenge,
 				input.expiresAt,
+				input.installationID,
 			);
 			return "ok";
 		});
@@ -203,8 +249,9 @@ export class GenerationStore extends DurableObject<Env> {
 
 	/** Counts an enroll attempt for this client (shares the 1-minute window table) and says whether it may proceed. */
 	allowEnroll(clientKey: string, now: number): boolean {
+		this.scheduleRateLimitPurge();
 		return this.ctx.storage.transactionSync(() => {
-			this.sql.exec("DELETE FROM challenge_requests WHERE occurred_at <= ?", now - 60_000);
+			this.purgeRateLimitRows(now - RATE_LIMIT_RETENTION_MS);
 			const key = `enroll:${clientKey}`;
 			const recent = this.sql
 				.exec("SELECT COUNT(*) AS n FROM challenge_requests WHERE client_key = ?", key)
@@ -223,16 +270,24 @@ export class GenerationStore extends DurableObject<Env> {
 		this.sql.exec("DELETE FROM challenges WHERE challenge_id = ?", id);
 	}
 
-	getChallenge(id: string, now: number): { challenge: Uint8Array; expiresAt: number } | null {
+	getChallenge(
+		id: string,
+		now: number,
+	): { challenge: Uint8Array; expiresAt: number; installationID: string | null } | null {
 		const rows = this.sql
 			.exec(
-				"SELECT challenge, expires_at FROM challenges WHERE challenge_id = ? AND expires_at > ?",
+				"SELECT challenge, expires_at, installation_id FROM challenges WHERE challenge_id = ? AND expires_at > ?",
 				id,
 				now,
 			)
 			.toArray();
 		if (rows.length === 0) return null;
-		return { challenge: bytes(rows[0].challenge), expiresAt: rows[0].expires_at as number };
+		const row = rows[0];
+		return {
+			challenge: bytes(row.challenge),
+			expiresAt: row.expires_at as number,
+			installationID: (row.installation_id as string | null) ?? null,
+		};
 	}
 
 	registerInstallation(input: Registration): boolean {
@@ -271,11 +326,16 @@ export class GenerationStore extends DurableObject<Env> {
 		});
 	}
 
-	installationForToken(digest: Uint8Array): string | null {
+	installationForToken(digest: Uint8Array, now: number): string | null {
 		const rows = this.sql
-			.exec("SELECT installation_id FROM sessions WHERE token_digest = ?", digest)
+			.exec("SELECT installation_id, created_at FROM sessions WHERE token_digest = ?", digest)
 			.toArray();
-		return rows.length === 0 ? null : (rows[0].installation_id as string);
+		if (rows.length === 0) return null;
+		if ((rows[0].created_at as number) <= now - SESSION_TTL_MS) {
+			this.sql.exec("DELETE FROM sessions WHERE token_digest = ?", digest);
+			return null;
+		}
+		return rows[0].installation_id as string;
 	}
 
 	credential(installationID: string): Credential | null {
@@ -296,7 +356,10 @@ export class GenerationStore extends DurableObject<Env> {
 		};
 	}
 
-	/** Consumes the assertion challenge and advances the counter in one step, or changes nothing. */
+	/**
+	 * Consumes the assertion challenge and advances the counter in one step, or changes nothing.
+	 * A challenge issued to an installation can only be spent by that installation.
+	 */
 	consumeAssertion(input: {
 		challengeID: string;
 		installationID: string;
@@ -307,12 +370,14 @@ export class GenerationStore extends DurableObject<Env> {
 		return this.ctx.storage.transactionSync(() => {
 			const challenge = this.sql
 				.exec(
-					"SELECT 1 FROM challenges WHERE challenge_id = ? AND expires_at > ?",
+					"SELECT installation_id FROM challenges WHERE challenge_id = ? AND expires_at > ?",
 					input.challengeID,
 					input.now,
 				)
 				.toArray();
 			if (challenge.length === 0) return false;
+			const boundInstallation = challenge[0].installation_id as string | null;
+			if (boundInstallation !== null && boundInstallation !== input.installationID) return false;
 			const updated = this.sql.exec(
 				"UPDATE installations SET assertion_counter = ? WHERE installation_id = ? AND assertion_counter = ? AND assertion_counter < ?",
 				input.newCounter,

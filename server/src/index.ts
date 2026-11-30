@@ -11,6 +11,24 @@ export { GenerationStore } from "./store";
 
 const STORE_NAME = "primary";
 
+/**
+ * Rate-limit key for a client address. Keyed with a Worker secret so the stored 8 bytes
+ * cannot be reversed by enumerating an IPv4 space against a plain digest.
+ */
+export async function rateLimitClientKey(address: string, secret: string): Promise<string> {
+	const key = await crypto.subtle.importKey(
+		"raw",
+		new TextEncoder().encode(secret),
+		{ name: "HMAC", hash: "SHA-256" },
+		false,
+		["sign"],
+	);
+	const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(address));
+	return Array.from(new Uint8Array(signature).slice(0, 8), (b) =>
+		b.toString(16).padStart(2, "0"),
+	).join("");
+}
+
 function storeConfig(env: Env): StoreConfig | null {
 	const bundleID = env.APP_STORE_BUNDLE_ID?.trim();
 	const productID = env.APP_STORE_PRO_PRODUCT_ID?.trim();
@@ -64,13 +82,18 @@ export default {
 		// The secret is set out of band; "UNSET" is an old placeholder value, still treated as missing.
 		const rawKey = env.OPENAI_API_KEY?.trim();
 		const apiKey = rawKey === "UNSET" ? "" : rawKey;
+		// Fail closed: the rate-limit key must never fall back to a reversible digest.
+		const rateLimitSecret = env.RATE_LIMIT_HMAC_KEY?.trim();
+		if (!rateLimitSecret) {
+			return Response.json(
+				{ error: "rate_limit_not_configured" },
+				{ status: 503, headers: { "Cache-Control": "no-store" } },
+			);
+		}
 		const store = storeStub(env, STORE_NAME);
-		// Only a one-way digest of the client address is stored, to rate-limit challenge requests.
+		// Only a keyed digest of the client address is stored, to rate-limit challenge requests.
 		const address = request.headers.get("CF-Connecting-IP") ?? "unknown";
-		const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(address));
-		const clientKey = Array.from(new Uint8Array(digest).slice(0, 8), (b) =>
-			b.toString(16).padStart(2, "0"),
-		).join("");
+		const clientKey = await rateLimitClientKey(address, rateLimitSecret);
 		return handleRequest(
 			request,
 			{
