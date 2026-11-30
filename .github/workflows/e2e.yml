@@ -123,11 +123,29 @@ jobs:
             echo "::error::KEYCHAIN_PASSWORD is not set. codesign cannot open the login keychain from a launchd job without it."
             exit 1
           fi
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$HOME/Library/Keychains/login.keychain-db"
-          # Grant codesign permanent access to the signing key so later builds
-          # in this job do not prompt. Output is summarised, not printed.
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$HOME/Library/Keychains/login.keychain-db" >/dev/null 2>&1
-          security find-identity -v -p codesigning 2>&1 | tail -3
+          # Unlock every keychain in the search list that can hold the signing
+          # identity, not just login.keychain-db. On 2026-11-30 the login
+          # keychain was found damaged (CSSMERR_CSP_INVALID_DATA) and signing
+          # moved to a recovered copy that sits first in the list; unlocking
+          # only login made codesign fail with errSecInternalComponent even
+          # though the identity itself was valid.
+          for keychain in \
+            "$HOME/Library/Keychains/craftberry-recovered.keychain-db" \
+            "$HOME/Library/Keychains/login.keychain-db"; do
+            [ -f "$keychain" ] || continue
+            if security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$keychain"; then
+              echo "Unlocked $keychain"
+              # Grant codesign permanent access to the signing key so later
+              # builds in this job do not prompt. Output is summarised.
+              security set-key-partition-list \
+                -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" \
+                "$keychain" >/dev/null 2>&1 || \
+                echo "::warning::could not set partition list on $keychain"
+            else
+              echo "::warning::could not unlock $keychain with KEYCHAIN_PASSWORD"
+            fi
+          done
+          security find-identity -v -p codesigning 2>&1 | tail -5
 
       - name: Run selected Minecraft E2E suite
         env:
