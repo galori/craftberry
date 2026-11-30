@@ -242,6 +242,40 @@ struct MinecraftOCRInspector {
         return ChatTextResult(matched: false, newestReply: newestReply, recognizedText: nil)
     }
 
+    /// Waits for a locate reply below `baseline` and returns the newest text that reports a
+    /// distance. The reply must read the same distance twice, so a half-drawn number is not used.
+    func waitForLocateReply(baseline: ChatBaseline, timeout: TimeInterval = chatTextBudget) -> String? {
+        let deadline = Date().addingTimeInterval(timeout)
+        var previous: (text: String, distance: Int)?
+        repeat {
+            guard let image = XCUIScreen.main.screenshot().image.cgImage else {
+                usleep(150_000)
+                continue
+            }
+            let expired = Self.baselineHasExpired(baseline)
+            var found: (text: String, distance: Int)?
+            for orientation in orientations {
+                let lines = recognizedOCRLineStates(in: image, orientation: orientation)
+                let baselineLines = baseline.linesByOrientation[orientation] ?? []
+                let baselineBottom = baselineLines.map(\.bottom).max()
+                let newLines = lines.filter { line in
+                    if expired { return true }
+                    guard let baselineBottom else { return true }
+                    return line.bottom > baselineBottom + MinecraftChatMatching.baselineTolerance
+                }
+                let text = newLines.map(\.text).joined(separator: " ")
+                if let distance = MinecraftLocateOutput.distance(in: text) {
+                    found = (text, distance)
+                    break
+                }
+            }
+            if let found, found.distance == previous?.distance { return found.text }
+            previous = found
+            usleep(150_000)
+        } while Date() < deadline
+        return nil
+    }
+
     /// The bottom-most lines that were not on screen before the command, joined for a failure
     /// reason. Diagnostic only: it never widens what the assertion accepts.
     private static func newestLines(in lines: [MinecraftOCRLine], baseline: [MinecraftOCRLine]) -> String? {

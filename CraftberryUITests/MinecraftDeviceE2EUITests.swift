@@ -659,8 +659,8 @@ extension MinecraftE2EScenario {
 
     /// The biome has no crafting: the staged crafting table is closed, then `/locate biome` finds the
     /// biome in terrain the world has not generated yet and the player is teleported above it. A
-    /// second locate from the landing position proves the player arrived; the reply's distance is
-    /// the pass condition, because the shade of the ground is not.
+    /// second locate from the landing position measures the distance, and up to three hops converge
+    /// on the biome; the distance is the pass condition, because the shade of the ground is not.
     /// The fixed content suffix comes from `--ui-testing-stable-fuel-identifier`.
     static let customBiome = MinecraftE2EScenario(
         launchArgument: "--ui-testing-biome-set",
@@ -681,10 +681,17 @@ extension MinecraftE2EScenario {
             // The wait step's screenshot is the landing view, kept for review only.
             MinecraftStep(name: "Locate the biome from the landing position", action: .chatCommand("/locate biome craftberry:crimson_dunes_fueltest_biome")),
             MinecraftStep(name: "Confirm the biome identity from the landing position", action: .assertText("craftberry:crimson_dunes_fueltest_biome|crimson_dunes_fueltest_biome|crimson dunes fueltest biome")),
-            // The teleport lands on the coordinate `/locate` reported, so the nearest matching biome
-            // is at 0 blocks; 50 tolerates the reported point sitting on a biome edge. A wrong place
-            // is thousands of blocks away (2353 in run 46447335167).
-            MinecraftStep(name: "Confirm the player is within 50 blocks of the biome", action: .assertLocateDistance(maximumBlocks: 50))
+            // `/locate` reports one representative point of a patchy biome, so the first landing can
+            // still be 186 blocks away (run 46456136890). Each hop teleports to the new point; 50 is
+            // the final bar, and a wrong place reports thousands, so three hops cannot reach it.
+            MinecraftStep(
+                name: "Hop to the biome until within 50 blocks",
+                action: .visitLocatedBiome(
+                    locateCommand: "/locate biome craftberry:crimson_dunes_fueltest_biome",
+                    maximumBlocks: 50,
+                    maximumHops: 3
+                )
+            )
         ]
     )
 

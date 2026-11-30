@@ -165,7 +165,7 @@ extension MinecraftStep.Action {
         case .assertText(let t): "assertText(\(t))"
         case .assertPixels(let e): "assertPixels(\(e))"
         case .teleportToLocatedBiome: "teleportToLocatedBiome"
-        case .assertLocateDistance(let maximumBlocks): "assertLocateDistance(\(maximumBlocks))"
+        case .visitLocatedBiome(let command, let maximumBlocks, let maximumHops): "visitLocatedBiome(\(command), \(maximumBlocks), \(maximumHops))"
         case .tapUntilPixels(let x, let y, let fallbackX, let fallbackY, let e):
             "tapUntilPixels(\(x), \(y); fallback \(fallbackX), \(fallbackY); \(e))"
         case .recordPixelBaseline(let id, let e): "recordPixelBaseline(\(id); \(e))"

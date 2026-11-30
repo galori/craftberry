@@ -353,19 +353,62 @@ final class MinecraftStepExecutor {
                 return .failure(step, reason: "OCR could not read the coordinates from the /locate biome result for \(step.name).")
             }
             return sendChatCommand("/tp @s \(target.x) 150 \(target.z) 0 90", in: minecraft, step: step)
-        case .assertLocateDistance(let maximumBlocks):
-            // The identity assertion matched the second locate reply, so reuse that text instead
-            // of a fresh OCR pass that can miss a faded chat line. Standalone calibration falls
-            // back to the screen.
-            let reply = matchedChatText ?? ocr.recognizedText()
-            guard MinecraftLocateOutput.isWithin(maximumBlocks, in: reply) else {
-                let seen = MinecraftLocateOutput.distance(in: reply).map { "\($0) blocks" } ?? "no readable distance"
-                return .failure(
-                    step,
-                    reason: "The /locate biome reply from the landing position reported \(seen), so the player is not within \(maximumBlocks) blocks of the biome."
-                )
+        case .visitLocatedBiome(let locateCommand, let maximumBlocks, let maximumHops):
+            // The identity assertion matched the second locate reply, so start from that text
+            // instead of a fresh OCR pass. Standalone calibration falls back to the screen.
+            let firstReply = matchedChatText ?? ocr.recognizedText()
+            guard let firstDistance = MinecraftLocateOutput.distance(in: firstReply),
+                  var target = MinecraftLocateOutput.coordinates(in: firstReply) else {
+                return .failure(step, reason: "The /locate biome reply before the visit had no readable distance or position, so the biome visit cannot start.")
             }
-            return .success(step)
+            var distance = firstDistance
+            var previousDistance: Int?
+            var hopsTaken = 0
+            print("[MinecraftE2E] biome visit: start at (\(target.x), \(target.z)), \(distance) blocks away")
+            while true {
+                switch MinecraftBiomeVisit.decide(
+                    distance: distance,
+                    previousDistance: previousDistance,
+                    hopsTaken: hopsTaken,
+                    maximumBlocks: maximumBlocks,
+                    maximumHops: maximumHops
+                ) {
+                case .arrived(let arrivedAt):
+                    print("[MinecraftE2E] biome visit: arrived, \(arrivedAt) blocks away after \(hopsTaken) hop(s)")
+                    return .success(step)
+                case .noProgress(let hop, let previous, let current):
+                    return .failure(
+                        step,
+                        reason: "Biome visit hop \(hop) did not reduce the distance (from \(previous) to \(current) blocks), so the teleport is not converging."
+                    )
+                case .exhausted(let hops, let current):
+                    return .failure(
+                        step,
+                        reason: "The player is still \(current) blocks from the biome after \(hops) hops (limit \(maximumHops))."
+                    )
+                case .hop(let nextHop):
+                    previousDistance = distance
+                    hopsTaken = nextHop
+                    print("[MinecraftE2E] biome visit hop \(nextHop): teleport to (\(target.x), 150, \(target.z)) from \(distance) blocks away")
+                    let teleport = sendChatCommand("/tp @s \(target.x) 150 \(target.z) 0 90", in: minecraft, step: step)
+                    guard teleport.succeeded else { return teleport }
+                    wait(12)
+                    let locate = sendChatCommand(locateCommand, in: minecraft, step: step)
+                    guard locate.succeeded else { return locate }
+                    guard let pendingBaseline = pendingChatBaseline,
+                          case .captured(let baseline) = pendingBaseline else {
+                        return .failure(step, reason: "The screen could not be read before the locate after hop \(nextHop), so the new distance cannot be told apart from the previous reply.")
+                    }
+                    guard let nextReply = ocr.waitForLocateReply(baseline: baseline),
+                          let nextDistance = MinecraftLocateOutput.distance(in: nextReply),
+                          let nextTarget = MinecraftLocateOutput.coordinates(in: nextReply) else {
+                        return .failure(step, reason: "The /locate biome reply after hop \(nextHop) had no readable distance or position.")
+                    }
+                    distance = nextDistance
+                    target = nextTarget
+                    print("[MinecraftE2E] biome visit hop \(nextHop): located (\(target.x), \(target.z)), \(distance) blocks away")
+                }
+            }
         case .calibrationRequired(let reason):
             return .failure(step, reason: reason)
         }

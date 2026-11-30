@@ -51,11 +51,30 @@ enum MinecraftLocateOutput {
         ) else { return nil }
         return Int(recognizedText[match].prefix { $0.isNumber })
     }
+}
 
-    /// True when the reply's distance is under `maximum`. A reply with no readable distance is
-    /// never within, so a missing number fails the step instead of passing it.
-    static func isWithin(_ maximum: Int, in recognizedText: String) -> Bool {
-        guard let distance = distance(in: recognizedText) else { return false }
-        return distance < maximum
+/// What the biome visit does with the newest measurement. Pure so the convergence rule has Mac
+/// tests: every hop must reduce the distance, and the loop stops after `maximumHops`.
+enum MinecraftBiomeVisitDecision: Equatable {
+    case arrived(distance: Int)
+    case hop(nextHop: Int)
+    case noProgress(hop: Int, previousDistance: Int, distance: Int)
+    case exhausted(hops: Int, distance: Int)
+}
+
+enum MinecraftBiomeVisit {
+    static func decide(
+        distance: Int,
+        previousDistance: Int?,
+        hopsTaken: Int,
+        maximumBlocks: Int,
+        maximumHops: Int
+    ) -> MinecraftBiomeVisitDecision {
+        if distance < maximumBlocks { return .arrived(distance: distance) }
+        if let previousDistance, distance >= previousDistance {
+            return .noProgress(hop: hopsTaken, previousDistance: previousDistance, distance: distance)
+        }
+        if hopsTaken >= maximumHops { return .exhausted(hops: hopsTaken, distance: distance) }
+        return .hop(nextHop: hopsTaken + 1)
     }
 }

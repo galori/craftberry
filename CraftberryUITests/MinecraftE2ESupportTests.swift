@@ -146,7 +146,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let teleport = try XCTUnwrap(names.firstIndex { $0.contains("Teleport above the located biome") })
         let locateAgain = try XCTUnwrap(names.firstIndex { $0.contains("Locate the biome from the landing position") })
         let identityAgain = try XCTUnwrap(names.firstIndex { $0.contains("biome identity from the landing position") })
-        let distance = try XCTUnwrap(names.firstIndex { $0.contains("within 50 blocks") })
+        let distance = try XCTUnwrap(names.firstIndex { $0.contains("Hop to the biome until within 50 blocks") })
         XCTAssertLessThan(locate, identity)
         XCTAssertLessThan(identity, teleport)
         XCTAssertLessThan(teleport, locateAgain)
@@ -159,7 +159,11 @@ final class MinecraftE2ESupportTests: XCTestCase {
         guard case .chatCommand(let secondCommand) = scenario.postCraftingSteps[locateAgain].action else { return XCTFail("Expected a second locate command") }
         XCTAssertEqual(secondCommand, command)
         XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .teleportToLocatedBiome })
-        XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .assertLocateDistance(maximumBlocks: 50) })
+        XCTAssertTrue(
+            scenario.postCraftingSteps.contains {
+                $0.action == .visitLocatedBiome(locateCommand: command, maximumBlocks: 50, maximumHops: 3)
+            }
+        )
         XCTAssertFalse(
             scenario.postCraftingSteps.contains { if case .assertPixels = $0.action { return true } else { return false } },
             "The landing proof is the game's locate distance, not the shade of the ground."
@@ -173,11 +177,38 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertNil(MinecraftLocateOutput.distance(in: "Could not find a biome of type x within reasonable distance"))
     }
 
-    func testLocateDistanceThresholdRejectsAFarBiome() {
-        XCTAssertTrue(MinecraftLocateOutput.isWithin(50, in: "The nearest x is at block 1, 63, 2 (12 blocks away)"))
-        XCTAssertTrue(MinecraftLocateOutput.isWithin(50, in: "The nearest x is at block 1, 63, 2 (0 blocks away)"))
-        XCTAssertFalse(MinecraftLocateOutput.isWithin(50, in: "The nearest x is at block -1596, 63, -1537 (2353 blocks away)"))
-        XCTAssertFalse(MinecraftLocateOutput.isWithin(50, in: "Could not find a biome of type x within reasonable distance"))
+    func testBiomeVisitConvergesInOneHop() {
+        XCTAssertEqual(visitDecision(distance: 186, previous: nil, hops: 0), .hop(nextHop: 1))
+        XCTAssertEqual(visitDecision(distance: 12, previous: 186, hops: 1), .arrived(distance: 12))
+    }
+
+    func testBiomeVisitFailsAfterThreeHopsWhenStillFar() {
+        XCTAssertEqual(visitDecision(distance: 2353, previous: nil, hops: 0), .hop(nextHop: 1))
+        XCTAssertEqual(visitDecision(distance: 2100, previous: 2353, hops: 1), .hop(nextHop: 2))
+        XCTAssertEqual(visitDecision(distance: 1900, previous: 2100, hops: 2), .hop(nextHop: 3))
+        XCTAssertEqual(visitDecision(distance: 1800, previous: 1900, hops: 3), .exhausted(hops: 3, distance: 1800))
+    }
+
+    func testABiomeVisitHopThatDoesNotReduceTheDistanceFails() {
+        XCTAssertEqual(visitDecision(distance: 2353, previous: nil, hops: 0), .hop(nextHop: 1))
+        XCTAssertEqual(
+            visitDecision(distance: 2353, previous: 2353, hops: 1),
+            .noProgress(hop: 1, previousDistance: 2353, distance: 2353)
+        )
+        XCTAssertEqual(
+            visitDecision(distance: 2400, previous: 2353, hops: 1),
+            .noProgress(hop: 1, previousDistance: 2353, distance: 2400)
+        )
+    }
+
+    private func visitDecision(distance: Int, previous: Int?, hops: Int) -> MinecraftBiomeVisitDecision {
+        MinecraftBiomeVisit.decide(
+            distance: distance,
+            previousDistance: previous,
+            hopsTaken: hops,
+            maximumBlocks: 50,
+            maximumHops: 3
+        )
     }
 
     func testLocateOutputParsesBedrockCoordinates() {
