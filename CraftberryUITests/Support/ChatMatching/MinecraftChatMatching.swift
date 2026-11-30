@@ -72,15 +72,17 @@ enum MinecraftChatMatching {
 
         // A failed command must not satisfy the assertion even when the error echoes the expected
         // text: `/locate biome` rejects an unknown id with a syntax error that repeats that id.
-        // Only text new since the baseline can be this command's reply, so a stale error above
-        // the baseline does not veto a later successful one.
-        let reportsFailure = lines.contains { line in
-            let isNew = baselineBottom.map { line.bottom > $0 + baselineTolerance } ?? true
-            guard isNew || baselineExpired else { return false }
-            let normalized = normalize(line.text)
-            return failureIndicators.contains { normalized.contains($0) }
+        // Only a command's own reply is judged (a non-empty baseline), and only text new since
+        // that baseline: a stale error above it does not veto a later successful reply.
+        if !baseline.isEmpty || baselineExpired {
+            let reportsFailure = lines.contains { line in
+                let isNew = baselineBottom.map { line.bottom > $0 + baselineTolerance } ?? true
+                guard isNew || baselineExpired else { return false }
+                let normalized = normalize(line.text)
+                return failureIndicators.contains { normalized.contains($0) }
+            }
+            guard !reportsFailure else { return nil }
         }
-        guard !reportsFailure else { return nil }
 
         var newest: MinecraftChatMatch?
 

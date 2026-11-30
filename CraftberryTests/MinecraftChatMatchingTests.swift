@@ -186,7 +186,11 @@ final class MinecraftChatMatchingTests: XCTestCase {
 
     /// Run 46409653280: the syntax error echoes the rejected id, so the id alone must not match.
     func testASyntaxErrorThatEchoesTheIDDoesNotMatch() {
-        let screen = [
+        let baseline = [
+            line("Position: 100, 80, 95", top: 0.148),
+            line("Days played: 0", top: 0.20)
+        ]
+        let screen = baseline + [
             line("Syntax error: Unexpected \"craftb-", top: 0.234),
             line("erry:crimson_dunes_fueltest_biom-", top: 0.286),
             line("e\", at \"ate biome >>craftberry:crim-", top: 0.338),
@@ -197,19 +201,23 @@ final class MinecraftChatMatchingTests: XCTestCase {
             MinecraftChatMatching.newestMatch(
                 for: ["craftberry:crimson_dunes_fueltest_biome", "crimson_dunes_fueltest_biome"],
                 in: screen,
-                baseline: []
+                baseline: baseline
             )
         )
     }
 
     func testACouldNotFindReplyDoesNotMatch() {
-        let screen = [line("Could not find a biome of that type.", top: 0.30)]
+        let baseline = [
+            line("Position: 100, 80, 95", top: 0.148),
+            line("Days played: 0", top: 0.20)
+        ]
+        let screen = baseline + [line("Could not find a biome of that type.", top: 0.30)]
 
         XCTAssertNil(
             MinecraftChatMatching.newestMatch(
                 for: ["craftberry:crimson_dunes_fueltest_biome", "crimson_dunes_fueltest_biome"],
                 in: screen,
-                baseline: []
+                baseline: baseline
             )
         )
     }
