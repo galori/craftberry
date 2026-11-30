@@ -103,6 +103,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertLessThan(countReward, confirmReward)
     }
 
+<<<<<<< HEAD
     func testEffectScenarioProvesTheCreatureExistsAndKeepsTheBurstAsEvidence() throws {
         let scenario = MinecraftE2EScenario.redstoneEffectEntitySet
         XCTAssertEqual(scenario.launchArgument, "--ui-testing-redstone-effect-set")
@@ -137,21 +138,46 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertTrue(commands.contains("/playsound craftberry.redstone_fueltest_creature.effect @s"))
     }
 
-    func testBiomeAcceptanceScenarioLocatesThenVisitsThenChecksSurface() throws {
+    func testBiomeAcceptanceScenarioLocatesThenVisitsThenChecksDistance() throws {
         let scenario = MinecraftE2EScenario.customBiome
         let names = scenario.postCraftingSteps.map(\.name)
         let locate = try XCTUnwrap(names.firstIndex { $0.contains("Locate the generated biome") })
         let identity = try XCTUnwrap(names.firstIndex { $0.contains("located biome identity") })
         let teleport = try XCTUnwrap(names.firstIndex { $0.contains("Teleport above the located biome") })
-        let surface = try XCTUnwrap(names.firstIndex { $0.contains("red sand surface") })
+        let locateAgain = try XCTUnwrap(names.firstIndex { $0.contains("Locate the biome from the landing position") })
+        let identityAgain = try XCTUnwrap(names.firstIndex { $0.contains("biome identity from the landing position") })
+        let distance = try XCTUnwrap(names.firstIndex { $0.contains("within 50 blocks") })
         XCTAssertLessThan(locate, identity)
         XCTAssertLessThan(identity, teleport)
-        XCTAssertLessThan(teleport, surface)
+        XCTAssertLessThan(teleport, locateAgain)
+        XCTAssertLessThan(locateAgain, identityAgain)
+        XCTAssertLessThan(identityAgain, distance)
         XCTAssertEqual(scenario.craftingPlan.recipes.count, 0)
         guard case .chatCommand(let command) = scenario.postCraftingSteps[locate].action else { return XCTFail("Expected a locate command") }
         XCTAssertEqual(command, "/locate biome craftberry:crimson_dunes_fueltest_biome")
         XCTAssertEqual(command, command.lowercased())
+        guard case .chatCommand(let secondCommand) = scenario.postCraftingSteps[locateAgain].action else { return XCTFail("Expected a second locate command") }
+        XCTAssertEqual(secondCommand, command)
         XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .teleportToLocatedBiome })
+        XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .assertLocateDistance(maximumBlocks: 50) })
+        XCTAssertFalse(
+            scenario.postCraftingSteps.contains { if case .assertPixels = $0.action { return true } else { return false } },
+            "The landing proof is the game's locate distance, not the shade of the ground."
+        )
+    }
+
+    func testLocateOutputParsesTheReplyDistance() {
+        XCTAssertEqual(MinecraftLocateOutput.distance(in: "The nearest craftberry:x is at block -1596, 63, -1537 (2353 blocks away)"), 2353)
+        XCTAssertEqual(MinecraftLocateOutput.distance(in: "The nearest x is at block 1, 63, 2 (1 block away)"), 1)
+        XCTAssertEqual(MinecraftLocateOutput.distance(in: "The nearest x is at block 1, 63, 2 (12 blocks\naway"), 12)
+        XCTAssertNil(MinecraftLocateOutput.distance(in: "Could not find a biome of type x within reasonable distance"))
+    }
+
+    func testLocateDistanceThresholdRejectsAFarBiome() {
+        XCTAssertTrue(MinecraftLocateOutput.isWithin(50, in: "The nearest x is at block 1, 63, 2 (12 blocks away)"))
+        XCTAssertTrue(MinecraftLocateOutput.isWithin(50, in: "The nearest x is at block 1, 63, 2 (0 blocks away)"))
+        XCTAssertFalse(MinecraftLocateOutput.isWithin(50, in: "The nearest x is at block -1596, 63, -1537 (2353 blocks away)"))
+        XCTAssertFalse(MinecraftLocateOutput.isWithin(50, in: "Could not find a biome of type x within reasonable distance"))
     }
 
     func testLocateOutputParsesBedrockCoordinates() {

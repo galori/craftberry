@@ -41,4 +41,21 @@ enum MinecraftLocateOutput {
         else { return nil }
         return (x, z)
     }
+
+    /// The distance in Bedrock's locate reply, e.g. "(2353 blocks away)" or "(1 block away)".
+    /// OCR may wrap the distance across lines, so whitespace inside it is free.
+    static func distance(in recognizedText: String) -> Int? {
+        guard let match = recognizedText.range(
+            of: #"[0-9]+\s*blocks?\s*away"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) else { return nil }
+        return Int(recognizedText[match].prefix { $0.isNumber })
+    }
+
+    /// True when the reply's distance is under `maximum`. A reply with no readable distance is
+    /// never within, so a missing number fails the step instead of passing it.
+    static func isWithin(_ maximum: Int, in recognizedText: String) -> Bool {
+        guard let distance = distance(in: recognizedText) else { return false }
+        return distance < maximum
+    }
 }

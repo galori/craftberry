@@ -353,6 +353,19 @@ final class MinecraftStepExecutor {
                 return .failure(step, reason: "OCR could not read the coordinates from the /locate biome result for \(step.name).")
             }
             return sendChatCommand("/tp @s \(target.x) 150 \(target.z) 0 90", in: minecraft, step: step)
+        case .assertLocateDistance(let maximumBlocks):
+            // The identity assertion matched the second locate reply, so reuse that text instead
+            // of a fresh OCR pass that can miss a faded chat line. Standalone calibration falls
+            // back to the screen.
+            let reply = matchedChatText ?? ocr.recognizedText()
+            guard MinecraftLocateOutput.isWithin(maximumBlocks, in: reply) else {
+                let seen = MinecraftLocateOutput.distance(in: reply).map { "\($0) blocks" } ?? "no readable distance"
+                return .failure(
+                    step,
+                    reason: "The /locate biome reply from the landing position reported \(seen), so the player is not within \(maximumBlocks) blocks of the biome."
+                )
+            }
+            return .success(step)
         case .calibrationRequired(let reason):
             return .failure(step, reason: reason)
         }

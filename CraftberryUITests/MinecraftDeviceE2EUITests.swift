@@ -658,7 +658,9 @@ extension MinecraftE2EScenario {
     )
 
     /// The biome has no crafting: the staged crafting table is closed, then `/locate biome` finds the
-    /// biome in terrain the world has not generated yet and the player is teleported above it.
+    /// biome in terrain the world has not generated yet and the player is teleported above it. A
+    /// second locate from the landing position proves the player arrived; the reply's distance is
+    /// the pass condition, because the shade of the ground is not.
     /// The fixed content suffix comes from `--ui-testing-stable-fuel-identifier`.
     static let customBiome = MinecraftE2EScenario(
         launchArgument: "--ui-testing-biome-set",
@@ -676,7 +678,13 @@ extension MinecraftE2EScenario {
             MinecraftStep(name: "Confirm the located biome identity", action: .assertText("craftberry:crimson_dunes_fueltest_biome|crimson_dunes_fueltest_biome|crimson dunes fueltest biome")),
             MinecraftStep(name: "Teleport above the located biome facing down", action: .teleportToLocatedBiome),
             MinecraftStep(name: "Wait for new terrain to generate and the player to land", action: .wait(seconds: 12)),
-            MinecraftStep(name: "Confirm the red sand surface under the player", action: .assertPixels(.redSandCluster(xRange: 0.2...0.8, yRange: 0.2...0.8, minimumCount: 20_000)))
+            // The wait step's screenshot is the landing view, kept for review only.
+            MinecraftStep(name: "Locate the biome from the landing position", action: .chatCommand("/locate biome craftberry:crimson_dunes_fueltest_biome")),
+            MinecraftStep(name: "Confirm the biome identity from the landing position", action: .assertText("craftberry:crimson_dunes_fueltest_biome|crimson_dunes_fueltest_biome|crimson dunes fueltest biome")),
+            // The teleport lands on the coordinate `/locate` reported, so the nearest matching biome
+            // is at 0 blocks; 50 tolerates the reported point sitting on a biome edge. A wrong place
+            // is thousands of blocks away (2353 in run 46447335167).
+            MinecraftStep(name: "Confirm the player is within 50 blocks of the biome", action: .assertLocateDistance(maximumBlocks: 50))
         ]
     )
 

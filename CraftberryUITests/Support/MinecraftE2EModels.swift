@@ -37,6 +37,8 @@ struct MinecraftStep: Equatable {
         case assertPixels(MinecraftPixelExpectation)
         /// Reads the `/locate biome` result already on screen and teleports above it, looking straight down.
         case teleportToLocatedBiome
+        /// Asserts the newest `/locate biome` reply reports a distance under this many blocks.
+        case assertLocateDistance(maximumBlocks: Int)
         case tapUntilPixels(x: CGFloat, y: CGFloat, fallbackX: CGFloat, fallbackY: CGFloat, expectation: MinecraftPixelExpectation)
         case recordPixelBaseline(id: String, expectation: MinecraftPixelExpectation)
         case assertPixelBurst(
