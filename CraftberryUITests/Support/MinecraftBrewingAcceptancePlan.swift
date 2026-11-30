@@ -71,11 +71,13 @@ enum MinecraftBrewingAcceptanceFixture {
     static let behaviorPackName = "\(materialName) Behavior"
     static let resourcePackName = "\(materialName) Resources"
 
-    /// The app pins this suffix with --ui-testing-stable-brewing-identifier, so the
-    /// clear/give presence check can name the elixir. Pack UUIDs still change per run.
-    static let elixirIdentifier = "craftberry:craftberry_brewing_e2e_brewtest_elixir"
-    static let clearElixirCommand = "/clear @s \(elixirIdentifier) -1 1"
-    static let regiveElixirCommand = "/give @s \(elixirIdentifier) 1"
+    /// The elixir is a vanilla potion override, so the clear/give presence check
+    /// names the potion and its swiftness data value. Pack UUIDs still change per run.
+    static let elixirIdentifier = "minecraft:potion"
+    /// Swiftness (Speed I) is potion data 14 on Bedrock.
+    static let elixirPotionData = 14
+    static let clearElixirCommand = "/clear @s \(elixirIdentifier)"
+    static let regiveElixirCommand = "/give @s \(elixirIdentifier) 1 \(elixirPotionData)"
 }
 
 enum MinecraftBrewingAcceptancePlan {
@@ -86,9 +88,9 @@ enum MinecraftBrewingAcceptancePlan {
             // slot 1...4 mapping stays true.
             MinecraftStep(name: "Clear leftover redstone before the brewing gives", action: .chatCommand("/clear @s redstone")),
             MinecraftStep(name: "Place a brewing stand at the prepared station", action: .chatCommand("/setblock 98 80 95 brewing_stand")),
-            MinecraftStep(name: "Give the player one water bottle", action: .chatCommand("/give @s potion 1 0")),
+            MinecraftStep(name: "Give the player one swiftness potion", action: .chatCommand("/give @s potion 1 \(MinecraftBrewingAcceptanceFixture.elixirPotionData)")),
             MinecraftStep(name: "Give the player blaze powder for stand fuel", action: .chatCommand("/give @s blaze_powder 1")),
-            MinecraftStep(name: "Give the player gunpowder for the container recipe", action: .chatCommand("/give @s gunpowder 1")),
+            MinecraftStep(name: "Give the player gunpowder for the splash conversion", action: .chatCommand("/give @s gunpowder 1")),
             calibratedTap(
                 "Open the brewing stand for the elixir recipe",
                 coordinate: layout.standWorldTap,
@@ -101,12 +103,12 @@ enum MinecraftBrewingAcceptancePlan {
 
         steps += elixirSteps(layout: layout)
         steps.append(calibratedTap(
-            "Reopen the brewing stand for the container recipe",
+            "Reopen the brewing stand for the splash conversion",
             coordinate: layout.standWorldTap,
             reason: "Calibrate the brewing stand world tap against the visible stand before opening its interface."
         ))
-        steps.append(MinecraftStep(name: "Wait for the container-recipe brewing stand screen", action: .wait(seconds: 4)))
-        steps.append(MinecraftStep(name: "Confirm the container-recipe stand screen is open", action: .assertText("Brewing Stand|Brewing")))
+        steps.append(MinecraftStep(name: "Wait for the splash-conversion brewing stand screen", action: .wait(seconds: 4)))
+        steps.append(MinecraftStep(name: "Confirm the splash-conversion stand screen is open", action: .assertText("Brewing Stand|Brewing")))
         steps += splashSteps(layout: layout)
 
         return steps
@@ -116,7 +118,7 @@ enum MinecraftBrewingAcceptancePlan {
         let ingotName = MinecraftBrewingAcceptanceFixture.ingotName
         let elixirName = MinecraftBrewingAcceptanceFixture.elixirName
         return transfer("blaze powder", fromHotbarSlot: 3, to: "the fuel slot", coordinate: layout.fuelSlot, reason: "Calibrate the brewing stand fuel slot.", layout: layout) +
-        transfer("water bottle", fromHotbarSlot: 2, to: "the bottle slot", coordinate: layout.bottleSlot, reason: "Calibrate one brewing stand bottle slot.", layout: layout) +
+        transfer("swiftness potion", fromHotbarSlot: 2, to: "the bottle slot", coordinate: layout.bottleSlot, reason: "Calibrate one brewing stand bottle slot.", layout: layout) +
         transfer(ingotName, fromHotbarSlot: 1, to: "the reagent slot", coordinate: layout.reagentSlot, reason: "Calibrate the brewing stand reagent slot.", layout: layout) + [
             MinecraftStep(name: "Wait for the \(elixirName) brew to finish", action: .wait(seconds: 25)),
             calibratedTap("Collect the \(elixirName) from the bottle slot", coordinate: layout.outputSlot, reason: "Calibrate the brewing stand output slot before collecting the elixir."),
@@ -133,7 +135,7 @@ enum MinecraftBrewingAcceptancePlan {
             calibratedTap("Close the brewing stand after collecting the elixir", coordinate: layout.closeStand, reason: "Calibrate the brewing stand close control before returning to the world."),
             MinecraftStep(name: "Wait after closing the elixir station", action: .wait(seconds: 2)),
             // A tooltip can miss a long custom name, and an empty slot looks the same as a
-            // correct one. Clear by identifier instead: a successful clear answers
+            // correct one. Clear the potion instead: a successful clear answers
             // "Cleared the inventory ... removing 1 items", not "Removed 1".
             MinecraftStep(name: "Confirm the collected \(elixirName)", action: .chatCommand(MinecraftBrewingAcceptanceFixture.clearElixirCommand)),
             MinecraftStep(name: "Confirm the elixir was collected", action: .assertText("removing 1 item")),
@@ -146,11 +148,19 @@ enum MinecraftBrewingAcceptancePlan {
         let elixirName = MinecraftBrewingAcceptanceFixture.elixirName
         return transfer(elixirName, fromHotbarSlot: 1, to: "the bottle slot", coordinate: layout.bottleSlot, reason: "Calibrate one brewing stand bottle slot.", layout: layout) +
         transfer("gunpowder", fromHotbarSlot: 4, to: "the reagent slot", coordinate: layout.reagentSlot, reason: "Calibrate the brewing stand reagent slot.", layout: layout) + [
-            MinecraftStep(name: "Wait for the splash container recipe to finish", action: .wait(seconds: 25)),
+            MinecraftStep(name: "Wait for the splash conversion to finish", action: .wait(seconds: 25)),
             calibratedTap("Collect the Splash Potion from the bottle slot", coordinate: layout.outputSlot, reason: "Calibrate the brewing stand output slot before collecting the splash potion."),
             MinecraftStep(name: "Wait after collecting the Splash Potion", action: .wait(seconds: 1)),
+            // One tap picks the splash up; put it in the hotbar before closing so the
+            // close cannot drop it, matching the elixir collection.
+            calibratedTap(
+                "Place the collected Splash Potion in brewing-screen hotbar slot 1",
+                coordinate: layout.brewingScreenHotbarSlots[1],
+                reason: "Calibrate the brewing-screen hotbar slot 1 tap."
+            ),
+            MinecraftStep(name: "Wait after moving the Splash Potion to the hotbar", action: .wait(seconds: 1)),
             calibratedTap("Close the brewing stand after collecting the splash output", coordinate: layout.closeStand, reason: "Calibrate the brewing stand close control before returning to the world."),
-            MinecraftStep(name: "Wait after closing the container-recipe station", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Wait after closing the splash station", action: .wait(seconds: 2)),
             hudHotbarTap(1, item: "Splash Potion"),
             MinecraftStep(name: "Wait for the Splash Potion tooltip", action: .wait(seconds: 0.2)),
             MinecraftStep(name: "Confirm the collected Splash Potion", action: .assertText("Splash Potion")),

@@ -12,7 +12,7 @@ final class MinecraftBrewingE2ESupportTests: XCTestCase {
         XCTAssertEqual(scenario.launchArgument, MinecraftBrewingAcceptanceFixture.launchArgument)
         XCTAssertEqual(scenario.additionalLaunchArguments, ["--ui-testing-stable-brewing-identifier"])
         XCTAssertTrue(commands.contains("/setblock 98 80 95 brewing_stand"))
-        XCTAssertTrue(commands.contains("/give @s potion 1 0"))
+        XCTAssertTrue(commands.contains("/give @s potion 1 14"))
         XCTAssertTrue(commands.contains("/give @s blaze_powder 1"))
         XCTAssertTrue(commands.contains("/give @s gunpowder 1"))
         XCTAssertTrue(commands.contains(MinecraftBrewingAcceptanceFixture.clearElixirCommand))
@@ -26,8 +26,8 @@ final class MinecraftBrewingE2ESupportTests: XCTestCase {
         let collectElixir = try XCTUnwrap(names.firstIndex(of: "Collect the \(elixirName) from the bottle slot"))
         let verifyElixir = try XCTUnwrap(names.firstIndex(of: "Confirm the collected \(elixirName)"))
         let verifyElixirRemoved = try XCTUnwrap(names.firstIndex(of: "Confirm the elixir was collected"))
-        let openContainer = try XCTUnwrap(names.firstIndex(of: "Reopen the brewing stand for the container recipe"))
-        let splashBrew = try XCTUnwrap(names.firstIndex(of: "Wait for the splash container recipe to finish"))
+        let openConversion = try XCTUnwrap(names.firstIndex(of: "Reopen the brewing stand for the splash conversion"))
+        let splashBrew = try XCTUnwrap(names.firstIndex(of: "Wait for the splash conversion to finish"))
         let collectSplash = try XCTUnwrap(names.firstIndex(of: "Collect the Splash Potion from the bottle slot"))
         let verifySplash = try XCTUnwrap(names.firstIndex(of: "Confirm the collected Splash Potion"))
 
@@ -35,10 +35,10 @@ final class MinecraftBrewingE2ESupportTests: XCTestCase {
         XCTAssertLessThan(elixirBrew, collectElixir)
         XCTAssertLessThan(collectElixir, verifyElixir)
         XCTAssertLessThan(verifyElixir, verifyElixirRemoved)
-        XCTAssertLessThan(verifyElixirRemoved, openContainer)
+        XCTAssertLessThan(verifyElixirRemoved, openConversion)
         XCTAssertLessThan(splashBrew, collectSplash)
         XCTAssertLessThan(collectSplash, verifySplash)
-        XCTAssertLessThan(openContainer, verifySplash)
+        XCTAssertLessThan(openConversion, verifySplash)
         XCTAssertEqual(scenario.craftingPlan.recipes.first?.outputName, ingotName)
         XCTAssertEqual(steps[verifyElixir].action, .chatCommand(MinecraftBrewingAcceptanceFixture.clearElixirCommand))
         XCTAssertEqual(steps[verifyElixirRemoved].action, .assertText("removing 1 item"))
@@ -60,12 +60,12 @@ final class MinecraftBrewingE2ESupportTests: XCTestCase {
         XCTAssertTrue(stops.contains { $0.localizedCaseInsensitiveContains("output slot") })
         XCTAssertTrue(stops.contains { $0.localizedCaseInsensitiveContains("hotbar slot") })
         XCTAssertTrue(steps.contains { $0.name == "Confirm the brewing stand screen is open" && $0.action == .assertText("Brewing Stand|Brewing") })
-        XCTAssertTrue(steps.contains { $0.name == "Confirm the container-recipe stand screen is open" && $0.action == .assertText("Brewing Stand|Brewing") })
+        XCTAssertTrue(steps.contains { $0.name == "Confirm the splash-conversion stand screen is open" && $0.action == .assertText("Brewing Stand|Brewing") })
     }
 
     func testBrewingScenarioCalibratesStandWorldTap() {
         let steps = MinecraftE2EScenario.craftberryBrewingVerification.postCraftingSteps
-        let opens = steps.filter { $0.name == "Open the brewing stand for the elixir recipe" || $0.name == "Reopen the brewing stand for the container recipe" }
+        let opens = steps.filter { $0.name == "Open the brewing stand for the elixir recipe" || $0.name == "Reopen the brewing stand for the splash conversion" }
         XCTAssertEqual(opens.count, 2)
         for step in opens {
             guard case .tap(let x, let y) = step.action else {

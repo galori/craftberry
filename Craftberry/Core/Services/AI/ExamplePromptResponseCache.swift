@@ -1011,12 +1011,12 @@ enum ExamplePromptResponseCache {
                 originalPrompt: originalPrompt,
                 identity: identity
             )
-        case "An amethyst brewing set named Geode with brewing mix and container":
+        case "An amethyst brewing set named Geode with brewing mix and splash":
             project = try AddOnProject.materialBrewingSet(
                 materialName: "Geode",
                 color: .purple,
                 sourceItem: "minecraft:amethyst_shard",
-                shortDescription: "An amethyst Geode brewing mix and container recipes.",
+                shortDescription: "An amethyst Geode brewing mix and native splash conversion.",
                 originalPrompt: originalPrompt,
                 identity: identity
             )
@@ -1025,7 +1025,7 @@ enum ExamplePromptResponseCache {
                 materialName: "Warden",
                 color: .black,
                 sourceItem: "minecraft:netherite_ingot",
-                shortDescription: "A netherite Warden elixir with a splash container recipe.",
+                shortDescription: "A netherite Warden elixir with native splash conversion.",
                 originalPrompt: originalPrompt,
                 identity: identity
             )
@@ -1441,7 +1441,7 @@ enum ExamplePromptResponseCache {
             "An iron brewing set named Ironclad brewed at the stand",
             "A lapis brewing set named Deepsea with potion elixir",
             "A gold brewing set named Gilded brewed elixir from ingot",
-            "An amethyst brewing set named Geode with brewing mix and container",
+            "An amethyst brewing set named Geode with brewing mix and splash",
             "A netherite brewing set named Warden brewed elixir splash",
             "A diamond ore set: Azure ingot plus ore block",
             "An emerald ore set named Verdant with ingot and ore",

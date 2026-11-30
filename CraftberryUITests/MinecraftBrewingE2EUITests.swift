@@ -1,6 +1,6 @@
 import XCTest
 
-/// Physical-device acceptance for the brewing mix and container recipe outputs.
+/// Physical-device acceptance for the brewing mix and native splash conversion.
 /// Coordinate-dependent station interactions remain guarded by named calibration stops.
 final class MinecraftBrewingE2EUITests: XCTestCase {
     override func setUpWithError() throws {
