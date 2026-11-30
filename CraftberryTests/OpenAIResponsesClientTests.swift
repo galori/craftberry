@@ -8,6 +8,63 @@ import XCTest
 #endif
 
 final class OpenAIResponsesClientTests: XCTestCase {
+    func testEntitlementCredentialsSignTheActualRouteAndBody() async throws {
+        let provider = KeychainGenerationCredentialProvider(
+            baseURL: URL(string: "https://generation.test"),
+            credentialStore: SessionCredentialStoreSpy(token: "existing-session", keyID: "existing-key"),
+            appAttestService: AppAttestServiceSpy(state: AppAttestStateSpy()),
+            enrollmentTransport: EnrollmentTransportSpy(state: EnrollmentTransportStateSpy(challenge: Data(repeating: 7, count: 32)))
+        )
+        let body = Data("{\"signedTransaction\":\"signed-test\"}".utf8)
+        let credentials = try await provider.requestCredentials(for: body, idempotencyKey: "test-operation", path: "/v1/entitlement")
+        let encoded = try XCTUnwrap(Data(base64Encoded: credentials.assertionHeaders.clientData))
+        let clientData = try JSONDecoder().decode(GenerationAssertionClientData.self, from: encoded)
+        XCTAssertEqual(clientData.path, "/v1/entitlement")
+        XCTAssertEqual(clientData.requestBodySHA256, Self.base64URL(Data(SHA256.hash(data: body))))
+        XCTAssertEqual(clientData.idempotencyKey, "test-operation")
+    }
+
+    func testFreeAllowanceExhaustionRequiresSubscription() async throws {
+        URLProtocolStub.store.setHandler { request in
+            let response = HTTPURLResponse(url: request.url!, statusCode: 402, httpVersion: nil, headerFields: nil)!
+            return (response, Data("{\"error\":\"payment_required\",\"freeCraftsRemaining\":0,\"isPro\":false}".utf8))
+        }
+        defer { URLProtocolStub.store.setHandler(nil) }
+        do {
+            _ = try await backendClient().generateProject(from: "A cyan diamond sword")
+            XCTFail("An exhausted allowance must open the subscription flow.")
+        } catch let error as BackendGenerationClientError {
+            XCTAssertEqual(error, .subscriptionRequired)
+        }
+    }
+
+    func testEntitlementSyncBindsAssertionToEntitlementRoute() async throws {
+        let credentials = BillingCredentialProviderSpy()
+        let recorder = RequestRecorder()
+        URLProtocolStub.store.setHandler { request in
+            XCTAssertEqual(request.url?.path, "/v1/entitlement")
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer billing-token")
+            _ = recorder.record(request)
+            let body = try JSONSerialization.jsonObject(with: XCTUnwrap(recorder.body(at: 0))) as? [String: String]
+            XCTAssertEqual(body?["signedTransaction"], "signed-test-transaction")
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, Data("{\"freeCraftsRemaining\":0,\"isPro\":true}".utf8))
+        }
+        defer { URLProtocolStub.store.setHandler(nil) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [URLProtocolStub.self]
+        let client = BackendEntitlementClient(
+            baseURL: URL(string: "https://generation.test")!,
+            credentialProvider: credentials,
+            session: URLSession(configuration: configuration)
+        )
+        let allowance = try await client.synchronize(signedTransaction: "signed-test-transaction")
+        XCTAssertTrue(allowance.isPro)
+        let path = await credentials.path
+        XCTAssertEqual(path, "/v1/entitlement")
+    }
+
     func testBackendClientPostsVersionedIntentAndAssemblesReadyProjectLocally() async throws {
         let fixture = try generationFixture()
         let (status, body) = try fixtureScenario("ready", in: fixture)
@@ -1002,6 +1059,24 @@ private final class URLProtocolStub: URLProtocol, @unchecked Sendable {
     }
 
     override func stopLoading() {}
+}
+
+private actor BillingCredentialProviderSpy: RuntimeGenerationCredentialProvider {
+    private(set) var path: String?
+
+    func bearerToken() async throws -> String { "billing-token" }
+
+    func assertionHeaders(for requestBody: Data, idempotencyKey: String) async throws -> GenerationAssertionHeaders {
+        GenerationAssertionHeaders(challengeID: "challenge", clientData: "client-data", assertion: "assertion")
+    }
+
+    func requestCredentials(for requestBody: Data, idempotencyKey: String, path: String) async throws -> GenerationRequestCredentials {
+        self.path = path
+        return GenerationRequestCredentials(
+            bearerToken: "billing-token",
+            assertionHeaders: try await assertionHeaders(for: requestBody, idempotencyKey: idempotencyKey)
+        )
+    }
 }
 
 private actor CredentialProviderSpy: RuntimeGenerationCredentialProvider {

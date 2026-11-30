@@ -3,6 +3,29 @@ import XCTest
 @testable import CraftberryPro
 
 final class ProEntitlementServiceTests: XCTestCase {
+    func testTransactionFinishesOnlyAfterBackendDelivery() async throws {
+        let recorder = DeliveryRecorder()
+        let delivery = ProTransactionDelivery { _ in
+            await recorder.append("synchronize")
+            return true
+        }
+        let granted = try await delivery.deliver("signed-transaction") { await recorder.append("finish") }
+        XCTAssertTrue(granted)
+        let events = await recorder.events
+        XCTAssertEqual(events, ["synchronize", "finish"])
+    }
+
+    func testFailedBackendDeliveryLeavesTransactionUnfinished() async {
+        let recorder = DeliveryRecorder()
+        let delivery = ProTransactionDelivery { _ in throw DeliveryFailure.unavailable }
+        do {
+            _ = try await delivery.deliver("signed-transaction") { await recorder.append("finish") }
+            XCTFail("A failed delivery must be retried, not finished.")
+        } catch { }
+        let events = await recorder.events
+        XCTAssertTrue(events.isEmpty)
+    }
+
     private let renewalDate = Date(timeIntervalSince1970: 2_000_000_000)
 
     // MARK: - Offer
@@ -213,3 +236,10 @@ final class ProEntitlementServiceTests: XCTestCase {
         return await service.state
     }
 }
+
+private actor DeliveryRecorder {
+    private(set) var events: [String] = []
+    func append(_ event: String) { events.append(event) }
+}
+
+private enum DeliveryFailure: Error { case unavailable }

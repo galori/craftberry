@@ -1,9 +1,11 @@
 #if canImport(SwiftUI)
 import SwiftUI
+import StoreKit
 
 @main
 struct CraftberryApp: App {
     @StateObject private var viewModel: CreationViewModel
+    @StateObject private var proModel: ProPurchaseModel
     private let telemetryManager: TelemetryManager
     private let privacyDisclosure: PrivacyDisclosure
 
@@ -11,20 +13,27 @@ struct CraftberryApp: App {
         let telemetryManager = Self.makeTelemetryManager()
         self.telemetryManager = telemetryManager
         self.privacyDisclosure = Self.makePrivacyDisclosure()
-        _viewModel = StateObject(wrappedValue: Self.makeViewModel(telemetryManager: telemetryManager))
+        let baseURL = (Bundle.main.object(forInfoDictionaryKey: "BackendBaseURL") as? String).flatMap(URL.init(string:))
+        let credentials = KeychainGenerationCredentialProvider(baseURL: baseURL)
+        _viewModel = StateObject(wrappedValue: Self.makeViewModel(telemetryManager: telemetryManager, credentials: credentials))
+        _proModel = StateObject(wrappedValue: Self.makeProModel(baseURL: baseURL, credentials: credentials))
     }
 
     var body: some Scene {
         WindowGroup {
             CreationView(
                 viewModel: viewModel,
+                proModel: proModel,
                 telemetryManager: telemetryManager,
                 privacyDisclosure: privacyDisclosure
             )
         }
     }
 
-    private static func makeViewModel(telemetryManager: TelemetryManager) -> CreationViewModel {
+    private static func makeViewModel(
+        telemetryManager: TelemetryManager,
+        credentials: KeychainGenerationCredentialProvider
+    ) -> CreationViewModel {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
             return CreationViewModel.uiTesting(telemetryManager: telemetryManager)
@@ -34,7 +43,9 @@ struct CraftberryApp: App {
         #if DEBUG
         return CreationViewModel(
             apiKey: Bundle.main.object(forInfoDictionaryKey: "OpenAIAPIKey") as? String ?? "",
-            telemetryManager: telemetryManager
+            telemetryManager: telemetryManager,
+            generationConsent: { UserDefaults.standard.bool(forKey: "craftberry.aiConsent.v1") },
+            saveGenerationConsent: { UserDefaults.standard.set(true, forKey: "craftberry.aiConsent.v1") }
         )
         #else
         let configuredURL = Bundle.main.object(forInfoDictionaryKey: "BackendBaseURL") as? String
@@ -51,10 +62,14 @@ struct CraftberryApp: App {
         let client = CachingLLMClient(
             wrapping: BackendGenerationClient(
                 baseURL: backendURL,
-                credentialProvider: KeychainGenerationCredentialProvider(baseURL: backendURL)
+                credentialProvider: credentials
             )
         )
-        return CreationViewModel(apiKey: "", client: client, telemetryManager: telemetryManager)
+        return CreationViewModel(
+            apiKey: "", client: client, telemetryManager: telemetryManager,
+            generationConsent: { UserDefaults.standard.bool(forKey: "craftberry.aiConsent.v1") },
+            saveGenerationConsent: { UserDefaults.standard.set(true, forKey: "craftberry.aiConsent.v1") }
+        )
         #endif
     }
 
@@ -65,6 +80,26 @@ struct CraftberryApp: App {
         )
     }
 
+    private static func makeProModel(baseURL: URL?, credentials: KeychainGenerationCredentialProvider) -> ProPurchaseModel {
+        #if DEBUG
+        return ProPurchaseModel(service: nil)
+        #else
+        guard let baseURL else { return ProPurchaseModel(service: nil) }
+        let backend = BackendEntitlementClient(baseURL: baseURL, credentialProvider: credentials)
+        let store = StoreKitProStore(
+            productID: "com.craftberry.app.pro.monthly",
+            synchronizeTransaction: { signedTransaction in
+                try await backend.synchronize(signedTransaction: signedTransaction).isPro
+            },
+            presentManageSubscriptions: {
+                guard let scene = await UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+                try await AppStore.showManageSubscriptions(in: scene)
+            }
+        )
+        return ProPurchaseModel(service: ProEntitlementService(store: store, freeCraftsRemaining: 5))
+        #endif
+    }
+
     private static func makePrivacyDisclosure() -> PrivacyDisclosure {
         .current
     }
@@ -73,11 +108,14 @@ struct CraftberryApp: App {
 #if DEBUG
 private extension CreationViewModel {
     static func uiTesting(telemetryManager: TelemetryManager) -> CreationViewModel {
+        var allowedAI = !ProcessInfo.processInfo.arguments.contains("--ui-testing-consent")
         let viewModel = CreationViewModel(
             apiKey: "",
             compiler: UITestingCompiler(),
             client: UITestingLLMClient(),
             telemetryManager: telemetryManager,
+            generationConsent: { allowedAI },
+            saveGenerationConsent: { allowedAI = true },
             artifactDirectoryProvider: {
                 FileManager.default.temporaryDirectory.appending(
                     path: "CraftberryUITesting",

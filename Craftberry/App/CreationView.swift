@@ -8,6 +8,7 @@ import CraftberryCore
 
 struct CreationView: View {
     @ObservedObject var viewModel: CreationViewModel
+    @ObservedObject var proModel: ProPurchaseModel
     let telemetryManager: TelemetryManager
     let privacyDisclosure: PrivacyDisclosure
     @State private var presentedSheet: PresentedSheet?
@@ -41,6 +42,10 @@ struct CreationView: View {
                     revisionSheet(for: project)
                 case .privacy:
                     PrivacySettingsSheet(disclosure: privacyDisclosure, telemetryManager: telemetryManager)
+                case .pro:
+                    ProPurchaseView(model: proModel)
+                case .consent:
+                    aiConsentSheet
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -53,6 +58,12 @@ struct CreationView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onChange(of: viewModel.subscriptionRequestID) { _, requestID in
+            if requestID != nil { presentedSheet = .pro(UUID()) }
+        }
+        .onChange(of: viewModel.consentRequestID) { _, requestID in
+            if requestID != nil { presentedSheet = .consent(UUID()) }
+        }
         .fileImporter(isPresented: $isProjectImporterPresented, allowedContentTypes: [.json]) { result in
             switch result {
             case .success(let sidecarURL):
@@ -103,11 +114,11 @@ struct CreationView: View {
 
     private var appHeader: some View {
         HStack {
-            Circle()
-                .fill(Color.craftberrySurface)
-                .frame(width: 34, height: 34)
-                .overlay(Image(systemName: "cube.transparent").foregroundStyle(Color.craftberryMuted))
-                .accessibilityHidden(true)
+            Button { presentedSheet = .pro(UUID()) } label: {
+                Text("Pro").font(.caption.bold()).frame(width: 34, height: 34)
+            }
+            .accessibilityLabel("Craftberry Pro subscription")
+            .accessibilityIdentifier("craftberry.pro")
 
             Spacer()
 
@@ -134,6 +145,33 @@ struct CreationView: View {
         }
         .padding(.horizontal, 22)
         .padding(.top, 12)
+    }
+
+    private var aiConsentSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("Share prompts with AI?").font(.title.bold())
+                    Text("To generate or revise an add-on, Craftberry sends your prompt to its generation service hosted by Cloudflare and to OpenAI for AI processing. Don't include personal or sensitive information.")
+                    Text("Prompts are also saved with your local project. Project files and imported artwork are not sent to OpenAI. You can decline and still open, build, or export saved projects.")
+                    Link("Privacy Policy", destination: URL(string: "https://craftberry.app/privacy")!)
+                    Button("Allow and Continue") {
+                        presentedSheet = nil
+                        Task { await viewModel.allowAIConsent() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("craftberry.allowAIConsent")
+                    Button("Not Now") {
+                        viewModel.cancelAIConsent()
+                        presentedSheet = nil
+                    }
+                    Spacer()
+                }
+                .padding()
+            }
+            .navigationTitle("AI Privacy")
+        }
+        .interactiveDismissDisabled()
     }
 
     @ViewBuilder
@@ -1204,6 +1242,7 @@ private struct ShareItem: Identifiable {
 
 private struct PrivacySettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("craftberry.aiConsent.v1") private var aiConsent = false
     @State private var telemetryEnabled: Bool
     @State private var statusMessage: String?
 
@@ -1223,6 +1262,12 @@ private struct PrivacySettingsSheet: View {
                     Text(disclosure.summary)
                         .font(.body)
                         .foregroundStyle(.white)
+
+                    Toggle("Allow prompt processing by Cloudflare and OpenAI", isOn: $aiConsent)
+                        .accessibilityIdentifier("craftberry.aiConsentSetting")
+                    Text("This applies to future online generations and revisions. Saved projects can still be built and exported if you turn it off.")
+                        .font(.footnote)
+                        .foregroundStyle(Color.craftberryMuted)
 
                     VStack(alignment: .leading, spacing: 12) {
                         Text("What Craftberry handles")
@@ -1324,12 +1369,16 @@ private enum PresentedSheet: Identifiable {
     case share(ShareItem)
     case revision(AddOnProject, UUID)
     case privacy(UUID)
+    case pro(UUID)
+    case consent(UUID)
 
     var id: String {
         switch self {
         case .share(let item): "share:\(item.id)"
         case .revision(_, let id): "revision:\(id.uuidString)"
         case .privacy(let id): "privacy:\(id.uuidString)"
+        case .pro(let id): "pro:\(id.uuidString)"
+        case .consent(let id): "consent:\(id.uuidString)"
         }
     }
 }

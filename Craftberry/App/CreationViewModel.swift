@@ -19,6 +19,11 @@ final class CreationViewModel: ObservableObject {
 
     @Published var prompt = ""
     @Published private(set) var state: State = .editing
+    @Published var subscriptionRequestID: UUID?
+    @Published private(set) var consentRequestID: UUID?
+    private let generationConsent: @MainActor () -> Bool
+    private let saveGenerationConsent: @MainActor () -> Void
+    private var pendingConsentOperation: (@MainActor () async -> Void)?
 
     var isBusy: Bool {
         switch state {
@@ -50,6 +55,8 @@ final class CreationViewModel: ObservableObject {
         client: (any LLMClient)? = nil,
         revisionService: AddOnRevisionService? = nil,
         telemetryManager: TelemetryManager? = nil,
+        generationConsent: @escaping @MainActor () -> Bool = { true },
+        saveGenerationConsent: @escaping @MainActor () -> Void = {},
         artifactDirectoryProvider: @escaping @MainActor () throws -> URL = CreationViewModel.defaultArtifactDirectory
     ) {
         if let client {
@@ -62,6 +69,8 @@ final class CreationViewModel: ObservableObject {
         self.artifactDirectoryProvider = artifactDirectoryProvider
         self.revisionService = revisionService ?? AddOnRevisionService(compiler: compiler)
         self.telemetryManager = telemetryManager
+        self.generationConsent = generationConsent
+        self.saveGenerationConsent = saveGenerationConsent
     }
 
     func generate() async {
@@ -70,6 +79,7 @@ final class CreationViewModel: ObservableObject {
             state = .failed("Describe the add-on you want to create first.")
             return
         }
+        guard !requestAIConsentIfNeeded(retry: { [weak self] in await self?.generate() }) else { return }
         state = .generating
         telemetryManager?.record(name: "generation.requested")
         do {
@@ -90,6 +100,7 @@ final class CreationViewModel: ObservableObject {
         } catch {
             telemetryManager?.record(name: "generation.failed", properties: ["outcome": "failed"])
             state = .failed(error.localizedDescription)
+            requestSubscriptionIfNeeded(for: error)
         }
     }
 
@@ -300,6 +311,9 @@ final class CreationViewModel: ObservableObject {
             revisionError = "Describe the revision you want to make."
             return
         }
+        guard !requestAIConsentIfNeeded(retry: { [weak self] in
+            await self?.revise(project: baseProject, newPrompt: trimmed)
+        }) else { return }
         let previousState = state
         revisionError = nil
         state = .generating
@@ -324,6 +338,7 @@ final class CreationViewModel: ObservableObject {
             telemetryManager?.record(name: "generation.failed", properties: ["outcome": "failed"])
             telemetryManager?.record(name: "build.failed", properties: ["outcome": "failed"])
             revisionError = error.localizedDescription
+            requestSubscriptionIfNeeded(for: error)
         }
     }
 
@@ -346,6 +361,9 @@ final class CreationViewModel: ObservableObject {
             state = .failed("Describe the revision you want to make.")
             return
         }
+        guard !requestAIConsentIfNeeded(retry: { [weak self] in
+            await self?.reviseStoredProject(projectID: projectID, newPrompt: trimmed)
+        }) else { return }
         state = .generating
         telemetryManager?.record(name: "generation.requested")
         do {
@@ -367,6 +385,7 @@ final class CreationViewModel: ObservableObject {
             telemetryManager?.record(name: "generation.failed", properties: ["outcome": "failed"])
             telemetryManager?.record(name: "build.failed", properties: ["outcome": "failed"])
             state = .failed(error.localizedDescription)
+            requestSubscriptionIfNeeded(for: error)
         }
     }
 
@@ -375,6 +394,31 @@ final class CreationViewModel: ObservableObject {
         revisionError = nil
         projectFileError = nil
         state = .editing
+    }
+
+    private func requestSubscriptionIfNeeded(for error: Error) {
+        if error as? BackendGenerationClientError == .subscriptionRequired {
+            subscriptionRequestID = UUID()
+        }
+    }
+
+    private func requestAIConsentIfNeeded(retry: @escaping @MainActor () async -> Void) -> Bool {
+        guard !generationConsent() else { return false }
+        pendingConsentOperation = retry
+        consentRequestID = UUID()
+        return true
+    }
+
+    func allowAIConsent() async {
+        saveGenerationConsent()
+        let operation = pendingConsentOperation
+        cancelAIConsent()
+        await operation?()
+    }
+
+    func cancelAIConsent() {
+        consentRequestID = nil
+        pendingConsentOperation = nil
     }
 
     func pruneStoredBuilds() async {

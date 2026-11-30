@@ -7,6 +7,18 @@ import XCTest
 #endif
 
 final class PrivacyTelemetryRetentionTests: XCTestCase {
+    func testPrivacyManifestDeclaresLocalDefaultsAndFileTimestamps() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appending(path: "Craftberry/Resources/PrivacyInfo.xcprivacy"))
+        let manifest = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertEqual(manifest["NSPrivacyTracking"] as? Bool, false)
+        let reasons = try XCTUnwrap(manifest["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        let defaults = reasons.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryUserDefaults" }
+        XCTAssertEqual(defaults?["NSPrivacyAccessedAPITypeReasons"] as? [String], ["CA92.1"])
+        let timestamps = reasons.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryFileTimestamp" }
+        XCTAssertEqual(timestamps?["NSPrivacyAccessedAPITypeReasons"] as? [String], ["C617.1", "3B52.1"])
+    }
+
     func testPlaceholderPrivacyContactFailsDistributionValidation() throws {
         let privacy = PrivacyDisclosure.configured(contactURLString: "https://craftberry.example.com/privacy")
 

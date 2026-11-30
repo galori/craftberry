@@ -31,10 +31,11 @@ public struct PrivacyDisclosure: Equatable, Sendable {
     public static func configured(contactURLString: String?) -> PrivacyDisclosure {
         PrivacyDisclosure(
             title: "Craftberry Privacy Disclosure",
-            summary: "Craftberry generates Bedrock add-ons from prompts you submit. Prompts are sent to the configured generation service only when you choose Generate or Apply revision, and are saved in the local project sidecar. The service's own retention is governed by its terms. Project files stay on this device unless you export or share them.",
+            summary: "Craftberry generates Bedrock add-ons from prompts you submit. With your permission, prompts are sent to Craftberry's Cloudflare-hosted service and OpenAI when you generate or revise. Prompts are also saved in the local project sidecar. Project files stay on this device unless you export or share them. Provider and service retention are described in the privacy policy.",
             dataCollected: [
                 "The prompt text you submit, sent to the configured generation service when you generate or revise an add-on and saved in the local project sidecar.",
                 "Generated project sidecars and add-on builds, stored locally on this device.",
+                "Installation and App Attest verification information, generation allowance records, and verified Apple subscription identifiers and status, handled by the generation service.",
                 "Optional anonymous generation and build events stored locally only if you enable telemetry."
             ],
             dataNotCollected: [

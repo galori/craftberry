@@ -10,6 +10,7 @@ public final class StoreKitProStore: ProStore {
     public let productID: String
 
     private let presentManageSubscriptions: @Sendable () async throws -> Void
+    private let synchronizeTransaction: @Sendable (String) async throws -> Bool
     private let changes: AsyncStream<Void>
     private let changesContinuation: AsyncStream<Void>.Continuation
     private let updatesTask: Task<Void, Never>
@@ -21,19 +22,30 @@ public final class StoreKitProStore: ProStore {
     ///     The app supplies this because the presentation anchor is UI code.
     public init(
         productID: String,
+        synchronizeTransaction: @escaping @Sendable (String) async throws -> Bool,
         presentManageSubscriptions: @escaping @Sendable () async throws -> Void
     ) {
         self.productID = productID
         self.presentManageSubscriptions = presentManageSubscriptions
+        self.synchronizeTransaction = synchronizeTransaction
 
         let stream = AsyncStream.makeStream(of: Void.self)
         changes = stream.stream
         changesContinuation = stream.continuation
-        updatesTask = Task { [productID, continuation = stream.continuation] in
+        updatesTask = Task { [productID, synchronizeTransaction, continuation = stream.continuation] in
+            let delivery = ProTransactionDelivery(synchronize: synchronizeTransaction)
+            for await result in Transaction.unfinished {
+                guard case .verified(let transaction) = result, transaction.productID == productID else { continue }
+                do {
+                    _ = try await delivery.deliver(result.jwsRepresentation) { await transaction.finish() }
+                } catch { }
+            }
             for await result in Transaction.updates {
                 guard case .verified(let transaction) = result,
                       transaction.productID == productID else { continue }
-                await transaction.finish()
+                do {
+                    _ = try await delivery.deliver(result.jwsRepresentation) { await transaction.finish() }
+                } catch { }
                 continuation.yield(())
             }
         }
@@ -60,7 +72,8 @@ public final class StoreKitProStore: ProStore {
             id: product.id,
             displayName: product.displayName,
             displayPrice: product.displayPrice,
-            isEligibleForIntroOffer: isEligibleForIntroOffer
+            isEligibleForIntroOffer: isEligibleForIntroOffer,
+            freeTrialDescription: Self.freeTrialDescription(for: product)
         )
     }
 
@@ -82,7 +95,10 @@ public final class StoreKitProStore: ProStore {
                 guard case .verified(let transaction) = verification else {
                     return .failed(reason: String(describing: verification))
                 }
-                await transaction.finish()
+                let delivery = ProTransactionDelivery(synchronize: synchronizeTransaction)
+                guard try await delivery.deliver(verification.jwsRepresentation, finish: { await transaction.finish() }) else {
+                    return .failed(reason: "The generation service has not activated this subscription.")
+                }
                 return .purchased
             case .pending:
                 return .pending
@@ -111,6 +127,9 @@ public final class StoreKitProStore: ProStore {
 
     public func restore(freeCraftsRemaining: Int) async throws -> ProRestoreResult {
         try await AppStore.sync()
+        if let verification = await Transaction.currentEntitlement(for: productID), case .verified = verification {
+            _ = try await synchronizeTransaction(verification.jwsRepresentation)
+        }
         let state = await entitlement(freeCraftsRemaining: freeCraftsRemaining)
         return state.isPro ? .restored : .nothingToRestore
     }
@@ -119,12 +138,27 @@ public final class StoreKitProStore: ProStore {
         try await presentManageSubscriptions()
     }
 
+    private static func freeTrialDescription(for product: Product) -> String? {
+        guard let offer = product.subscription?.introductoryOffer, offer.paymentMode == .freeTrial else { return nil }
+        let count = offer.period.value * offer.periodCount
+        let unit: String
+        switch offer.period.unit {
+        case .day: unit = count == 1 ? "day" : "days"
+        case .week: unit = count == 1 ? "week" : "weeks"
+        case .month: unit = count == 1 ? "month" : "months"
+        case .year: unit = count == 1 ? "year" : "years"
+        @unknown default: return nil
+        }
+        return "\(count) \(unit) free"
+    }
+
     private func currentSnapshot() async -> ProSubscriptionSnapshot {
         var snapshot = ProSubscriptionSnapshot()
 
         if let result = await Transaction.currentEntitlement(for: productID),
            case .verified(let transaction) = result,
-           transaction.revocationDate == nil {
+           transaction.revocationDate == nil,
+           (try? await synchronizeTransaction(result.jwsRepresentation)) == true {
             snapshot.isActive = true
             snapshot.renewsOn = transaction.expirationDate
         }
@@ -138,6 +172,7 @@ public final class StoreKitProStore: ProStore {
             for status in statuses {
                 guard case .verified(let transaction) = status.transaction,
                       transaction.productID == productID else { continue }
+                guard (try? await synchronizeTransaction(status.transaction.jwsRepresentation)) == true else { continue }
                 if status.state == .inGracePeriod {
                     if case .verified(let renewal) = status.renewalInfo {
                         snapshot.gracePeriodEndsOn = renewal.gracePeriodExpirationDate
