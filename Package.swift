@@ -15,10 +15,13 @@ let package = Package(
         // The chat matcher lives with the device harness because MinecraftStepExecutor uses it;
         // this target exists so `swift test` can unit-test the rule on the Mac.
         .target(name: "MinecraftChatMatching", path: "CraftberryUITests/Support/ChatMatching"),
+        // The step models and the per-screen override merge live with the device harness; this
+        // target exists so `swift test` can unit-test the merge on the Mac.
+        .target(name: "MinecraftDeviceCalibration", path: "CraftberryUITests/Support/DeviceCalibration"),
         .target(name: "CraftberryPro", path: "Craftberry/Pro"),
         .testTarget(
             name: "CraftberryTests",
-            dependencies: ["CraftberryCore", "CSQLite", "MinecraftChatMatching"],
+            dependencies: ["CraftberryCore", "CSQLite", "MinecraftChatMatching", "MinecraftDeviceCalibration"],
             path: "CraftberryTests",
             resources: [.copy("Fixtures/GenerationV1.json"), .copy("Fixtures/AppAttest")]
         ),

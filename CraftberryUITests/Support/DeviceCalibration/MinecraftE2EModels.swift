@@ -5,6 +5,10 @@ struct MinecraftE2EConfiguration: Decodable {
     let enabled: Bool
     let steps: [MinecraftStep]
     let migration: MinecraftMigrationConfiguration?
+    /// Per-screen coordinate overrides, keyed by a portrait-independent screen size
+    /// (`"375x667"`) and then by exact step name. The `steps` array stays calibrated on the
+    /// reference device; a key with no match changes nothing.
+    let deviceOverrides: [String: [String: MinecraftStepCoordinateOverride]]?
 }
 
 /// The saved-project profile migration check drives only Craftberry: its four
