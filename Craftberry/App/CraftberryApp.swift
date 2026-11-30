@@ -256,7 +256,10 @@ private struct UITestingLLMClient: LLMClient {
             let generated = AddOnProjectIdentity.generate(suffixGenerator: { "fueltest" })
             identity = generated
         } else if usesStableBrewingIdentifier {
-            let generated = AddOnProjectIdentity.generate(suffixGenerator: { "brewingtest" })
+            // Keep this at 8 characters or fewer: the longest generated id is
+            // <stem>_elixir_brewing_container_recipe (55 + suffix length), and the
+            // validator rejects content ids over 64.
+            let generated = AddOnProjectIdentity.generate(suffixGenerator: { "brewtest" })
             identity = generated
         } else if usesFreshPackIdentity {
             identity = AddOnProjectIdentity.generate()

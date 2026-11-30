@@ -73,7 +73,7 @@ enum MinecraftBrewingAcceptanceFixture {
 
     /// The app pins this suffix with --ui-testing-stable-brewing-identifier, so the
     /// clear/give presence check can name the elixir. Pack UUIDs still change per run.
-    static let elixirIdentifier = "craftberry:craftberry_brewing_e2e_brewingtest_elixir"
+    static let elixirIdentifier = "craftberry:craftberry_brewing_e2e_brewtest_elixir"
     static let clearElixirCommand = "/clear @s \(elixirIdentifier) -1 1"
     static let regiveElixirCommand = "/give @s \(elixirIdentifier) 1"
 }
