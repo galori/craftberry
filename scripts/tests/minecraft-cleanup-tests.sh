@@ -117,6 +117,35 @@ EOF
     unset CRAFTBERRY_CLEANUP_PINNED_PACK_UUIDS
 }
 
+# Two leftover worlds with the exact prepared-world title, each referencing only Craftberry-marked
+# packs: what a failed run leaves behind, so the next run of the same scenario sees duplicates.
+create_duplicate_fixture() {
+    CASE_ROOT="$TEST_ROOT/device"
+    rm -rf "$CASE_ROOT"
+    mkdir -p \
+        "$CASE_ROOT/minecraftWorlds/leftover-one" \
+        "$CASE_ROOT/minecraftWorlds/leftover-two" \
+        "$CASE_ROOT/behavior_packs" \
+        "$CASE_ROOT/resource_packs"
+
+    printf '%s\n' "$TARGET_TITLE" > "$CASE_ROOT/minecraftWorlds/leftover-one/levelname.txt"
+    printf '%s\n' "$TARGET_TITLE" > "$CASE_ROOT/minecraftWorlds/leftover-two/levelname.txt"
+    printf '[{"pack_id":"%s"}]\n' "$TARGET_BEHAVIOR_UUID" \
+        > "$CASE_ROOT/minecraftWorlds/leftover-one/world_behavior_packs.json"
+    printf '[{"pack_id":"%s"}]\n' "$TARGET_RESOURCE_UUID" \
+        > "$CASE_ROOT/minecraftWorlds/leftover-one/world_resource_packs.json"
+    printf '[{"pack_id":"%s"}]\n' "$TARGET_BEHAVIOR_UUID" \
+        > "$CASE_ROOT/minecraftWorlds/leftover-two/world_behavior_packs.json"
+    printf '[{"pack_id":"%s"}]\n' "$TARGET_RESOURCE_UUID" \
+        > "$CASE_ROOT/minecraftWorlds/leftover-two/world_resource_packs.json"
+
+    write_manifest "$CASE_ROOT/behavior_packs/target" "$TARGET_BEHAVIOR_UUID"
+    write_manifest "$CASE_ROOT/resource_packs/target" "$TARGET_RESOURCE_UUID"
+
+    unset FAKE_FAIL_LIST_PATH FAKE_PARTIAL_LIST_ENTRY FAKE_FAIL_GET_PATH
+    unset CRAFTBERRY_CLEANUP_PINNED_PACK_UUIDS
+}
+
 cat > "$MOCK_BIN/afcclient" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -296,6 +325,81 @@ testDuplicateExactWorldTitlesAbortCleanup() {
     assert_exists "$CASE_ROOT/minecraftWorlds/duplicate"
 }
 
+testDuplicateCraftberryWorldsAreBothDeleted() {
+    create_duplicate_fixture
+    expect_cleanup_success "two duplicate worlds that are both Craftberry leftovers"
+    assert_missing "$CASE_ROOT/minecraftWorlds/leftover-one"
+    assert_missing "$CASE_ROOT/minecraftWorlds/leftover-two"
+    grep -F "Duplicate world '$TARGET_TITLE' ($WORLD_PATH/leftover-one) references only Craftberry-generated packs" "$OUTPUT_PATH" >/dev/null \
+        || fail "cleanup did not log the first leftover world's title and folder"
+    grep -F "Duplicate world '$TARGET_TITLE' ($WORLD_PATH/leftover-two) references only Craftberry-generated packs" "$OUTPUT_PATH" >/dev/null \
+        || fail "cleanup did not log the second leftover world's title and folder"
+    grep -F "Removed 2 matching $TARGET_TITLE world(s)." "$OUTPUT_PATH" >/dev/null \
+        || fail "cleanup did not report both duplicate worlds as removed"
+    # Both worlds contributed target pack references, so the shared-marked packs go too.
+    assert_missing "$CASE_ROOT/behavior_packs/target"
+    assert_missing "$CASE_ROOT/resource_packs/target"
+}
+
+testDuplicateCraftberryWorldsReferencingPinnedIdentityAreDeleted() {
+    # The pinned UITest identity names the packs even when the installed folders are already gone.
+    create_duplicate_fixture
+    write_manifest "$CASE_ROOT/behavior_packs/target" "$PINNED_BEHAVIOR_UUID"
+    write_manifest "$CASE_ROOT/resource_packs/target" "$PINNED_RESOURCE_UUID"
+    printf '[{"pack_id":"%s"}]\n' "$PINNED_BEHAVIOR_UUID" \
+        > "$CASE_ROOT/minecraftWorlds/leftover-one/world_behavior_packs.json"
+    printf '[{"pack_id":"%s"}]\n' "$PINNED_RESOURCE_UUID" \
+        > "$CASE_ROOT/minecraftWorlds/leftover-one/world_resource_packs.json"
+    write_empty_pack_refs "$CASE_ROOT/minecraftWorlds/leftover-two"
+    printf '[{"pack_id":"%s"}]\n' "$PINNED_BEHAVIOR_UUID" \
+        > "$CASE_ROOT/minecraftWorlds/leftover-two/world_behavior_packs.json"
+
+    expect_cleanup_success "duplicate worlds referencing the pinned identity"
+    assert_missing "$CASE_ROOT/minecraftWorlds/leftover-one"
+    assert_missing "$CASE_ROOT/minecraftWorlds/leftover-two"
+}
+
+testDuplicateForeignWorldKeepsRefusalAndIsNamed() {
+    create_duplicate_fixture
+    rm -rf "$CASE_ROOT/minecraftWorlds/leftover-two"
+    mkdir -p "$CASE_ROOT/minecraftWorlds/owner-world"
+    printf '%s\n' "$TARGET_TITLE" > "$CASE_ROOT/minecraftWorlds/owner-world/levelname.txt"
+    printf '[{"pack_id":"%s"}]\n' "$UNTRUSTED_BEHAVIOR_UUID" \
+        > "$CASE_ROOT/minecraftWorlds/owner-world/world_behavior_packs.json"
+    printf '[]\n' > "$CASE_ROOT/minecraftWorlds/owner-world/world_resource_packs.json"
+
+    expect_cleanup_failure "duplicate target where one world is not ours"
+    assert_exists "$CASE_ROOT/minecraftWorlds/leftover-one"
+    assert_exists "$CASE_ROOT/minecraftWorlds/owner-world"
+    assert_exists "$CASE_ROOT/behavior_packs/target"
+    grep -F "world '$TARGET_TITLE' ($WORLD_PATH/owner-world) references pack '$UNTRUSTED_BEHAVIOR_UUID', which is not a Craftberry-generated pack; refusing cleanup." "$OUTPUT_PATH" >/dev/null \
+        || fail "cleanup did not name the foreign world's folder, title and pack"
+}
+
+testUnreadableDuplicateWorldReferencesKeepRefusal() {
+    create_duplicate_fixture
+    FAKE_FAIL_GET_PATH="$WORLD_PATH/leftover-two/world_resource_packs.json"
+
+    expect_cleanup_failure "duplicate world with unreadable pack references"
+    assert_exists "$CASE_ROOT/minecraftWorlds/leftover-one"
+    assert_exists "$CASE_ROOT/minecraftWorlds/leftover-two"
+    assert_exists "$CASE_ROOT/behavior_packs/target"
+    grep -F "could not read the pack references of world '$TARGET_TITLE' ($WORLD_PATH/leftover-two); refusing cleanup." "$OUTPUT_PATH" >/dev/null \
+        || fail "cleanup did not name the world with unreadable pack references"
+}
+
+testSingleCraftberryWorldStillDeletesAsBefore() {
+    create_duplicate_fixture
+    rm -rf "$CASE_ROOT/minecraftWorlds/leftover-two"
+
+    expect_cleanup_success "single Craftberry target world"
+    assert_missing "$CASE_ROOT/minecraftWorlds/leftover-one"
+    assert_missing "$CASE_ROOT/behavior_packs/target"
+    assert_missing "$CASE_ROOT/resource_packs/target"
+    ! grep -F "Duplicate world" "$OUTPUT_PATH" >/dev/null \
+        || fail "a single exact match went through duplicate classification"
+}
+
 testNewlinePackIDAbortsCleanupBeforeMutation() {
     local spoofed_uuid="11111111-1111-4111-8111-111111111111"
     create_fixture
@@ -437,7 +541,17 @@ echo "PASS: multiple top-level pack-reference values"
 testUnreadableTargetAndOtherPackReferencesAbortCleanup
 echo "PASS: unreadable pack references"
 testDuplicateExactWorldTitlesAbortCleanup
-echo "PASS: duplicate exact target"
+echo "PASS: duplicate exact target that is not ours"
+testDuplicateCraftberryWorldsAreBothDeleted
+echo "PASS: duplicate Craftberry worlds are both deleted"
+testDuplicateCraftberryWorldsReferencingPinnedIdentityAreDeleted
+echo "PASS: duplicate worlds referencing the pinned identity are deleted"
+testDuplicateForeignWorldKeepsRefusalAndIsNamed
+echo "PASS: duplicate with a foreign world is refused and named"
+testUnreadableDuplicateWorldReferencesKeepRefusal
+echo "PASS: duplicate with unreadable references is refused and named"
+testSingleCraftberryWorldStillDeletesAsBefore
+echo "PASS: a single Craftberry world still deletes"
 testNewlinePackIDAbortsCleanupBeforeMutation
 echo "PASS: newline pack ID rejected before mutation"
 testPackUUIDCaseDoesNotBreakSharedReferences

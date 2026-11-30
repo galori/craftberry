@@ -387,7 +387,10 @@ minecraft_e2e_on_device() {
 
     if [[ "$touches_minecraft" == "yes" ]]; then
         if [[ -n "$prepared_world_name" ]]; then
-            echo "Removing only the prior '$prepared_world_name' test world and its exclusively referenced generated packs..."
+            # The pre-run cleanup is the self-heal: minecraft-cleanup.sh removes every duplicate of
+            # the target name that references only Craftberry-generated packs, so no one has to
+            # clear leftover worlds by hand before a run.
+            echo "Removing the prior '$prepared_world_name' test worlds (duplicates included when they are Craftberry leftovers) and their exclusively referenced generated packs..."
             terminate_minecraft_on_device "$CORE_DEVICE_ID"
             if CRAFTBERRY_CLEANUP_WORLD_NAME="$prepared_world_name" \
                 CRAFTBERRY_CLEANUP_WORLD_MATCH_MODE=exact \
