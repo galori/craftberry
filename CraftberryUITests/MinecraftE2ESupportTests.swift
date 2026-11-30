@@ -114,11 +114,19 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertLessThan(before, spawn)
         XCTAssertEqual(after, spawn + 1, "The burst is short-lived, so the pixel check must run right after the egg is used.")
         XCTAssertTrue(steps.contains {
-            if case .recordPixelBaseline(let id, _) = $0.action { return id == "effect-burst" }
+            if case .recordPixelBaseline(let id, let expectation) = $0.action {
+                return id == "effect-burst" && expectation == MinecraftE2EScenario.effectBurstRegion
+            }
             return false
         })
         XCTAssertTrue(steps.contains {
-            if case .assertPixelIncrease(let id, _, let delta) = $0.action { return id == "effect-burst" && delta == 150 }
+            if case .assertPixelBurst(let id, let expectation, let rise, let interval, let duration) = $0.action {
+                return id == "effect-burst"
+                    && expectation == MinecraftE2EScenario.effectBurstRegion
+                    && rise == 150
+                    && interval == 0.15
+                    && duration == 2.5
+            }
             return false
         })
         let commands = steps.compactMap { step -> String? in
@@ -1112,6 +1120,61 @@ final class MinecraftE2ESupportTests: XCTestCase {
 
         XCTAssertTrue(inspector.matches(expectation, in: try syntheticImage(redCluster: true)))
         XCTAssertFalse(inspector.matches(expectation, in: try syntheticImage(redCluster: false)))
+    }
+
+    /// Run 46425512285's effect scene lights the pack's own red (220,58,58) down to (137,36,36) —
+    /// three below the absolute 140 gate the sampler used to apply — so a screen that was 57% that
+    /// red scored zero. Colour dominance must not depend on the room's light level.
+    func testRedClusterCountsDarkRedThatTheOldBrightnessGateMissed() throws {
+        let inspector = MinecraftPixelInspector()
+        let expectation = MinecraftPixelExpectation.redCluster(xRange: 0.2...0.3, yRange: 0.2...0.3, minimumCount: 4)
+        let dimRed = try syntheticImage(
+            width: 20,
+            height: 20,
+            redRect: CGRect(x: 13, y: 4, width: 3, height: 3),
+            rectColor: (137, 36, 36)
+        )
+
+        XCTAssertTrue(inspector.matches(expectation, in: dimRed))
+        XCTAssertFalse(inspector.matches(expectation, in: try syntheticImage(redCluster: false)))
+    }
+
+    /// A live sample must read the rectangle the step reports, in the landscape view the taps use.
+    /// Run 46425512285's baseline frame reads 918 red pixels in that view against 17,913 transposed,
+    /// so the sampler is pinned to the calibrated turn rather than to the buffer's own tag.
+    func testLivePixelSamplerReadsTheCalibratedLandscapeRectangle() throws {
+        let inspector = MinecraftPixelInspector()
+        let expectation = MinecraftPixelExpectation.redCluster(xRange: 0.2...0.3, yRange: 0.2...0.3, minimumCount: 4)
+        // The region's centre is landscape (0.25, 0.25) of an 80x40 view; in a 40x80 portrait buffer
+        // the counter-clockwise turn puts that point at (30, 20).
+        let portraitBuffer = try syntheticImage(
+            width: 40,
+            height: 80,
+            redRect: CGRect(x: 28, y: 18, width: 4, height: 4)
+        )
+
+        XCTAssertEqual(inspector.count(expectation, inPortraitBuffer: portraitBuffer), 16)
+        XCTAssertNil(inspector.count(expectation, inPortraitBuffer: portraitBuffer, orientation: .up))
+    }
+
+    func testPixelBurstNeedsARiseAboveNoiseAndAFallBack() {
+        // A quiet rectangle: 150 pixels of margin.
+        XCTAssertEqual(MinecraftPixelBurst.requiredPeak(baselineMax: 0, minimumIncrease: 150), 150)
+        // A busy rectangle: the margin scales with its own noise, so one stray particle cannot pass it.
+        XCTAssertEqual(MinecraftPixelBurst.requiredPeak(baselineMax: 1000, minimumIncrease: 150), 1500)
+
+        XCTAssertEqual(
+            MinecraftPixelBurst.evaluate(samples: [98, 104, 101, 99], baselineMax: 100, minimumIncrease: 150),
+            .neverRose(baselineMax: 100, peak: 104, needed: 250)
+        )
+        XCTAssertEqual(
+            MinecraftPixelBurst.evaluate(samples: [100, 900, 1200, 400, 110], baselineMax: 100, minimumIncrease: 150),
+            .passed
+        )
+        XCTAssertEqual(
+            MinecraftPixelBurst.evaluate(samples: [100, 4000, 4100, 4050], baselineMax: 100, minimumIncrease: 150),
+            .neverFell(baselineMax: 100, tail: 4050, ceiling: 175)
+        )
     }
 
     func testRedAbsentExpectationInvertsSyntheticImages() throws {

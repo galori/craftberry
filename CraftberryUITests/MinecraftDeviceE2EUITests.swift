@@ -708,9 +708,23 @@ extension MinecraftE2EScenario {
     )
 
 
+    /// Rectangle the effect burst is measured in, in the landscape coordinates the calibrated taps
+    /// use. It holds the spawn point and the block face under it, and no other red: run 46425512285
+    /// put the white spawn ring at (0.599, 0.214).
+    static let effectBurstRegion = MinecraftPixelExpectation.redCluster(
+        xRange: 0.52...0.72,
+        yRange: 0.12...0.40,
+        minimumCount: 0
+    )
+
     /// Visual evidence is a red-pixel check around the spawn point before and right after the egg is used.
     /// Sound evidence: the harness cannot observe audio, so the sound step only plays the event for a
-    /// listener and the sound stays pending manual confirmation. Pixel regions are not yet calibrated on the phone.
+    /// listener and the sound stays pending manual confirmation.
+    ///
+    /// The rectangle is the spawn point and the block face under it, measured from run 46425512285:
+    /// the game drew its white spawn ring at (0.599, 0.214), clear of the red bed and the glass on the
+    /// left and above. It is sampled across the whole burst, not once: that run's single frame landed
+    /// while a pack-red surface covered the middle of the screen.
     static let redstoneEffectEntitySet = MinecraftE2EScenario(
         launchArgument: "--ui-testing-redstone-effect-set",
         additionalLaunchArguments: ["--ui-testing-stable-fuel-identifier"],
@@ -743,9 +757,9 @@ extension MinecraftE2EScenario {
             MinecraftStep(name: "Place a solid spawn-egg target block", action: .chatCommand("/setblock 98 80 95 stone")),
             MinecraftStep(name: "Return to the calibrated spawn position", action: .chatCommand("/tp @s 100 80 95 90 45")),
             MinecraftStep(name: "Select the crafted Redstone Spawn Egg", action: .tap(x: layout.hotbarSlot(1).x, y: layout.hotbarSlot(1).y)),
-            MinecraftStep(name: "Measure baseline red before the spawn", action: .recordPixelBaseline(id: "effect-burst", expectation: .redCluster(xRange: 0.35...0.65, yRange: 0.2...0.6, minimumCount: 0))),
+            MinecraftStep(name: "Measure baseline red before the spawn", action: .recordPixelBaseline(id: "effect-burst", expectation: effectBurstRegion)),
             MinecraftStep(name: "Use the spawn egg on the nearby block", action: .tap(x: 0.5075, y: 0.265)),
-            MinecraftStep(name: "Confirm the red particle burst is visible", action: .assertPixelIncrease(id: "effect-burst", expectation: .redCluster(xRange: 0.35...0.65, yRange: 0.2...0.6, minimumCount: 0), minimumIncrease: 150)),
+            MinecraftStep(name: "Confirm the red particle burst is visible", action: .assertPixelBurst(id: "effect-burst", expectation: effectBurstRegion, minimumIncrease: 150, sampleInterval: 0.15, sampleDuration: 2.5)),
             MinecraftStep(name: "Wait for the creature to settle", action: .wait(seconds: 2)),
             MinecraftStep(name: "Query for the spawned effect creature", action: .chatCommand("/testfor @e[family=redstone_fueltest_creature]")),
             MinecraftStep(name: "Confirm exactly one effect creature spawned", action: .assertText("Found")),
