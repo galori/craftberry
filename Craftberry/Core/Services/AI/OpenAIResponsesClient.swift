@@ -970,7 +970,11 @@ public struct BackendGenerationClient: LLMClient {
                     identityGenerator: identityGenerator
                 )
                 await pendingOperations.remove(operationFingerprint)
-                return generation
+                let allowance = try? JSONDecoder().decode(GenerationAllowanceEnvelope.self, from: data)
+                return generation.attaching(
+                    allowance: allowance?.allowance,
+                    generationID: allowance?.generationID
+                )
             } catch {
                 await pendingOperations.remove(operationFingerprint)
                 throw BackendGenerationClientError.invalidResponse
@@ -1011,6 +1015,21 @@ private actor PendingGenerationOperationStore {
 
 private struct BackendErrorResponse: Decodable {
     let error: String
+}
+
+/// The allowance fields the generation route adds to its intent document.
+private struct GenerationAllowanceEnvelope: Decodable {
+    let generationID: String?
+    let freeCraftsRemaining: Int?
+    let isPro: Bool?
+
+    var allowance: GenerationAllowance? {
+        guard let freeCraftsRemaining, let isPro else { return nil }
+        return GenerationAllowance(
+            freeCraftsRemaining: max(0, freeCraftsRemaining),
+            isPro: isPro
+        )
+    }
 }
 
 private struct GenerationRequest: Encodable {

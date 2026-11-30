@@ -123,6 +123,30 @@ final class OpenAIResponsesClientTests: XCTestCase {
         XCTAssertEqual(generation.message, "This add-on needs a feature outside the active profile.")
     }
 
+    func testGenerationResponseCarriesTheServerAllowance() async throws {
+        let fixture = try generationFixture()
+        let (status, body) = try fixtureScenario("ready", in: fixture)
+        var document = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        document["generationID"] = "generation-under-test"
+        document["freeCraftsRemaining"] = 2
+        document["isPro"] = false
+        let markedBody = try JSONSerialization.data(withJSONObject: document)
+        let fixtureRequest = try XCTUnwrap(fixture["request"] as? [String: Any])
+        let prompt = try XCTUnwrap(fixtureRequest["prompt"] as? String)
+        URLProtocolStub.store.setHandler { request in
+            let response = try XCTUnwrap(
+                HTTPURLResponse(url: try XCTUnwrap(request.url), statusCode: status, httpVersion: nil, headerFields: nil)
+            )
+            return (response, markedBody)
+        }
+        defer { URLProtocolStub.store.setHandler(nil) }
+
+        let generation = try await backendClient().generateProject(from: prompt)
+
+        XCTAssertEqual(generation.allowance, GenerationAllowance(freeCraftsRemaining: 2, isPro: false))
+        XCTAssertEqual(generation.generationID, "generation-under-test")
+    }
+
     func testEnrollmentChallengeTransportPreservesCancellation() async throws {
         URLProtocolStub.store.setHandler { _ in throw URLError(.cancelled) }
         defer { URLProtocolStub.store.setHandler(nil) }

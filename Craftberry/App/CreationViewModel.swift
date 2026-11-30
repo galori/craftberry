@@ -42,6 +42,8 @@ final class CreationViewModel: ObservableObject {
     @Published private(set) var lastRevisionSummary: ChangeSummary?
     @Published private(set) var revisionError: String?
     @Published private(set) var projectFileError: String?
+    /// The allowance the last generation response reported, if the server sent one.
+    @Published private(set) var generationAllowance: GenerationAllowance?
     @Published private(set) var migrationLoadSummary: String?
     @Published private(set) var migrationRevisionSummary: String?
     private var migrationFixture: AddOnProject?
@@ -84,6 +86,7 @@ final class CreationViewModel: ObservableObject {
         telemetryManager?.record(name: "generation.requested")
         do {
             let generation = try await client.generateProject(from: trimmedPrompt)
+            generationAllowance = generation.allowance
             switch generation.outcome {
             case .ready:
                 guard let project = generation.project else { throw LLMClientError.invalidResponse }

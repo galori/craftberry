@@ -44,6 +44,8 @@ struct CreationView: View {
                     PrivacySettingsSheet(disclosure: privacyDisclosure, telemetryManager: telemetryManager)
                 case .pro:
                     ProPurchaseView(model: proModel)
+                case .settings:
+                    SettingsView(proModel: proModel)
                 case .consent:
                     aiConsentSheet
                 }
@@ -60,6 +62,10 @@ struct CreationView: View {
         .preferredColorScheme(.dark)
         .onChange(of: viewModel.subscriptionRequestID) { _, requestID in
             if requestID != nil { presentedSheet = .pro(UUID()) }
+        }
+        .onChange(of: viewModel.generationAllowance) { _, allowance in
+            guard let allowance else { return }
+            Task { await proModel.applyAllowance(allowance) }
         }
         .onChange(of: viewModel.consentRequestID) { _, requestID in
             if requestID != nil { presentedSheet = .consent(UUID()) }
@@ -131,17 +137,31 @@ struct CreationView: View {
 
             Spacer()
 
-            Button {
-                presentedSheet = .privacy(UUID())
-            } label: {
-                Circle()
-                    .fill(Color.craftberrySurface)
-                    .frame(width: 34, height: 34)
-                    .overlay(Image(systemName: "hand.raised.fill").font(.caption).foregroundStyle(Color.craftberryMuted))
+            HStack(spacing: 8) {
+                Button {
+                    presentedSheet = .settings(UUID())
+                } label: {
+                    Circle()
+                        .fill(Color.craftberrySurface)
+                        .frame(width: 34, height: 34)
+                        .overlay(Image(systemName: "gearshape.fill").font(.caption).foregroundStyle(Color.craftberryMuted))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
+                .accessibilityIdentifier("craftberry.settings")
+
+                Button {
+                    presentedSheet = .privacy(UUID())
+                } label: {
+                    Circle()
+                        .fill(Color.craftberrySurface)
+                        .frame(width: 34, height: 34)
+                        .overlay(Image(systemName: "hand.raised.fill").font(.caption).foregroundStyle(Color.craftberryMuted))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Privacy and data settings")
+                .accessibilityIdentifier("craftberry.privacySettings")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Privacy and data settings")
-            .accessibilityIdentifier("craftberry.privacySettings")
         }
         .padding(.horizontal, 22)
         .padding(.top, 12)
@@ -661,15 +681,49 @@ struct CreationView: View {
             .background(Color.craftberrySurface, in: RoundedRectangle(cornerRadius: 25))
 
             if case .editing = viewModel.state {
-                Text("Craftberry exports Bedrock add-ons and ready-to-play worlds")
-                    .font(.caption2)
-                    .foregroundStyle(Color.craftberryMuted)
+                allowanceFooter
             }
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 10)
         .background(Color.craftberryBackground.opacity(0.96))
+    }
+
+    /// Free users see their remaining crafts; Pro users see the app footer as before.
+    @ViewBuilder
+    private var allowanceFooter: some View {
+        if let remaining = proModel.state.freeCraftsRemaining {
+            HStack(spacing: 6) {
+                HStack(spacing: 4) {
+                    ForEach(0..<5, id: \.self) { index in
+                        Capsule()
+                            .fill(index < remaining ? Color.craftberryGold : Color.craftberryPipTray)
+                            .frame(width: 12, height: 4)
+                    }
+                }
+                .accessibilityHidden(true)
+
+                Text(remaining == 0 ? "No free crafts left" : "\(remaining) of 5 free crafts left")
+                    .foregroundStyle(Color.craftberryMuted)
+                    .accessibilityIdentifier("craftberry.freeCrafts")
+
+                Text("·")
+                    .foregroundStyle(Color.craftberryMuted)
+
+                Button(remaining == 0 ? "Go Pro" : "Try Pro free") {
+                    presentedSheet = .pro(UUID())
+                }
+                .foregroundStyle(Color.craftberryGold)
+                .accessibilityIdentifier("craftberry.proUpgrade")
+            }
+            .font(.caption2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Text("Craftberry exports Bedrock add-ons and ready-to-play worlds")
+                .font(.caption2)
+                .foregroundStyle(Color.craftberryMuted)
+        }
     }
 }
 
@@ -692,7 +746,7 @@ private struct PromptSuggestion: View {
     }
 }
 
-private struct CraftberryMark: View {
+struct CraftberryMark: View {
     let size: CGFloat
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.3)
@@ -1190,7 +1244,7 @@ private struct CraftberryRoundButtonStyle: ButtonStyle {
     }
 }
 
-private extension Color {
+extension Color {
     static let craftberryBackground = Color(red: 0.075, green: 0.079, blue: 0.095)
     static let craftberrySurface = Color(red: 0.118, green: 0.125, blue: 0.15)
     static let craftberryText = Color(red: 0.87, green: 0.875, blue: 0.9)
@@ -1200,6 +1254,7 @@ private extension Color {
     static let craftberryBlue = Color(red: 0.36, green: 0.61, blue: 0.98)
     static let craftberryRecipeSlot = Color(red: 0.08, green: 0.085, blue: 0.105)
     static let craftberryStick = Color(red: 0.55, green: 0.33, blue: 0.16)
+    static let craftberryPipTray = Color(red: 0.227, green: 0.231, blue: 0.259)
 }
 
 private extension IngredientSummary {
@@ -1369,6 +1424,7 @@ private enum PresentedSheet: Identifiable {
     case share(ShareItem)
     case revision(AddOnProject, UUID)
     case privacy(UUID)
+    case settings(UUID)
     case pro(UUID)
     case consent(UUID)
 
@@ -1377,6 +1433,7 @@ private enum PresentedSheet: Identifiable {
         case .share(let item): "share:\(item.id)"
         case .revision(_, let id): "revision:\(id.uuidString)"
         case .privacy(let id): "privacy:\(id.uuidString)"
+        case .settings(let id): "settings:\(id.uuidString)"
         case .pro(let id): "pro:\(id.uuidString)"
         case .consent(let id): "consent:\(id.uuidString)"
         }

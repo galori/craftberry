@@ -8,6 +8,7 @@ public actor ProEntitlementService {
 
     private let store: ProStore
     private var freeCraftsRemaining: Int
+    private var serverReportsPro = false
     private let stateStream: AsyncStream<ProEntitlementState>
     private let stateContinuation: AsyncStream<ProEntitlementState>.Continuation
     private var updatesTask: Task<Void, Never>?
@@ -72,12 +73,24 @@ public actor ProEntitlementService {
         return await refreshAndPublish()
     }
 
+    /// Applies the allowance a generation response reported. The server owns the free
+    /// count, and its Pro flag covers a purchase or lapse that StoreKit has not
+    /// delivered to this device yet.
+    public func updateAllowance(freeCraftsRemaining: Int, isPro: Bool) async -> ProEntitlementState {
+        self.freeCraftsRemaining = max(0, freeCraftsRemaining)
+        serverReportsPro = isPro
+        return await refreshAndPublish()
+    }
+
     public func manageSubscriptions() async throws {
         try await store.manageSubscriptions()
     }
 
     private func refreshAndPublish() async -> ProEntitlementState {
-        let newState = await store.entitlement(freeCraftsRemaining: freeCraftsRemaining)
+        var newState = await store.entitlement(freeCraftsRemaining: freeCraftsRemaining)
+        if serverReportsPro, !newState.isPro {
+            newState = .pro(renewsOn: nil)
+        }
         state = newState
         stateContinuation.yield(newState)
         return newState

@@ -11,7 +11,10 @@ final class ProPurchaseModel: ObservableObject {
     private let service: ProEntitlementService?
     private var updatesTask: Task<Void, Never>?
 
-    init(service: ProEntitlementService?) { self.service = service }
+    init(service: ProEntitlementService?, state: ProEntitlementState = .free(craftsRemaining: 5)) {
+        self.service = service
+        self.state = state
+    }
 
     deinit { updatesTask?.cancel() }
 
@@ -71,6 +74,15 @@ final class ProPurchaseModel: ObservableObject {
         do { try await service?.manageSubscriptions() } catch {
             message = "Couldn't open subscription settings. Try again later."
         }
+    }
+
+    /// Applies the allowance reported by the last generation response.
+    func applyAllowance(_ allowance: GenerationAllowance) async {
+        guard let service else { return }
+        state = await service.updateAllowance(
+            freeCraftsRemaining: allowance.freeCraftsRemaining,
+            isPro: allowance.isPro
+        )
     }
 }
 
