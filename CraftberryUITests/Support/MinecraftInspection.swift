@@ -620,6 +620,11 @@ enum MinecraftPixelBurstOutcome: Equatable {
 /// Decides a one-shot effect from a series of pixel counts, kept free of XCTest so it can be
 /// tested with synthetic series.
 ///
+/// No scenario uses it today: the effect scenario asserts game state (`/testfor` on the generated
+/// creature's own family id) and keeps the burst as review evidence, because two phone runs showed a
+/// fixed rectangle here cannot tell a burst from the red already in the scene. It stays for a rig
+/// that can measure one.
+///
 /// One sample is the wrong instrument: the effect lives 1-2 s while a single frame can land in a
 /// gap, and an absolute count says nothing about a rectangle that already holds red. So the peak
 /// must clear the rectangle's own pre-tap noise by a margin that scales with it, and the last
