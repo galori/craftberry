@@ -1,0 +1,161 @@
+name: Release signing (App Attest)
+
+# Manual check: can this Mac sign a Release build whose signed entitlements
+# carry App Attest? Nothing here runs on a pull request or a schedule, and it
+# does not touch e2e.yml. Run it from the Actions tab on a branch after the
+# Apple Developer account and the App ID capability are in place.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One archive at a time on the single signing Mac. Separate from the E2E
+# device group so a signing check never queues behind a two-hour device run.
+concurrency:
+  group: release-signing-appattest
+  cancel-in-progress: false
+
+jobs:
+  release-signing:
+    name: Signed Release carries App Attest
+    runs-on: self-hosted
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          developer_dir="$(xcode-select -p)"
+          echo "Developer directory: $developer_dir"
+          if [[ "$developer_dir" == *CommandLineTools* ]]; then
+            echo "::error::xcode-select points at Command Line Tools ($developer_dir), which cannot build iOS apps. Run 'sudo xcode-select -s /Applications/Xcode.app' on the signing Mac."
+            exit 1
+          fi
+          xcodebuild -version
+
+      - name: Prepare the existing keychain for codesign
+        run: |
+          # No secret is stored for this workflow. The signing Mac already has
+          # the Apple Development certificate; this only grants codesign
+          # access without a UI prompt when the login keychain is unlocked.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+            ~/Library/Keychains/login.keychain-db 2>&1 \
+            || echo "Keychain partition list not changed (keychain may be locked). Continuing."
+          echo "Signing identities visible to codesign:"
+          security find-identity -v -p codesigning
+
+      - name: Archive a signed Release build
+        run: |
+          if ! xcodebuild \
+            -project Craftberry.xcodeproj \
+            -scheme Craftberry \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            -archivePath build/Craftberry.xcarchive \
+            -allowProvisioningUpdates \
+            archive; then
+            echo "::error::The signed Release archive failed. Check that the signing Mac's Xcode account belongs to the renewed paid team and that App Attest is enabled for com.craftberry.app, then rerun."
+            exit 1
+          fi
+
+      - name: Check the signed entitlements, profile team, and bundle version
+        run: |
+          set -euo pipefail
+          APP="build/Craftberry.xcarchive/Products/Applications/Craftberry.app"
+          if [[ ! -d "$APP" ]]; then
+            echo "::error::No Craftberry.app in build/Craftberry.xcarchive/Products/Applications. The archive step did not produce the expected product."
+            exit 1
+          fi
+
+          echo "Verifying the code signature..."
+          codesign --verify --strict "$APP"
+
+          # shortcut: codesign emits the entitlement plist only through the
+          # deprecated ':-' form (the '-' form prints a text dict). Switch to a
+          # plist-emitting replacement when codesign drops ':-'.
+          if ! codesign -d --entitlements :- "$APP" \
+            > build/entitlements.plist 2> build/codesign-entitlements.log; then
+            cat build/codesign-entitlements.log
+            echo "::error::Could not read the signed entitlements with codesign. The archive is not signed as expected."
+            exit 1
+          fi
+          entitlement="$(/usr/libexec/PlistBuddy \
+            -c "Print :com.apple.developer.devicecheck.appattest-environment" \
+            build/entitlements.plist 2>/dev/null || true)"
+          if [[ -z "$entitlement" ]]; then
+            echo "Signed entitlements:"
+            cat build/entitlements.plist
+            echo "::error::The signed Release build has no com.apple.developer.devicecheck.appattest-environment entitlement. Enable App Attest for the com.craftberry.app App ID in the Apple Developer account, then rerun so the runner can fetch a profile that carries it."
+            exit 1
+          fi
+          echo "com.apple.developer.devicecheck.appattest-environment = $entitlement"
+          echo "Signed entitlements:"
+          cat build/entitlements.plist
+          if [[ "$entitlement" != "production" ]]; then
+            echo "::warning::Release is signed with the '$entitlement' App Attest environment; docs/GENERATION_SERVICE.md expects production for Release."
+          fi
+
+          signature_team="$(codesign -d --verbose=2 "$APP" 2>&1 \
+            | sed -n 's/^TeamIdentifier=//p' | head -1 || true)"
+          if [[ "$signature_team" == "not set" ]]; then
+            signature_team=""
+          fi
+
+          PROFILE="$APP/embedded.mobileprovision"
+          if [[ ! -f "$PROFILE" ]]; then
+            echo "::error::The signed Release app has no embedded.mobileprovision, so it cannot be installed outside Xcode."
+            exit 1
+          fi
+          security cms -D -i "$PROFILE" > build/profile.plist
+          profile_name="$(/usr/libexec/PlistBuddy -c "Print :Name" build/profile.plist 2>/dev/null || true)"
+          profile_team="$(/usr/libexec/PlistBuddy -c "Print :TeamIdentifier:0" build/profile.plist 2>/dev/null || true)"
+          profile_expires="$(/usr/libexec/PlistBuddy -c "Print :ExpirationDate" build/profile.plist 2>/dev/null || true)"
+          echo "Provisioning profile: $profile_name"
+          echo "Provisioning profile team id: $profile_team"
+          echo "Provisioning profile expires: $profile_expires"
+          echo "Code signature team id: ${signature_team:-unknown}"
+
+          if [[ -z "$profile_team" ]]; then
+            echo "::error::The embedded provisioning profile has no TeamIdentifier."
+            exit 1
+          fi
+          if [[ -n "$signature_team" && "$signature_team" != "$profile_team" ]]; then
+            echo "::error::The code signature team id ($signature_team) does not match the provisioning profile team id ($profile_team)."
+            exit 1
+          fi
+
+          bundle_version="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist" 2>/dev/null || true)"
+          short_version="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" 2>/dev/null || true)"
+          if [[ -z "$bundle_version" ]]; then
+            echo "::error::The Release build has an empty CFBundleVersion, so the Worker cannot match APP_ATTEST_ALLOWED_BUNDLE_VERSIONS."
+            exit 1
+          fi
+          if [[ "$bundle_version" == *,* || "$bundle_version" =~ [[:space:]] ]]; then
+            echo "::error::CFBundleVersion '$bundle_version' contains a comma or whitespace, which APP_ATTEST_ALLOWED_BUNDLE_VERSIONS cannot represent."
+            exit 1
+          fi
+          echo "CFBundleShortVersionString = $short_version"
+          echo "CFBundleVersion = $bundle_version"
+          echo "Worker settings expected for this build:"
+          echo "  APP_ATTEST_ENVIRONMENT='$entitlement'"
+          echo "  APP_ATTEST_ALLOWED_BUNDLE_VERSIONS='$bundle_version'"
+
+          printf "PASS: Release signed, team %s, appattest-environment=%s, CFBundleVersion=%s, APP_ATTEST_ALLOWED_BUNDLE_VERSIONS='%s'\n" \
+            "$profile_team" "$entitlement" "$bundle_version" "$bundle_version" \
+            > build/release-signing-summary.txt
+
+      - name: Job summary
+        if: always()
+        env:
+          RESULT: ${{ job.status == 'success' && 'PASS' || 'FAIL' }}
+        run: |
+          if [[ "$RESULT" == "PASS" ]]; then
+            cat build/release-signing-summary.txt
+            cat build/release-signing-summary.txt >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "FAIL: the Release build did not prove App Attest signing. See the failed step above."
+            echo "- FAIL: Release build did not prove App Attest signing" >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -1,10 +1,14 @@
 import { env } from "cloudflare:test";
 import { AppAttestError } from "../src/appattest";
+import type { StoreVerifier, VerifiedNotification, VerifiedTransaction } from "../src/appstore";
 import { base64Encode, base64URL, sha256 } from "../src/encoding";
 import type { IntentProvider } from "../src/openai";
 import { canonicalClientData, handleRequest, PROFILE_ID } from "../src/service";
 import type { ServiceConfig, ServiceDeps, Verifier } from "../src/service";
 import { DEFAULT_QUOTA, storeStub } from "../src/store";
+
+export const PRO_BUNDLE_ID = "com.craftberry.app";
+export const PRO_PRODUCT_ID = "com.craftberry.app.pro.monthly";
 
 let counter = 0;
 export function freshStore() {
@@ -31,6 +35,12 @@ export function baseConfig(): ServiceConfig {
 		maxRequestBytes: 65_536,
 		challengeLifetimeMs: 300_000,
 		quota: DEFAULT_QUOTA,
+		store: {
+			bundleID: PRO_BUNDLE_ID,
+			productID: PRO_PRODUCT_ID,
+			environment: "Sandbox",
+			rootCA: "pem",
+		},
 	};
 }
 
@@ -62,10 +72,53 @@ export class FakeProvider implements IntentProvider {
 	}
 }
 
+/** Issues signed-looking StoreKit payloads; the real verifier is tested separately. */
+export class FakeStoreVerifier implements StoreVerifier {
+	transactionError: Error | null = null;
+	notificationError: Error | null = null;
+	expiresInMs: number | null = 30 * 86_400_000;
+	revoked = false;
+	productID = PRO_PRODUCT_ID;
+	notificationType = "SUBSCRIBED";
+	subtype: string | null = null;
+	gracePeriodEndsAt: number | null = null;
+
+	constructor(private readonly clock: { now: number }) {}
+
+	transaction(): VerifiedTransaction {
+		return {
+			transactionID: "transaction-1",
+			originalTransactionID: "original-1",
+			bundleID: PRO_BUNDLE_ID,
+			productID: this.productID,
+			environment: "Sandbox",
+			expiresAt: this.expiresInMs === null ? null : this.clock.now + this.expiresInMs,
+			revoked: this.revoked,
+			expirationReason: null,
+		};
+	}
+
+	async verifyTransaction(): Promise<VerifiedTransaction> {
+		if (this.transactionError) throw this.transactionError;
+		return this.transaction();
+	}
+
+	async verifyNotification(): Promise<VerifiedNotification> {
+		if (this.notificationError) throw this.notificationError;
+		return {
+			notificationType: this.notificationType,
+			subtype: this.subtype,
+			transaction: this.transaction(),
+			gracePeriodEndsAt: this.gracePeriodEndsAt,
+		};
+	}
+}
+
 export interface Harness {
 	deps: ServiceDeps;
 	verifier: FakeVerifier;
 	provider: FakeProvider;
+	storeVerifier: StoreVerifier | null;
 	clock: { now: number };
 	call(
 		method: string,
@@ -78,11 +131,13 @@ export function harness(overrides: Partial<ServiceDeps> = {}): Harness {
 	const verifier = new FakeVerifier();
 	const provider = new FakeProvider();
 	const clock = { now: 1_800_000_000_000 };
+	const storeVerifier = new FakeStoreVerifier(clock);
 	const deps: ServiceDeps = {
 		store: freshStore(),
 		verifier,
 		provider,
 		config: baseConfig(),
+		storeVerifier,
 		now: () => clock.now,
 		...overrides,
 	};
@@ -90,6 +145,7 @@ export function harness(overrides: Partial<ServiceDeps> = {}): Harness {
 		deps,
 		verifier,
 		provider,
+		storeVerifier: deps.storeVerifier,
 		clock,
 		call: (method, path, init = {}) =>
 			handleRequest(
@@ -121,6 +177,18 @@ export async function enrollSession(h: Harness): Promise<string> {
 }
 
 export async function generateHeaders(h: Harness, token: string, body: string, key: string) {
+	return signedHeaders(h, token, "/v1/generate", body, key, true);
+}
+
+/** Builds App Attest headers for any routed POST; the generation id doubles as the key for refunds. */
+export async function signedHeaders(
+	h: Harness,
+	token: string,
+	path: string,
+	body: string,
+	idempotencyKey: string,
+	sendKeyHeader: boolean,
+): Promise<Record<string, string>> {
 	const challenge = (await (
 		await h.call("POST", "/v1/session/challenge", { body: "{}" })
 	).json()) as {
@@ -130,18 +198,50 @@ export async function generateHeaders(h: Harness, token: string, body: string, k
 	const clientData = canonicalClientData({
 		challenge: challenge.challenge,
 		challengeID: challenge.challengeID,
-		idempotencyKey: key,
+		idempotencyKey,
 		method: "POST",
-		path: "/v1/generate",
+		path,
 		requestBodySHA256: base64URL(await sha256(new TextEncoder().encode(body))),
 	});
-	return {
+	const headers: Record<string, string> = {
 		Authorization: `Bearer ${token}`,
-		"Idempotency-Key": key,
 		"App-Attest-Challenge-ID": challenge.challengeID,
 		"App-Attest-Client-Data": base64Encode(new TextEncoder().encode(clientData)),
 		"App-Attest-Assertion": base64Encode(new Uint8Array([7])),
 	};
+	if (sendKeyHeader) headers["Idempotency-Key"] = idempotencyKey;
+	return headers;
+}
+
+export async function refund(h: Harness, token: string, generationID: string) {
+	return h.call("POST", `/v1/generations/${generationID}/refund`, {
+		headers: await signedHeaders(
+			h,
+			token,
+			`/v1/generations/${generationID}/refund`,
+			"",
+			generationID,
+			false,
+		),
+	});
+}
+
+export async function submitEntitlement(
+	h: Harness,
+	token: string,
+	signedTransaction = "signed-transaction",
+) {
+	const body = JSON.stringify({ signedTransaction });
+	return h.call("POST", "/v1/entitlement", {
+		body,
+		headers: await signedHeaders(h, token, "/v1/entitlement", body, "entitlement-key", true),
+	});
+}
+
+export async function postNotification(h: Harness, signedPayload = "signed-payload") {
+	return h.call("POST", "/v1/appstore/notifications", {
+		body: JSON.stringify({ signedPayload }),
+	});
 }
 
 export function generateBody(prompt = "make a harbor sword") {
