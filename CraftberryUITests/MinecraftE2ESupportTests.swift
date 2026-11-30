@@ -145,13 +145,12 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let identity = try XCTUnwrap(names.firstIndex { $0.contains("located biome identity") })
         let teleport = try XCTUnwrap(names.firstIndex { $0.contains("Teleport above the located biome") })
         let locateAgain = try XCTUnwrap(names.firstIndex { $0.contains("Locate the biome from the landing position") })
-        let identityAgain = try XCTUnwrap(names.firstIndex { $0.contains("biome identity from the landing position") })
         let distance = try XCTUnwrap(names.firstIndex { $0.contains("Hop to the biome until within 50 blocks") })
         XCTAssertLessThan(locate, identity)
         XCTAssertLessThan(identity, teleport)
         XCTAssertLessThan(teleport, locateAgain)
-        XCTAssertLessThan(locateAgain, identityAgain)
-        XCTAssertLessThan(identityAgain, distance)
+        // The landing step must not re-assert the id: OCR cannot read it at this font size.
+        XCTAssertEqual(locateAgain + 1, distance)
         XCTAssertEqual(scenario.craftingPlan.recipes.count, 0)
         guard case .chatCommand(let command) = scenario.postCraftingSteps[locate].action else { return XCTFail("Expected a locate command") }
         XCTAssertEqual(command, "/locate biome craftberry:crimson_dunes_fueltest_biome")
@@ -175,6 +174,23 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertEqual(MinecraftLocateOutput.distance(in: "The nearest x is at block 1, 63, 2 (1 block away)"), 1)
         XCTAssertEqual(MinecraftLocateOutput.distance(in: "The nearest x is at block 1, 63, 2 (12 blocks\naway"), 12)
         XCTAssertNil(MinecraftLocateOutput.distance(in: "Could not find a biome of type x within reasonable distance"))
+    }
+
+    /// Run 46467891422: at the landing font size OCR read the id as
+    /// "craftberryorinson_- dunes_fueltest_bione". The landing proof is the position and distance.
+    func testLandingReplyWithAGarbledIDStillYieldsPositionAndDistance() {
+        let reply = "The nearest craftberryorinson_- dunes_fueltest_bione is at block -1692, 68, -1697 (186 blocks away)"
+        XCTAssertEqual(MinecraftLocateOutput.distance(in: reply), 186)
+        let position = MinecraftLocateOutput.coordinates(in: reply)
+        XCTAssertEqual(position?.x, -1692)
+        XCTAssertEqual(position?.z, -1697)
+    }
+
+    /// An error reply has neither a position nor a distance, so it can never pass the landing step.
+    func testAnErrorReplyHasNoPositionOrDistance() {
+        let reply = "Could not find a biome of type craftberry:crimson_dunes_fueltest_biome within reasonable distance"
+        XCTAssertNil(MinecraftLocateOutput.distance(in: reply))
+        XCTAssertNil(MinecraftLocateOutput.coordinates(in: reply))
     }
 
     func testBiomeVisitConvergesInOneHop() {

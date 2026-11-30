@@ -354,12 +354,27 @@ final class MinecraftStepExecutor {
             }
             return sendChatCommand("/tp @s \(target.x) 150 \(target.z) 0 90", in: minecraft, step: step)
         case .visitLocatedBiome(let locateCommand, let maximumBlocks, let maximumHops):
-            // The identity assertion matched the second locate reply, so start from that text
-            // instead of a fresh OCR pass. Standalone calibration falls back to the screen.
-            let firstReply = matchedChatText ?? ocr.recognizedText()
+            // The landing step does not assert the biome id: at this font size OCR reads "crimson"
+            // as "orinson" and "biome" as "bione" (run 46467891422). The earlier locate proves
+            // the id; this step proves the distance. Read the landing reply the locate just
+            // produced, scoped by its baseline, and require both a position and a distance.
+            let firstReply: String
+            if let matched = matchedChatText {
+                firstReply = matched
+            } else if let pending = pendingChatBaseline {
+                guard case .captured(let baseline) = pending else {
+                    return .failure(step, reason: "The screen could not be read before the landing locate, so the reply cannot be told apart from older chat text.")
+                }
+                guard let reply = ocr.waitForLocateReply(baseline: baseline) else {
+                    return .failure(step, reason: "The /locate biome reply from the landing position had no readable distance.")
+                }
+                firstReply = reply
+            } else {
+                firstReply = ocr.recognizedText()
+            }
             guard let firstDistance = MinecraftLocateOutput.distance(in: firstReply),
                   var target = MinecraftLocateOutput.coordinates(in: firstReply) else {
-                return .failure(step, reason: "The /locate biome reply before the visit had no readable distance or position, so the biome visit cannot start.")
+                return .failure(step, reason: "The /locate biome reply before the visit had no readable position or distance, so the biome visit cannot start.")
             }
             var distance = firstDistance
             var previousDistance: Int?
