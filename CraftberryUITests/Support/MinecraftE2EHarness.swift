@@ -432,22 +432,31 @@ final class MinecraftE2EHarness {
     /// Fails the run when the edit screen the calibrated first-tile tap opened is not the expected
     /// world. The activation steps that follow activate packs and launch whatever world is up, so
     /// a leftover world listed first would otherwise be driven instead (run 46339932577).
+    ///
+    /// The screen's own "World name" field is the identity used here: run 46379268015's settings
+    /// screenshot shows that field, reading "Crimson Dunes (Creative)" for the world the tap opened,
+    /// while the expected world sat in the list's third row.
     private func verifyOpenedWorldTitle(in minecraft: XCUIApplication) -> Bool {
-        for attempt in 1...2 {
-            let recognized = ocr.recognizedText()
-            if MinecraftWorldTitleMatcher.hasExactMatch(in: recognized) { return true }
-            if attempt == 1 { Thread.sleep(forTimeInterval: 1) }
+        var verdict = MinecraftWorldTitleMatcher.openedWorldVerdict(ocr.editWorldScreenReading())
+        if verdict != .expected {
+            // The settings screen may still be drawing; one short retry before failing.
+            Thread.sleep(forTimeInterval: 1)
+            verdict = MinecraftWorldTitleMatcher.openedWorldVerdict(ocr.editWorldScreenReading())
         }
-        testCase.attachScreenshot("World settings without the expected world title")
-        let found = MinecraftWorldTitleMatcher.nearMisses(in: ocr.recognizedText())
-        let foundDescription = found.isEmpty
-            ? "no title containing '\(MinecraftWorldTitleMatcher.craftberryToken)'"
-            : found.map { "'\($0)'" }.joined(separator: ", ")
-        XCTFail(
-            "The opened world is not '\(MinecraftWorldTitleMatcher.expectedTitle)': its settings screen shows "
-                + "\(foundDescription). Refusing to activate packs and launch a leftover world."
-        )
-        return false
+        switch verdict {
+        case .expected:
+            return true
+        case .other(_, let found):
+            testCase.attachScreenshot("World settings without the expected world title")
+            let foundDescription = found.isEmpty
+                ? "the world name field is unreadable"
+                : "the world name field reads " + found.map { "'\($0)'" }.joined(separator: " / ")
+            XCTFail(
+                "The opened world is not '\(MinecraftWorldTitleMatcher.expectedTitle)': \(foundDescription). "
+                    + "Refusing to activate packs and launch a leftover world."
+            )
+            return false
+        }
     }
 
     /// Runs one phased step via the debugger console's before/after checkpoints, attaches the

@@ -1184,6 +1184,81 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertFalse(MinecraftWorldTitleMatcher.hasExactMatch(in: "craftberry brewing e2e"))
     }
 
+    // MARK: - Edit World title verification
+
+    func testOpenedWorldIsVerifiedByTheWorldNameField() {
+        // Run 46379268015's Edit World screen: the calibrated first-row tap opened a leftover world.
+        let reading = MinecraftEditWorldScreenReading(
+            lines: ["EDIT WORLD", "World name", "Crimson Dunes (Creative)", "Game mode", "Creative"],
+            worldNames: ["Crimson Dunes (Creative)"]
+        )
+
+        XCTAssertEqual(
+            MinecraftWorldTitleMatcher.openedWorldVerdict(reading),
+            .other(expected: "craftberry test", found: ["Crimson Dunes (Creative)"]),
+            "The refusal must name both titles."
+        )
+    }
+
+    func testOpenedWorldAcceptsTheExpectedTitleFromTheNameField() {
+        let reading = MinecraftEditWorldScreenReading(
+            lines: ["EDIT WORLD", "World name", "Craftberry   TEST"],
+            worldNames: ["Craftberry   TEST"]
+        )
+
+        XCTAssertEqual(MinecraftWorldTitleMatcher.openedWorldVerdict(reading), .expected)
+    }
+
+    func testOpenedWorldAcceptsTheExpectedTitleAnywhereOnTheSettingsScreen() {
+        // The field read can fail on one rotation while the title itself is still readable.
+        let reading = MinecraftEditWorldScreenReading(
+            lines: ["EDIT WORLD", "Game mode", "craftberry test", "Creative"],
+            worldNames: []
+        )
+
+        XCTAssertEqual(MinecraftWorldTitleMatcher.openedWorldVerdict(reading), .expected)
+    }
+
+    func testOpenedWorldRefusesALookAlikeNameInTheField() {
+        let reading = MinecraftEditWorldScreenReading(
+            lines: ["World name", "Craftberry Brewing E2E"],
+            worldNames: ["Craftberry Brewing E2E"]
+        )
+
+        XCTAssertEqual(
+            MinecraftWorldTitleMatcher.openedWorldVerdict(reading),
+            .other(expected: "craftberry test", found: ["Craftberry Brewing E2E"]),
+            "A look-alike world name must still be refused and named."
+        )
+    }
+
+    func testUnreadableWorldNameFieldIsReportedWithoutAName() {
+        let reading = MinecraftEditWorldScreenReading(lines: ["EDIT WORLD", "General"], worldNames: [])
+
+        XCTAssertEqual(
+            MinecraftWorldTitleMatcher.openedWorldVerdict(reading),
+            .other(expected: "craftberry test", found: [])
+        )
+    }
+
+    func testWorldNameFieldValueIsTheLineAfterItsLabel() {
+        XCTAssertEqual(
+            MinecraftWorldTitleMatcher.worldNameFieldValue(
+                in: ["EDIT WORLD", "World name", "Crimson Dunes (Creative)", "Game mode"]
+            ),
+            "Crimson Dunes (Creative)"
+        )
+        XCTAssertEqual(
+            MinecraftWorldTitleMatcher.worldNameFieldValue(
+                in: ["EDIT WORLD", "WORLD   NAME", "craftberry test"]
+            ),
+            "craftberry test"
+        )
+        XCTAssertNil(MinecraftWorldTitleMatcher.worldNameFieldValue(in: ["EDIT WORLD", "Game mode"]))
+        XCTAssertNil(MinecraftWorldTitleMatcher.worldNameFieldValue(in: ["World name"]))
+        XCTAssertNil(MinecraftWorldTitleMatcher.worldNameFieldValue(in: ["World name", "   "]))
+    }
+
     // MARK: - First-run welcome dialog timing
 
     func testWelcomeDialogWatchCatchesADialogThatAppearsAfterTheOldTwoSecondWindow() {
