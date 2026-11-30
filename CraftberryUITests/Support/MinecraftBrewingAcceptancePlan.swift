@@ -133,10 +133,10 @@ enum MinecraftBrewingAcceptancePlan {
             calibratedTap("Close the brewing stand after collecting the elixir", coordinate: layout.closeStand, reason: "Calibrate the brewing stand close control before returning to the world."),
             MinecraftStep(name: "Wait after closing the elixir station", action: .wait(seconds: 2)),
             // A tooltip can miss a long custom name, and an empty slot looks the same as a
-            // correct one. Clear by identifier instead: only a collected elixir answers
-            // "Removed 1". The give restores the stack for the splash recipe.
+            // correct one. Clear by identifier instead: a successful clear answers
+            // "Cleared the inventory ... removing 1 items", not "Removed 1".
             MinecraftStep(name: "Confirm the collected \(elixirName)", action: .chatCommand(MinecraftBrewingAcceptanceFixture.clearElixirCommand)),
-            MinecraftStep(name: "Confirm the elixir was collected", action: .assertText("Removed 1")),
+            MinecraftStep(name: "Confirm the elixir was collected", action: .assertText("removing 1 item")),
             MinecraftStep(name: "Restore the collected elixir for the splash recipe", action: .chatCommand(MinecraftBrewingAcceptanceFixture.regiveElixirCommand)),
             MinecraftStep(name: "Wait after restoring the elixir", action: .wait(seconds: 1))
         ]

@@ -41,7 +41,7 @@ final class MinecraftBrewingE2ESupportTests: XCTestCase {
         XCTAssertLessThan(openContainer, verifySplash)
         XCTAssertEqual(scenario.craftingPlan.recipes.first?.outputName, ingotName)
         XCTAssertEqual(steps[verifyElixir].action, .chatCommand(MinecraftBrewingAcceptanceFixture.clearElixirCommand))
-        XCTAssertEqual(steps[verifyElixirRemoved].action, .assertText("Removed 1"))
+        XCTAssertEqual(steps[verifyElixirRemoved].action, .assertText("removing 1 item"))
         XCTAssertEqual(steps[verifySplash].action, .assertText("Splash Potion"))
         XCTAssertEqual(steps.filter { $0.action == .wait(seconds: 25) }.count, 2, "The plan should let the stand finish each brew before collecting its output.")
     }
