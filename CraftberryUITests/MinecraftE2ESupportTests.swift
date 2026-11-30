@@ -176,6 +176,26 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertNil(MinecraftLocateOutput.distance(in: "Could not find a biome of type x within reasonable distance"))
     }
 
+    /// Run 46476046414: OCR put angle quotes around the distance instead of parentheses. The words
+    /// and integers are the same, so the delimiter must not matter.
+    func testCoordinatesIgnoreTheDelimitersOCRChooses() {
+        let angle = "The nearest craftberryorinson_- dunes_fueltest_bione is at block -1692, 68, -1697 ‹186 blocks away»"
+        XCTAssertEqual(MinecraftLocateOutput.coordinates(in: angle)?.x, -1692)
+        XCTAssertEqual(MinecraftLocateOutput.coordinates(in: angle)?.z, -1697)
+        XCTAssertEqual(MinecraftLocateOutput.distance(in: angle), 186)
+
+        // Run 46409653280: the earlier reply's "(" before the distance, with no closing bracket.
+        let earlier = "The nearest craftberry:x is at block -1596, 63, -1537 (2353 blocks away"
+        XCTAssertEqual(MinecraftLocateOutput.coordinates(in: earlier)?.x, -1596)
+        XCTAssertEqual(MinecraftLocateOutput.coordinates(in: earlier)?.z, -1537)
+        XCTAssertEqual(MinecraftLocateOutput.distance(in: earlier), 2353)
+
+        // OCR wrapped "away" onto its own line.
+        let wrapped = "The nearest craftberry:x is at block -1596, 63, -1537 (2353 blocks\naway"
+        XCTAssertEqual(MinecraftLocateOutput.coordinates(in: wrapped)?.z, -1537)
+        XCTAssertEqual(MinecraftLocateOutput.distance(in: wrapped), 2353)
+    }
+
     /// Run 46467891422: at the landing font size OCR read the id as
     /// "craftberryorinson_- dunes_fueltest_bione". The landing proof is the position and distance.
     func testLandingReplyWithAGarbledIDStillYieldsPositionAndDistance() {
@@ -244,8 +264,11 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertEqual(withY?.x, 10)
         XCTAssertEqual(withY?.z, -20)
         XCTAssertNil(MinecraftLocateOutput.coordinates(in: "Could not find a biome of type x within reasonable distance"))
-        // A reply missing the coordinate group's closing paren must not use the distance as z.
-        XCTAssertNil(MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at (-1234, ~, 567 (1300 blocks away)"))
+        // The coordinate group's closing paren is missing. Punctuation is ignored, and z is the
+        // third field's integer (567), never the distance (1300).
+        let missingParen = MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at (-1234, ~, 567 (1300 blocks away)")
+        XCTAssertEqual(missingParen?.x, -1234)
+        XCTAssertEqual(missingParen?.z, 567)
         // A reply with no position must fail loudly instead of inventing one.
         XCTAssertNil(MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at block soon"))
         XCTAssertNil(MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at block 12, 63 (2 blocks away)"))
