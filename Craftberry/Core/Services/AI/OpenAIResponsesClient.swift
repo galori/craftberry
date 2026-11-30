@@ -242,10 +242,16 @@ public protocol RuntimeGenerationCredentialProvider: Sendable {
     func bearerToken() async throws -> String
     func assertionHeaders(for requestBody: Data, idempotencyKey: String) async throws -> GenerationAssertionHeaders
     func requestCredentials(for requestBody: Data, idempotencyKey: String) async throws -> GenerationRequestCredentials
+    func requestCredentials(for requestBody: Data, idempotencyKey: String, path: String) async throws -> GenerationRequestCredentials
     func invalidateSession(ifBearerToken token: String) async throws -> Bool
 }
 
 public extension RuntimeGenerationCredentialProvider {
+    func requestCredentials(for requestBody: Data, idempotencyKey: String, path: String) async throws -> GenerationRequestCredentials {
+        guard path == "/v1/generate" else { throw BackendGenerationClientError.invalidEndpoint }
+        return try await requestCredentials(for: requestBody, idempotencyKey: idempotencyKey)
+    }
+
     func requestCredentials(for requestBody: Data, idempotencyKey: String) async throws -> GenerationRequestCredentials {
         let token = try await bearerToken()
         let headers = try await assertionHeaders(for: requestBody, idempotencyKey: idempotencyKey)
@@ -571,12 +577,21 @@ public actor KeychainGenerationCredentialProvider: RuntimeGenerationCredentialPr
         for requestBody: Data,
         idempotencyKey: String
     ) async throws -> GenerationRequestCredentials {
+        try await requestCredentials(for: requestBody, idempotencyKey: idempotencyKey, path: "/v1/generate")
+    }
+
+    public func requestCredentials(
+        for requestBody: Data,
+        idempotencyKey: String,
+        path: String
+    ) async throws -> GenerationRequestCredentials {
         let session = try await currentSession()
         let generation = credentialGeneration
         let headers = try await makeAssertionHeaders(
             keyID: session.keyID,
             requestBody: requestBody,
-            idempotencyKey: idempotencyKey
+            idempotencyKey: idempotencyKey,
+            path: path
         )
         guard credentialGeneration == generation else {
             throw BackendGenerationClientError.appAttestKeyInvalid
@@ -601,7 +616,8 @@ public actor KeychainGenerationCredentialProvider: RuntimeGenerationCredentialPr
     private func makeAssertionHeaders(
         keyID: String,
         requestBody: Data,
-        idempotencyKey: String
+        idempotencyKey: String,
+        path: String = "/v1/generate"
     ) async throws -> GenerationAssertionHeaders {
         guard appAttestService.isSupported else { throw BackendGenerationClientError.missingCredential }
         let assertionGeneration = credentialGeneration
@@ -613,7 +629,8 @@ public actor KeychainGenerationCredentialProvider: RuntimeGenerationCredentialPr
             challengeID: challenge.challengeID,
             challenge: challenge.challengeBase64,
             requestBodySHA256: Self.base64URL(Data(SHA256.hash(data: requestBody))),
-            idempotencyKey: idempotencyKey
+            idempotencyKey: idempotencyKey,
+            path: path
         )
         let encodedClientData = try clientData.canonicalData()
         let clientDataHash = Data(SHA256.hash(data: encodedClientData))
@@ -769,6 +786,7 @@ public enum BackendGenerationClientError: LocalizedError, Equatable {
     case unauthorized
     case appAttestKeyInvalid
     case quotaExceeded
+    case subscriptionRequired
     case generationInProgress
     case serviceUnavailable
     case transportUnavailable
@@ -789,6 +807,8 @@ public enum BackendGenerationClientError: LocalizedError, Equatable {
             "This device's generation key has expired. Reconnecting and retrying."
         case .quotaExceeded:
             "The generation limit has been reached. Try again later."
+        case .subscriptionRequired:
+            "Your five free generations have been used. Subscribe to Craftberry Pro to keep creating."
         case .generationInProgress:
             "This generation is still running. Try again to retrieve its result."
         case .serviceUnavailable:
@@ -920,6 +940,9 @@ public struct BackendGenerationClient: LLMClient {
             }
             guard (200..<300).contains(httpResponse.statusCode) else {
                 switch httpResponse.statusCode {
+                case 402:
+                    await pendingOperations.remove(operationFingerprint)
+                    throw BackendGenerationClientError.subscriptionRequired
                 case 401:
                     let errorCode = (try? JSONDecoder().decode(BackendErrorResponse.self, from: data))?.error
                     if errorCode == "unknown_session", !didRepairUnknownSession,

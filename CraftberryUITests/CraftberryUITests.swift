@@ -1,6 +1,36 @@
 import XCTest
 
 final class CraftberryUITests: XCTestCase {
+    func testReleaseScreensAndAIConsent() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-consent"]
+        app.launch()
+        XCTAssertTrue(waitForElement("craftberry.state.editing", in: app, timeout: 8))
+        saveReleaseScreenshot("Craftberry welcome")
+        app.buttons["craftberry.pro"].tap()
+        XCTAssertTrue(app.buttons["craftberry.restorePurchases"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["craftberry.proPrivacy"].exists)
+        app.buttons["Done"].tap()
+        let prompt = app.textViews["craftberry.prompt"]
+        prompt.tap()
+        prompt.typeText("A cyan sword, 14 damage, crafted from diamonds")
+        dismissKeyboardIfPresent(in: app)
+        app.buttons["craftberry.generate"].tap()
+        XCTAssertTrue(app.buttons["craftberry.allowAIConsent"].waitForExistence(timeout: 5))
+        saveReleaseScreenshot("Craftberry AI consent")
+        app.buttons["craftberry.allowAIConsent"].tap()
+        XCTAssertTrue(waitForElement("craftberry.state.ready", in: app, timeout: 8))
+        saveReleaseScreenshot("Craftberry ready project")
+    }
+
+    private func saveReleaseScreenshot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

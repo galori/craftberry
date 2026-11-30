@@ -4,6 +4,46 @@ import XCTest
 
 @MainActor
 final class CreationViewModelTests: XCTestCase {
+    func testAllowingAIConsentResumesThePendingGeneration() async throws {
+        var allowed = false
+        let project = try makeProject()
+        let viewModel = CreationViewModel(
+            apiKey: "",
+            client: FakeLLMClient(response: .generation(ProjectGeneration(outcome: .ready, message: "Ready", project: project))),
+            generationConsent: { allowed },
+            saveGenerationConsent: { allowed = true }
+        )
+        viewModel.prompt = "A blue diamond sword"
+        await viewModel.generate()
+        await viewModel.allowAIConsent()
+        XCTAssertTrue(allowed)
+        XCTAssertNil(viewModel.consentRequestID)
+        guard case .ready = viewModel.state else { return XCTFail("Allowing consent should resume generation.") }
+    }
+
+    func testExhaustedAllowanceRequestsSubscriptionWithoutDiscardingPrompt() async {
+        let viewModel = CreationViewModel(apiKey: "", client: SubscriptionRequiredClient())
+        viewModel.prompt = "A blue diamond sword"
+        await viewModel.generate()
+        XCTAssertNotNil(viewModel.subscriptionRequestID)
+        XCTAssertEqual(viewModel.prompt, "A blue diamond sword")
+    }
+
+    func testGenerationWaitsForExplicitAIConsent() async throws {
+        let project = try makeProject()
+        let viewModel = CreationViewModel(
+            apiKey: "",
+            client: FakeLLMClient(response: .generation(ProjectGeneration(outcome: .ready, message: "Ready", project: project))),
+            generationConsent: { false }
+        )
+        viewModel.prompt = "A blue diamond sword"
+        await viewModel.generate()
+        XCTAssertNotNil(viewModel.consentRequestID)
+        guard case .editing = viewModel.state else { return XCTFail("Consent must precede generation.") }
+        viewModel.cancelAIConsent()
+        XCTAssertNil(viewModel.consentRequestID)
+    }
+
     func testGenerateTransitionsToReadyWithAFakeProjectClient() async throws {
         let project = try makeProject()
         let viewModel = CreationViewModel(
@@ -326,6 +366,12 @@ final class CreationViewModelTests: XCTestCase {
 private enum FakeLLMResponse: Sendable {
     case generation(ProjectGeneration)
     case failure(FakeLLMError)
+}
+
+private struct SubscriptionRequiredClient: LLMClient {
+    func generateProject(from prompt: String) async throws -> ProjectGeneration {
+        throw BackendGenerationClientError.subscriptionRequired
+    }
 }
 
 private struct FakeLLMClient: LLMClient {

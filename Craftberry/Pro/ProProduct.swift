@@ -10,16 +10,19 @@ public struct ProProduct: Equatable, Sendable {
     public let displayPrice: String
     /// Whether this Apple ID can still claim the introductory offer.
     public let isEligibleForIntroOffer: Bool
+    public let freeTrialDescription: String?
 
     public init(
         id: String,
         displayName: String,
         displayPrice: String,
-        isEligibleForIntroOffer: Bool
+        isEligibleForIntroOffer: Bool,
+        freeTrialDescription: String? = nil
     ) {
         self.id = id
         self.displayName = displayName
         self.displayPrice = displayPrice
         self.isEligibleForIntroOffer = isEligibleForIntroOffer
+        self.freeTrialDescription = freeTrialDescription
     }
 }

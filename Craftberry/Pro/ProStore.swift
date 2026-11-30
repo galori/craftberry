@@ -24,3 +24,17 @@ public enum ProStoreError: Error, Equatable, Sendable {
     /// No product matched the configured identifier.
     case productUnavailable(productID: String)
 }
+
+public struct ProTransactionDelivery: Sendable {
+    private let synchronize: @Sendable (String) async throws -> Bool
+
+    public init(synchronize: @escaping @Sendable (String) async throws -> Bool) {
+        self.synchronize = synchronize
+    }
+
+    public func deliver(_ signedTransaction: String, finish: @Sendable () async -> Void) async throws -> Bool {
+        let granted = try await synchronize(signedTransaction)
+        await finish()
+        return granted
+    }
+}
