@@ -1557,8 +1557,6 @@ private struct OpenAIRequestDocument: Encodable {
             "surface": .object(["type": .string("string"), "enum": .array(BiomeSurface.allCases.map { .string($0.rawValue) })])
         ])])
     ])])
-        ])])
-    ])])
 
     private static let materialMechanicSetProperty: JSONValue = .object(["anyOf": .array([
         .object(["type": .string("null")]),

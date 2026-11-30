@@ -103,7 +103,6 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertLessThan(countReward, confirmReward)
     }
 
-<<<<<<< HEAD
     func testEffectScenarioProvesTheCreatureExistsAndKeepsTheBurstAsEvidence() throws {
         let scenario = MinecraftE2EScenario.redstoneEffectEntitySet
         XCTAssertEqual(scenario.launchArgument, "--ui-testing-redstone-effect-set")
