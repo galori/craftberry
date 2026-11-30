@@ -240,6 +240,7 @@ private struct UITestingLLMClient: LLMClient {
         let usesRedstoneBrewingSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-brewing-set")
         let usesRedstoneStructureSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-structure-set")
         let usesRedstoneOreSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-ore-set")
+        let usesCropGrowth = ProcessInfo.processInfo.arguments.contains("--ui-testing-crop-growth")
         let usesRedstoneCropSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-crop-set")
         let usesRedstoneBossSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-boss-set")
         let usesRedstoneMechanicSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-mechanic-set")
@@ -260,7 +261,7 @@ private struct UITestingLLMClient: LLMClient {
         } else {
             identity = fixedUITestingIdentity
         }
-        let project: AddOnProject
+        var project: AddOnProject
         if usesMusicRecordSet {
             project = try AddOnProject.musicRecordSet(
                 title: "First Light",
@@ -359,6 +360,16 @@ private struct UITestingLLMClient: LLMClient {
                 destroyTime: 3.0,
                 mapColor: "#B01A14",
                 shortDescription: "A redstone ore kit with a custom ingot and ore block.",
+                originalPrompt: prompt,
+                identity: identity
+            )
+        } else if usesCropGrowth {
+            project = try AddOnProject.materialCropSet(
+                materialName: "Crop Growth",
+                color: .green,
+                sourceItem: "minecraft:diamond",
+                sourceCount: 4,
+                shortDescription: "A plantable crop with eight visible growth stages and mature harvest drops.",
                 originalPrompt: prompt,
                 identity: identity
             )
@@ -485,6 +496,17 @@ private struct UITestingLLMClient: LLMClient {
                 identity: identity
             )
         }
+        if usesCropGrowth {
+            // The crop scenario pins its pack UUIDs so the UI test can hardcode
+            // `craftberry:crop_growth_uitest_crop`, and Minecraft keeps an already-installed pack
+            // whose version matches too — the device then runs the first crop pack forever and its
+            // block never reaches the registry (Content Log: "Block couldn't be found in the
+            // registry", run 46336837782). So the pinned crop pack takes a new wall-clock patch on
+            // every build. Do not re-pin this version: a fixed one silently re-breaks the block check.
+            project = project.withBuildVersion(
+                VersionTriplet(major: 1, minor: 0, patch: Int(Date().timeIntervalSince1970 / 60))
+            )
+        }
         return ProjectGeneration(outcome: .ready, message: "Ready", project: project, allowance: uiTestingAllowance)
     }
 
@@ -508,6 +530,24 @@ private struct UITestingLLMClient: LLMClient {
                 resourceHeader: UUID(uuidString: "20000000-0000-4000-8000-000000000103")!,
                 resourceModule: UUID(uuidString: "20000000-0000-4000-8000-000000000104")!
             )
+        )
+    }
+}
+
+private extension AddOnProject {
+    /// A copy with a new manifest version. Pack UUIDs and content ids are untouched.
+    func withBuildVersion(_ version: VersionTriplet) -> AddOnProject {
+        AddOnProject(
+            schemaVersion: schemaVersion,
+            id: id,
+            namespace: namespace,
+            displayName: displayName,
+            shortDescription: shortDescription,
+            packUUIDs: packUUIDs,
+            buildVersion: version,
+            targetProfileID: targetProfileID,
+            originalPrompt: originalPrompt,
+            content: content
         )
     }
 }
