@@ -460,6 +460,23 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertEqual(migration.expectedBuildVersion, "1.0.1")
     }
 
+    /// Run 46193972112 reused a world that had been left in survival: the crafting table showed the
+    /// recipe book instead of the creative item list the placement steps are calibrated for, so the
+    /// grid held a Redstone Torch recipe and the player was killed by a creeper before any output.
+    func testDeviceConfigurationForcesCreativeModeBeforeCrafting() throws {
+        let configuration = try loadConfiguration()
+
+        guard let creativeIndex = configuration.steps.firstIndex(where: {
+            $0.action == .chatCommand("/gamemode creative")
+        }) else {
+            return XCTFail("The device staging flow must switch the reused world to creative mode before crafting.")
+        }
+        let craftingTableIndex = try XCTUnwrap(configuration.steps.firstIndex {
+            $0.name == "Open the crafting table directly in front of the player"
+        })
+        XCTAssertLessThan(creativeIndex, craftingTableIndex)
+    }
+
     /// The Available tab shares the Behavior Packs tab strip with Active, so both taps use the same
     /// calibrated row. Run 46172761786 measured the strip at y 0.127...0.211 and the first pack row
     /// at y 0.244...0.385: the old y 0.376 tapped the active pack's row and never switched tabs.
