@@ -166,6 +166,8 @@ extension MinecraftStep.Action {
         case .assertPixels(let e): "assertPixels(\(e))"
         case .tapUntilPixels(let x, let y, let fallbackX, let fallbackY, let e):
             "tapUntilPixels(\(x), \(y); fallback \(fallbackX), \(fallbackY); \(e))"
+        case .recordPixelBaseline(let id, let e): "recordPixelBaseline(\(id); \(e))"
+        case .assertPixelBurst(let id, let e, let d, _, _): "assertPixelBurst(\(id); \(e); +\(d))"
         case .calibrationRequired(let reason): "calibrationRequired(\(reason))"
         }
     }

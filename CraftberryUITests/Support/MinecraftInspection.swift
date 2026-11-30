@@ -365,28 +365,48 @@ struct MinecraftPixelInspector {
     }
 
     /// The matched-pixel count for logging what a pixel step actually saw. Nil
-    /// when no screenshot could be captured. Live screenshots honor their
-    /// own orientation tag (a single deterministic view); only tagless
-    /// synthetic images fall back to trying both landscape orientations.
+    /// when no screenshot could be captured, or when the buffer could not be put
+    /// into the landscape view the calibrated regions are written in. Only
+    /// tagless synthetic images fall back to trying both landscape orientations.
     /// Max-across-rotations must never feed absence checks: a transposed
     /// view of red-hotbar UI reads hundreds of red pixels for an empty
     /// slot and would false-fail every absence (confirmed live).
     func count(_ expectation: MinecraftPixelExpectation) -> Int? {
         let screenshot = XCUIScreen.main.screenshot().image
         guard let image = screenshot.cgImage else { return nil }
-        if let orientation = pixelOrientation(for: screenshot.imageOrientation) {
-            guard let oriented = orientedImage(image, orientation: orientation) else { return nil }
-            let (xRange, yRange) = region(for: expectation)
-            return pixelCount(
-                in: oriented,
-                xRange: xRange,
-                yRange: yRange,
-                cyan: isCyan(expectation),
-                itemContrast: isItemContrast(expectation),
-                brown: isBrown(expectation)
-            )
-        }
-        return count(expectation, in: image)
+        guard let count = count(expectation, inPortraitBuffer: image) else { return nil }
+        print(
+            "[MinecraftE2E] pixel region \(regionDescription(expectation)) "
+                + "sampled \(Self.liveLandscapeOrientation.rawValue) matched=\(count)"
+        )
+        return count
+    }
+
+    /// Counts a portrait screenshot buffer through the same landscape view a live sample uses.
+    /// Nil when the turn does not produce a landscape image: a region is reported in landscape
+    /// coordinates, so a still-portrait buffer would sample a transposed patch and report it
+    /// under the calibrated rectangle.
+    func count(
+        _ expectation: MinecraftPixelExpectation,
+        inPortraitBuffer image: CGImage,
+        orientation: CGImagePropertyOrientation = MinecraftPixelInspector.liveLandscapeOrientation
+    ) -> Int? {
+        guard let oriented = orientedImage(image, orientation: orientation),
+              oriented.width > oriented.height else { return nil }
+        let (xRange, yRange) = region(for: expectation)
+        return pixelCount(
+            in: oriented,
+            xRange: xRange,
+            yRange: yRange,
+            cyan: isCyan(expectation),
+            itemContrast: isItemContrast(expectation),
+            brown: isBrown(expectation)
+        )
+    }
+
+    private func regionDescription(_ expectation: MinecraftPixelExpectation) -> String {
+        let (xRange, yRange) = region(for: expectation)
+        return "x \(xRange.lowerBound)...\(xRange.upperBound) y \(yRange.lowerBound)...\(yRange.upperBound)"
     }
 
     func count(_ expectation: MinecraftPixelExpectation, in image: CGImage) -> Int {
@@ -443,16 +463,20 @@ struct MinecraftPixelInspector {
         }
     }
 
-    private func pixelOrientation(for imageOrientation: UIImage.Orientation) -> CGImagePropertyOrientation? {
-        switch imageOrientation {
-        case .up: .up
-        case .down: .down
-        case .left: .left
-        case .right: .right
-        case .upMirrored, .downMirrored, .leftMirrored, .rightMirrored: nil
-        @unknown default: nil
-        }
-    }
+    /// Picks the landscape view the calibrated regions and taps are written in.
+    ///
+    /// The buffer is always portrait with the game turned inside it, and its own orientation tag
+    /// cannot be trusted for a live game: run 46425512285's baseline read 7,926 red pixels in a
+    /// rectangle while the exported frame of the same instant holds 918 in this view and 17,913 in
+    /// the transposed one, so the tag was making the sampler read a different patch of the screen
+    /// than the one the step reported.
+    ///
+    /// This is the 90° counter-clockwise turn, fixed by the suite's own live calibration: the
+    /// Content Log close button sits at buffer (1102, 2385) of 1170x2532 and at tappable landscape
+    /// (0.94, 0.06). Taps do not depend on it, so a rig mounted the other way needs this flipped
+    /// together with every pixel region; the sampler prints the orientation it used, so that shows
+    /// up as a wrong count rather than a silent pass.
+    static let liveLandscapeOrientation: CGImagePropertyOrientation = .left
 
     private func region(for expectation: MinecraftPixelExpectation) -> (ClosedRange<CGFloat>, ClosedRange<CGFloat>) {
         switch expectation {
@@ -560,11 +584,78 @@ struct MinecraftPixelInspector {
                     if red > 110, green * 3 > red, green < red, blue * 2 < red { matchedPixels += 1 }
                 } else if cyan {
                     if blue > 140, blue > red * 2, green > red * 2 { matchedPixels += 1 }
-                } else if red > 140, red > green * 2, red > blue * 2 {
+                } else if red > green * 2, red > blue * 2 {
+                    // Colour dominance only. An absolute brightness floor made the result depend on
+                    // the room's light level: run 46425512285's effect scene renders the pack's own
+                    // red (220,58,58) at (137,36,36), three below the 140 gate this used to apply,
+                    // so a screen 57% covered in that red scored zero.
                     matchedPixels += 1
                 }
             }
         }
         return matchedPixels
+    }
+}
+
+/// What a sampled one-shot effect did in the rectangle it was measured in.
+enum MinecraftPixelBurstOutcome: Equatable {
+    case passed
+    case neverRose(baselineMax: Int, peak: Int, needed: Int)
+    case neverFell(baselineMax: Int, tail: Int, ceiling: Int)
+
+    var isPass: Bool { self == .passed }
+
+    func failureReason(stepName: String) -> String? {
+        switch self {
+        case .passed:
+            return nil
+        case .neverRose(let baselineMax, let peak, let needed):
+            return "The red pixel burst never rose after \(stepName): its peak was \(peak) against this rectangle's own pre-tap noise of \(baselineMax), which needs \(needed)."
+        case .neverFell(let baselineMax, let tail, let ceiling):
+            return "Red pixels stayed up after \(stepName): the last sample read \(tail) against a pre-tap noise of \(baselineMax) and had to fall to \(ceiling) or below, so this rectangle holds a permanent red object rather than a burst that faded."
+        }
+    }
+}
+
+/// Decides a one-shot effect from a series of pixel counts, kept free of XCTest so it can be
+/// tested with synthetic series.
+///
+/// No scenario uses it today: the effect scenario asserts game state (`/testfor` on the generated
+/// creature's own family id) and keeps the burst as review evidence, because two phone runs showed a
+/// fixed rectangle here cannot tell a burst from the red already in the scene. It stays for a rig
+/// that can measure one.
+///
+/// One sample is the wrong instrument: the effect lives 1-2 s while a single frame can land in a
+/// gap, and an absolute count says nothing about a rectangle that already holds red. So the peak
+/// must clear the rectangle's own pre-tap noise by a margin that scales with it, and the last
+/// sample must come back down: a rise that never falls is a permanent object (the spawned creature
+/// standing in the rectangle), not a burst.
+enum MinecraftPixelBurst {
+    /// How far a burst must lift the count above the rectangle's own noise.
+    static func margin(baselineMax: Int, minimumIncrease: Int) -> Int {
+        max(minimumIncrease, baselineMax / 2)
+    }
+
+    static func requiredPeak(baselineMax: Int, minimumIncrease: Int) -> Int {
+        baselineMax + margin(baselineMax: baselineMax, minimumIncrease: minimumIncrease)
+    }
+
+    /// Samples are in capture order, one per interval, covering the whole life of the effect.
+    static func evaluate(
+        samples: [Int],
+        baselineMax: Int,
+        minimumIncrease: Int
+    ) -> MinecraftPixelBurstOutcome {
+        let needed = requiredPeak(baselineMax: baselineMax, minimumIncrease: minimumIncrease)
+        let peak = samples.max() ?? 0
+        guard peak >= needed else {
+            return .neverRose(baselineMax: baselineMax, peak: peak, needed: needed)
+        }
+        let ceiling = baselineMax + margin(baselineMax: baselineMax, minimumIncrease: minimumIncrease) / 2
+        let tail = samples.last ?? peak
+        guard tail <= ceiling else {
+            return .neverFell(baselineMax: baselineMax, tail: tail, ceiling: ceiling)
+        }
+        return .passed
     }
 }

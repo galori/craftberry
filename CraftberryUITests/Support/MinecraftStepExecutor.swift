@@ -46,6 +46,11 @@ struct MinecraftStepResult {
 /// executor can back both the production harness (which converts a failed result into an XCTest
 /// failure) and an interactive controller that wants to know a step failed without ending the run.
 final class MinecraftStepExecutor {
+    /// The baseline is the maximum of a few samples taken before the effect, and the burst is
+    /// sampled across its whole life: one frame can miss a 1-2 s effect in either direction.
+    private static let baselineSampleCount = 3
+    private static let baselineSampleInterval: TimeInterval = 0.15
+
     private enum ChatCommandLayout {
         static let chatButton = CGVector(dx: 0.5, dy: 0.0325)
         static let commandInput = CGVector(dx: 0.495, dy: 0.935)
@@ -77,6 +82,7 @@ final class MinecraftStepExecutor {
     private let recognizedText: (String, TimeInterval) -> Bool
     private let recognizedTextCenter: (String, TimeInterval) -> CGPoint?
     private let chatScreenDetector: (TimeInterval) -> Bool
+    private var pixelBaselines: [String: Int] = [:]
 
     /// A baseline captured before the last chat command, or why there is none. `nil` means no
     /// command preceded the assertion, which keeps dialogs and tooltips matching the whole screen.
@@ -252,6 +258,53 @@ final class MinecraftStepExecutor {
             guard pixels.matches(expectation) else {
                 onIntermediateScreenshot("\(step.name) - pixel assert failed state")
                 return .failure(step, reason: "The expected pixel cluster was not visible after \(step.name) (matched=\(count)).")
+            }
+            return .success(step)
+        case .recordPixelBaseline(let id, let expectation):
+            // Several samples, kept as the maximum: one frame can catch a shadow, a fade or a
+            // one-off highlight, and that count becomes the noise every later rise is measured
+            // against.
+            var counts: [Int] = []
+            for index in 0..<Self.baselineSampleCount {
+                if index > 0 { wait(Self.baselineSampleInterval) }
+                guard let count = pixels.count(expectation) else {
+                    return .failure(step, reason: "Could not capture a screenshot for pixel baseline '\(id)' before \(step.name).")
+                }
+                counts.append(count)
+            }
+            let baselineMax = counts.max() ?? 0
+            pixelBaselines[id] = baselineMax
+            print("[MinecraftE2E] \(step.name): pixel baseline '\(id)' samples \(counts) max=\(baselineMax) for \(expectation)")
+            return .success(step)
+        case .assertPixelBurst(let id, let expectation, let minimumIncrease, let sampleInterval, let sampleDuration):
+            guard let baselineMax = pixelBaselines[id] else {
+                return .failure(step, reason: "No pixel baseline '\(id)' was recorded before \(step.name).")
+            }
+            // Sample across the effect's whole life: a burst appears and fades inside 1-2 s, so a
+            // single frame can miss it in either direction.
+            // shortcut: a screenshot costs tens of milliseconds, so the window stretches past
+            // sampleDuration; that only adds tail samples, which the fall check benefits from.
+            let sampleCount = max(2, Int((sampleDuration / sampleInterval).rounded(.down)))
+            var samples: [Int] = []
+            for index in 0..<sampleCount {
+                if index > 0 { wait(sampleInterval) }
+                guard let count = pixels.count(expectation) else {
+                    return .failure(step, reason: "Could not capture a screenshot for the burst samples of \(step.name).")
+                }
+                samples.append(count)
+            }
+            let outcome = MinecraftPixelBurst.evaluate(
+                samples: samples,
+                baselineMax: baselineMax,
+                minimumIncrease: minimumIncrease
+            )
+            print(
+                "[MinecraftE2E] \(step.name): burst samples \(samples) baseline=\(baselineMax) "
+                    + "need \(MinecraftPixelBurst.requiredPeak(baselineMax: baselineMax, minimumIncrease: minimumIncrease)) -> \(outcome)"
+            )
+            guard outcome.isPass else {
+                onIntermediateScreenshot("\(step.name) - pixel burst failed state")
+                return .failure(step, reason: outcome.failureReason(stepName: step.name) ?? "The red pixel burst was not visible after \(step.name).")
             }
             return .success(step)
         case .tapUntilPixels(let x, let y, let fallbackX, let fallbackY, let expectation):

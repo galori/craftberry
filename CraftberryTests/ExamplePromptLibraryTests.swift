@@ -50,6 +50,7 @@ final class ExamplePromptLibraryTests: XCTestCase {
         let hostileEntitySets = corpus.filter { $0.contains("hostile") && ($0.contains("entity set") || $0.contains("mob set") || $0.contains("creature set")) }
         let bossEntitySets = corpus.filter { $0.contains("boss") && ($0.contains("phase") || $0.contains("encounter")) }
         let mechanicSets = corpus.filter { $0.contains("charm") }
+        let effectEntitySets = corpus.filter { $0.contains("creature") && ($0.contains("chime") || $0.contains("bell") || $0.contains("zap")) }
         let ingotSets = corpus.filter { $0.contains("ingot") }
         XCTAssertGreaterThanOrEqual(toolSets.count, 4)
         XCTAssertGreaterThanOrEqual(weaponSets.count, 4)
@@ -59,6 +60,7 @@ final class ExamplePromptLibraryTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(hostileEntitySets.count, 4)
         XCTAssertGreaterThanOrEqual(bossEntitySets.count, 3)
         XCTAssertGreaterThanOrEqual(mechanicSets.count, 3)
+        XCTAssertGreaterThanOrEqual(effectEntitySets.count, 3)
         XCTAssertGreaterThanOrEqual(ingotSets.count, 4)
     }
 

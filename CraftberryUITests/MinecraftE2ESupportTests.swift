@@ -103,6 +103,40 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertLessThan(countReward, confirmReward)
     }
 
+    func testEffectScenarioProvesTheCreatureExistsAndKeepsTheBurstAsEvidence() throws {
+        let scenario = MinecraftE2EScenario.redstoneEffectEntitySet
+        XCTAssertEqual(scenario.launchArgument, "--ui-testing-redstone-effect-set")
+        let steps = scenario.postCraftingSteps
+        let names = steps.map(\.name)
+        let spawn = try XCTUnwrap(names.firstIndex { $0.contains("Use the spawn egg") })
+        let query = try XCTUnwrap(names.firstIndex { $0.contains("Query for the spawned effect creature") })
+        let confirm = try XCTUnwrap(names.firstIndex { $0.contains("Confirm the effect creature spawned") })
+        XCTAssertLessThan(spawn, query)
+        XCTAssertEqual(confirm, query + 1, "The count assertion must read the testfor reply, not older chat.")
+
+        // The pass condition is game state: an entity whose own generated family id is the selector.
+        XCTAssertEqual(steps[query].action, .chatCommand("/testfor @e[family=redstone_fueltest_creature]"))
+        XCTAssertEqual(steps[confirm].action, .assertText("Found"))
+
+        // The burst and the chime are evidence for a human: a screenshot of the spawn moment and the
+        // sound event, and no assertion on either. Runs 46425512285 and 46440863443 could not pass a
+        // pixel burst assert on the phone, so it is not the pass condition here.
+        XCTAssertTrue(steps.contains { $0.name.contains("burst is evidence, not asserted") })
+        XCTAssertTrue(steps.contains { $0.name.contains("sound for a listener (evidence, not asserted)") })
+        XCTAssertFalse(steps.contains {
+            if case .assertPixelBurst = $0.action { return true }
+            if case .recordPixelBaseline = $0.action { return true }
+            return false
+        }, "The effect scenario must not gate on pixels: a phone run cannot pass that assert.")
+
+        let commands = steps.compactMap { step -> String? in
+            guard case .chatCommand(let command) = step.action else { return nil }
+            return command
+        }
+        XCTAssertTrue(commands.allSatisfy { $0 == $0.lowercased() }, "Effect scenario chat commands must stay on the calibrated lowercase keyboard plane.")
+        XCTAssertTrue(commands.contains("/playsound craftberry.redstone_fueltest_creature.effect @s"))
+    }
+
     func testMechanicAcceptanceScenarioUsesCharmAndObservesEffectAndExpiry() throws {
         let scenario = MinecraftE2EScenario.redstoneMechanicSet
 
@@ -1086,6 +1120,61 @@ final class MinecraftE2ESupportTests: XCTestCase {
 
         XCTAssertTrue(inspector.matches(expectation, in: try syntheticImage(redCluster: true)))
         XCTAssertFalse(inspector.matches(expectation, in: try syntheticImage(redCluster: false)))
+    }
+
+    /// Run 46425512285's effect scene lights the pack's own red (220,58,58) down to (137,36,36) —
+    /// three below the absolute 140 gate the sampler used to apply — so a screen that was 57% that
+    /// red scored zero. Colour dominance must not depend on the room's light level.
+    func testRedClusterCountsDarkRedThatTheOldBrightnessGateMissed() throws {
+        let inspector = MinecraftPixelInspector()
+        let expectation = MinecraftPixelExpectation.redCluster(xRange: 0.2...0.3, yRange: 0.2...0.3, minimumCount: 4)
+        let dimRed = try syntheticImage(
+            width: 20,
+            height: 20,
+            redRect: CGRect(x: 13, y: 4, width: 3, height: 3),
+            rectColor: (137, 36, 36)
+        )
+
+        XCTAssertTrue(inspector.matches(expectation, in: dimRed))
+        XCTAssertFalse(inspector.matches(expectation, in: try syntheticImage(redCluster: false)))
+    }
+
+    /// A live sample must read the rectangle the step reports, in the landscape view the taps use.
+    /// Run 46425512285's baseline frame reads 918 red pixels in that view against 17,913 transposed,
+    /// so the sampler is pinned to the calibrated turn rather than to the buffer's own tag.
+    func testLivePixelSamplerReadsTheCalibratedLandscapeRectangle() throws {
+        let inspector = MinecraftPixelInspector()
+        let expectation = MinecraftPixelExpectation.redCluster(xRange: 0.2...0.3, yRange: 0.2...0.3, minimumCount: 4)
+        // The region's centre is landscape (0.25, 0.25) of an 80x40 view; in a 40x80 portrait buffer
+        // the counter-clockwise turn puts that point at (30, 20).
+        let portraitBuffer = try syntheticImage(
+            width: 40,
+            height: 80,
+            redRect: CGRect(x: 28, y: 18, width: 4, height: 4)
+        )
+
+        XCTAssertEqual(inspector.count(expectation, inPortraitBuffer: portraitBuffer), 16)
+        XCTAssertNil(inspector.count(expectation, inPortraitBuffer: portraitBuffer, orientation: .up))
+    }
+
+    func testPixelBurstNeedsARiseAboveNoiseAndAFallBack() {
+        // A quiet rectangle: 150 pixels of margin.
+        XCTAssertEqual(MinecraftPixelBurst.requiredPeak(baselineMax: 0, minimumIncrease: 150), 150)
+        // A busy rectangle: the margin scales with its own noise, so one stray particle cannot pass it.
+        XCTAssertEqual(MinecraftPixelBurst.requiredPeak(baselineMax: 1000, minimumIncrease: 150), 1500)
+
+        XCTAssertEqual(
+            MinecraftPixelBurst.evaluate(samples: [98, 104, 101, 99], baselineMax: 100, minimumIncrease: 150),
+            .neverRose(baselineMax: 100, peak: 104, needed: 250)
+        )
+        XCTAssertEqual(
+            MinecraftPixelBurst.evaluate(samples: [100, 900, 1200, 400, 110], baselineMax: 100, minimumIncrease: 150),
+            .passed
+        )
+        XCTAssertEqual(
+            MinecraftPixelBurst.evaluate(samples: [100, 4000, 4100, 4050], baselineMax: 100, minimumIncrease: 150),
+            .neverFell(baselineMax: 100, tail: 4050, ceiling: 175)
+        )
     }
 
     func testRedAbsentExpectationInvertsSyntheticImages() throws {

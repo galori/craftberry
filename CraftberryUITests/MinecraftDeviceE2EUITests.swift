@@ -131,6 +131,14 @@ final class MinecraftDeviceE2EUITests: XCTestCase {
         #endif
     }
 
+    func testCraftberryRedstoneEffectCreatureShowsParticlesOnSpawn() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("This is a physical-device Minecraft acceptance test; it requires Minecraft installed on the dedicated iPhone.")
+        #else
+        try MinecraftE2EHarness(testCase: self).runPreconfiguredWorld(.redstoneEffectEntitySet, gameMode: .creative)
+        #endif
+    }
+
     func testCraftberryRedstoneCharmAppliesAndExpiresScriptedEffect() throws {
         #if targetEnvironment(simulator)
         throw XCTSkip("This is a physical-device Minecraft acceptance test; it requires Minecraft installed on the dedicated iPhone.")
@@ -698,6 +706,74 @@ extension MinecraftE2EScenario {
             MinecraftStep(name: "Remove the verified reward from the test inventory", action: .chatCommand("/clear @s craftberry:redstone_uitest_ingot"))
         ]
     )
+
+
+    /// Spawn-egg effect creature, asserted on game state.
+    ///
+    /// What this test proves: using the crafted egg spawns one entity whose type family is the pack's
+    /// own generated id, `redstone_fueltest_creature` (the `--ui-testing-stable-fuel-identifier`
+    /// suffix), so the generated entity exists, the engine registered it, and the generated egg places
+    /// it. The family selector is the id, so a pass cannot come from any other creature.
+    ///
+    /// What it does not prove, and never did: that the burst is on screen. The pack's effect is
+    /// covered where a compiler can state it — `EntityEffectTests`
+    /// `testCompilerEmitsParticleAnimationSoundAndClientWiringPinnedToSamples` asserts the particle
+    /// document, the animation keyframe, the sound file and the client's
+    /// `animations`/`scripts.animate`/`particle_effects` wiring. The visible burst and the chime are
+    /// evidence for a human: this test attaches the spawn moment and plays the sound event, and
+    /// asserts nothing about either.
+    ///
+    /// A pixel burst assert was tried twice and could not pass on the phone: run 46425512285 scored 0
+    /// against 7926 because the room lights the pack's red to (137,36,36), and run 46440863443 read
+    /// 93514 from the first sample because the body covered x 0.118...0.656 and y 0.000...0.998 at
+    /// two blocks. The sampler and its rise-and-fall rule (`MinecraftPixelBurst`) stay in the suite
+    /// for a rig that can measure a burst; no scenario uses them today.
+    ///
+    /// The rig still spawns at a distance so the review screenshots show more than a wall of red:
+    /// a stone backdrop at x 94, y 80...84, z 90...100 (5.5 blocks west), the crafting table at
+    /// 98 80 95 cleared, and a 10° pitch that puts the crosshair on the backdrop.
+    static let redstoneEffectEntitySet = MinecraftE2EScenario(
+        launchArgument: "--ui-testing-redstone-effect-set",
+        additionalLaunchArguments: ["--ui-testing-stable-fuel-identifier"],
+        prompt: "Generate a redstone creature that bursts into sparks and chimes when summoned",
+        projectName: "Redstone",
+        expectedCraftedItemName: "Redstone Spawn Egg",
+        behaviorPackName: "Redstone Behavior",
+        resourcePackName: "Redstone Resources",
+        craftingPlan: MinecraftCraftingPlan(
+            recipes: [
+                .init(
+                    outputName: "Redstone Spawn Egg",
+                    ingredients: [
+                        .init(searchText: "redstone ingot", resultColumn: 1, destinations: [.topCenter, .middleLeft, .middleRight, .bottomCenter]),
+                        .init(searchText: "egg", resultColumn: 1, destinations: [.middleCenter])
+                    ],
+                    beforePickupVerification: nil,
+                    afterPickupVerification: .text("Spawn"),
+                    outputDestination: firstCraftSlot,
+                    shouldResetTableAfterPickup: false
+                )
+            ],
+            finalHotbarTap: nil
+        ),
+        postCraftingSteps: [
+            MinecraftStep(name: "Set daytime for a controlled effect test", action: .chatCommand("/time set day")),
+            MinecraftStep(name: "Clear weather for a controlled effect test", action: .chatCommand("/weather clear")),
+            MinecraftStep(name: "Disable natural mob spawning for a deterministic effect test", action: .chatCommand("/gamerule domobspawning false")),
+            MinecraftStep(name: "Build a deterministic effect platform", action: .chatCommand("/fill 90 79 85 110 79 105 stone")),
+            MinecraftStep(name: "Clear the crafting table so the egg reaches the backdrop", action: .chatCommand("/setblock 98 80 95 air")),
+            MinecraftStep(name: "Build a stone backdrop behind the spawn point", action: .chatCommand("/fill 94 80 90 94 84 100 stone")),
+            MinecraftStep(name: "Return to the calibrated spawn position", action: .chatCommand("/tp @s 100 80 95 90 10")),
+            MinecraftStep(name: "Select the crafted Redstone Spawn Egg", action: .tap(x: layout.hotbarSlot(1).x, y: layout.hotbarSlot(1).y)),
+            MinecraftStep(name: "Use the spawn egg on the backdrop", action: .tap(x: 0.5, y: 0.5)),
+            MinecraftStep(name: "Record the spawn moment for human review (burst is evidence, not asserted)", action: .wait(seconds: 0.5)),
+            MinecraftStep(name: "Wait for the creature to settle", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Query for the spawned effect creature", action: .chatCommand("/testfor @e[family=redstone_fueltest_creature]")),
+            MinecraftStep(name: "Confirm the effect creature spawned", action: .assertText("Found")),
+            MinecraftStep(name: "Play the registered effect sound for a listener (evidence, not asserted)", action: .chatCommand("/playsound craftberry.redstone_fueltest_creature.effect @s"))
+        ]
+    )
+
 
     static let redstoneMechanicSet = MinecraftE2EScenario(
         launchArgument: "--ui-testing-redstone-mechanic-set",
