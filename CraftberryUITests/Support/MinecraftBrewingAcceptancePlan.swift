@@ -121,6 +121,15 @@ enum MinecraftBrewingAcceptancePlan {
             MinecraftStep(name: "Wait for the \(elixirName) brew to finish", action: .wait(seconds: 25)),
             calibratedTap("Collect the \(elixirName) from the bottle slot", coordinate: layout.outputSlot, reason: "Calibrate the brewing stand output slot before collecting the elixir."),
             MinecraftStep(name: "Wait after collecting the \(elixirName)", action: .wait(seconds: 1)),
+            // One tap on a container slot picks the item up; a second tap on an empty
+            // hotbar cell puts it in the inventory. Without this the elixir stays held
+            // and the close loses it, so the clear finds nothing.
+            calibratedTap(
+                "Place the collected \(elixirName) in brewing-screen hotbar slot 1",
+                coordinate: layout.brewingScreenHotbarSlots[1],
+                reason: "Calibrate the brewing-screen hotbar slot 1 tap."
+            ),
+            MinecraftStep(name: "Wait after moving the \(elixirName) to the hotbar", action: .wait(seconds: 1)),
             calibratedTap("Close the brewing stand after collecting the elixir", coordinate: layout.closeStand, reason: "Calibrate the brewing stand close control before returning to the world."),
             MinecraftStep(name: "Wait after closing the elixir station", action: .wait(seconds: 2)),
             // A tooltip can miss a long custom name, and an empty slot looks the same as a
