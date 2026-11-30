@@ -28,6 +28,33 @@ struct MinecraftOCRInspector {
         orientations.flatMap { recognizedLines(in: image, orientation: $0) }.joined(separator: "\n")
     }
 
+    /// Reads Minecraft's Edit World screen once: every orientation's text, plus the "World name"
+    /// field's value from the two landscape orientations, which are the only ones whose line order
+    /// keeps the value beside its label on this screen.
+    func editWorldScreenReading() -> MinecraftEditWorldScreenReading {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else {
+            XCTFail("Could not create a CGImage for Minecraft OCR")
+            return MinecraftEditWorldScreenReading()
+        }
+        return editWorldScreenReading(in: image)
+    }
+
+    func editWorldScreenReading(in image: CGImage) -> MinecraftEditWorldScreenReading {
+        let groups = orientations.map { (orientation: $0, lines: recognizedLines(in: image, orientation: $0)) }
+        var reading = MinecraftEditWorldScreenReading()
+        reading.lines = groups.flatMap(\.lines)
+        for group in groups where group.orientation == .left || group.orientation == .right {
+            var lines = group.lines
+            // Both landscape orientations show the same screen; the 180° one reads its lines
+            // bottom to top, so flip it before looking for the line after the label.
+            if group.orientation == .right { lines.reverse() }
+            if let worldName = MinecraftWorldTitleMatcher.worldNameFieldValue(in: lines) {
+                reading.worldNames.append(worldName)
+            }
+        }
+        return reading
+    }
+
     func waitForRecognizedText(_ expected: String, timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {

@@ -156,6 +156,60 @@ enum MinecraftWorldReuseDecision: Equatable {
     case unexpectedTitles(expected: String, found: [String])
 }
 
+/// What Minecraft's Edit World screen says about the world it is editing.
+///
+/// The screen names its world in a "World name" field, so that field is the on-screen identity to
+/// check before the pack-activation steps run. Run 46379268015 showed the field reading
+/// "Crimson Dunes (Creative)" — a leftover prepared world sitting in the list's first row, which is
+/// the row the calibrated edit tap opens. The previous check looked only for a title containing
+/// "craftberry", so it refused without ever naming that world: true, but undiagnosable.
+struct MinecraftEditWorldScreenReading: Equatable {
+    /// Every recognized line of the screen, in every orientation. The expected title anywhere in
+    /// here still proves the right world: the field is the only world text on this screen.
+    var lines: [String] = []
+    /// The "World name" field's value from each landscape orientation that shows it, in try order.
+    /// Portrait orientations are left out because their rotation scrambles which line sits beside
+    /// the label (run 46379268015: `.up` read "Feaceful" as the line after the label).
+    var worldNames: [String] = []
+}
+
+enum MinecraftOpenedWorldVerdict: Equatable {
+    case expected
+    /// The world that is open, as its "World name" field read it. Every distinct reading is kept:
+    /// one screenshot orientation can mangle what another reads cleanly, and both name the world.
+    case other(expected: String, found: [String])
+}
+
+extension MinecraftWorldTitleMatcher {
+    /// The label of the field that names the world being edited.
+    static let worldNameLabel = "world name"
+
+    /// The value of a "World name" field: the line right after its label. Callers pass each
+    /// orientation's lines in reading order, so a reversed (180°) screenshot has been flipped
+    /// first.
+    static func worldNameFieldValue(in lines: [String]) -> String? {
+        guard let label = lines.firstIndex(where: { normalized($0) == worldNameLabel }),
+              label + 1 < lines.count else { return nil }
+        let value = lines[label + 1].trimmingCharacters(in: .whitespaces)
+        return normalized(value).isEmpty ? nil : value
+    }
+
+    /// Decides from one read of the Edit World screen whether the world being edited is the
+    /// expected one, and names the world it saw when it is not.
+    static func openedWorldVerdict(
+        _ reading: MinecraftEditWorldScreenReading,
+        expectedTitle: String = MinecraftWorldTitleMatcher.expectedTitle
+    ) -> MinecraftOpenedWorldVerdict {
+        if reading.worldNames.contains(where: { normalized($0) == expectedTitle }) { return .expected }
+        if reading.lines.contains(where: { normalized($0) == expectedTitle }) { return .expected }
+        var found: [String] = []
+        for name in reading.worldNames where !found.contains(name) {
+            found.append(name)
+        }
+        return .other(expected: expectedTitle, found: found)
+    }
+}
+
 /// Host-side hint that the `craftberry test` world already exists, set by
 /// `scripts/ios-device.sh` / `scripts/minecraft-calibrate.sh` via the
 /// environment after an AFC `status` probe. Also readable inside XCTest via
