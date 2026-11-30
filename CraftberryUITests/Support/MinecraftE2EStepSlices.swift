@@ -30,6 +30,9 @@ struct MinecraftE2EStepSlices {
     static let activationEndSentinel = "Wait for the craftberry test world to finish loading"
     /// The prefix tap that opens the world list, replayed when a first-run dialog swallowed it.
     static let worldListOpenSentinel = "Open the world list from Minecraft's main menu"
+    /// The activation tap that opens the expected world's edit screen. Its coordinates are the first
+    /// tile's, so the harness replaces that tap with the tile it measured for the expected title.
+    static let editWorldSentinel = "Open the craftberry test world edit screen"
     /// The activation wait that proves the edit screen is up, and so can be title-checked.
     static let activationWorldSettingsSentinel = "Wait for craftberry test world settings"
 
@@ -97,6 +100,41 @@ struct MinecraftE2EStepSlices {
 
 
 
+/// One line of Minecraft's screen as OCR read it in the screenshot buffer's own frame: Vision's
+/// normalized box with a bottom-left origin. The buffer is the portrait frame Minecraft draws a
+/// landscape UI into, so a world-list tile's column position is a buffer Y value.
+struct MinecraftBufferLine: Equatable {
+    let text: String
+    let minX: CGFloat
+    let maxX: CGFloat
+    let minY: CGFloat
+    let maxY: CGFloat
+
+    /// The line's centre in the buffer frame, top-down.
+    var midX: CGFloat { (minX + maxX) / 2 }
+    var midY: CGFloat { (minY + maxY) / 2 }
+}
+
+/// One tile of Minecraft's world list: its exact title and the point that opens that tile's edit
+/// screen.
+struct MinecraftWorldListTile: Equatable {
+    let title: String
+    let editTapPoint: CGPoint
+}
+
+enum MinecraftWorldTileSelection: Equatable {
+    case tile(MinecraftWorldListTile)
+    /// No tile carries the expected title: every title the list showed, so the refusal can name them.
+    case missing(expected: String, found: [String])
+}
+
+/// One read of Minecraft's world list, in interface coordinates.
+struct MinecraftWorldListReading: Equatable {
+    var tiles: [MinecraftWorldListTile] = []
+    /// Every title the list showed, in OCR order, with the case and spacing it was read in.
+    var titles: [String] = []
+}
+
 /// What the world list says about the one world this harness owns.
 ///
 /// Run 46339932577 matched any title containing "craftberry": a leftover "Craftberry Brewing E2E"
@@ -154,6 +192,105 @@ enum MinecraftWorldReuseDecision: Equatable {
     case create
     /// Only look-alike worlds are listed: refuse to open one of them.
     case unexpectedTitles(expected: String, found: [String])
+}
+
+extension MinecraftWorldTitleMatcher {
+    /// Minecraft's world grid: the edit pencil sits this far right of the tile's title (titles are
+    /// left-aligned in their tile). Measured on run 46379268015's world-list screenshot, where the
+    /// pencils read at x 0.310 / 0.610 / 0.910 for title left edges 0.070 / 0.370 / 0.669, and
+    /// confirmed by the calibrated first-column tap at x 0.3125, which opened that tile's edit
+    /// screen. The tile row's vertical position comes from the calibrated tap, which is the same for
+    /// every tile in the row.
+    static let editButtonOffsetX: CGFloat = 0.2405
+
+    /// Labels that are part of the world-list screen rather than a tile title. Only used to list the
+    /// titles a list showed; the tile choice itself matches the expected title exactly.
+    private static let worldListChrome: Set<String> = [
+        "play", "worlds", "realms", "servers", "social", "settings", "marketplace",
+        "create new world", "creative", "survival", "adventure", "spectator", "hardcore"
+    ]
+
+    static func isWorldListChrome(_ normalizedLine: String) -> Bool {
+        if worldListChrome.contains(normalizedLine) { return true }
+        // The header and the tile labels carry counters and dates OCR splits unpredictably, e.g.
+        // "worlds (107", "11/29/26".
+        if normalizedLine.hasPrefix("worlds") || normalizedLine.hasPrefix("play ") { return true }
+        return normalizedLine.range(of: #"^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2,4}$"#, options: .regularExpression) != nil
+    }
+
+    /// How far a line may sit from the calibrated edit tap's height and still belong to the tile
+    /// row. Chrome such as the header, the mode labels and bare words OCR mangles ("nealms" for
+    /// Realms) sits well outside this band on the screens seen so far.
+    static let tileRowBand: CGFloat = 0.08
+
+    /// One candidate title, before the row band decides whether it is on the tile row.
+    private struct WorldListCandidate {
+        let title: String
+        let left: CGFloat
+        let y: CGFloat
+    }
+
+    /// What one buffer-frame read of the world list showed, converted to interface coordinates: the
+    /// tiles with the point that opens each tile's edit screen, and every title the list carried.
+    ///
+    /// The buffer can be captured 180° around, which mirrors the tile row, so both mappings to
+    /// interface coordinates are computed and the one whose leftmost tile sits nearest the
+    /// calibrated first-column edit tap is kept.
+    ///
+    /// shortcut: assumes one row of tiles, as every device run has shown; a wrapped second row needs
+    /// each row's own y measured instead of the calibrated tap's.
+    static func worldListReading(
+        from lines: [MinecraftBufferLine],
+        calibratedEditTap: CGPoint
+    ) -> MinecraftWorldListReading {
+        let candidates = lines.filter { line in
+            let title = normalized(line.text)
+            return !title.isEmpty && (!isWorldListChrome(title) || title.contains(craftberryToken))
+        }
+        guard !candidates.isEmpty else { return MinecraftWorldListReading() }
+
+        func mapped(upright: Bool) -> [WorldListCandidate] {
+            candidates.map { line in
+                // Buffer → interface, upright: interface x runs along the buffer's y axis, and the
+                // buffer's x axis becomes the interface y axis, mirrored. A 180° capture mirrors
+                // both back.
+                WorldListCandidate(
+                    title: line.text.trimmingCharacters(in: .whitespaces),
+                    left: upright ? 1 - line.maxY : line.minY,
+                    y: upright ? 1 - line.midX : line.midX
+                )
+            }
+            .filter { abs($0.y - calibratedEditTap.y) <= tileRowBand }
+        }
+        let upright = mapped(upright: true)
+        let flipped = mapped(upright: false)
+        func anchorDistance(_ rows: [WorldListCandidate]) -> CGFloat {
+            abs(((rows.map(\.left).min() ?? 0) + editButtonOffsetX) - calibratedEditTap.x)
+        }
+        let chosen = anchorDistance(upright) <= anchorDistance(flipped) ? upright : flipped
+        return MinecraftWorldListReading(
+            tiles: chosen.map { row in
+                MinecraftWorldListTile(
+                    title: row.title,
+                    editTapPoint: CGPoint(x: row.left + editButtonOffsetX, y: calibratedEditTap.y)
+                )
+            },
+            titles: chosen.map(\.title)
+        )
+    }
+
+    /// Chooses the tile carrying the expected title exactly, or reports every title the list showed.
+    static func selectWorldTile(
+        expectedTitle: String = MinecraftWorldTitleMatcher.expectedTitle,
+        from lines: [MinecraftBufferLine],
+        calibratedEditTap: CGPoint
+    ) -> MinecraftWorldTileSelection {
+        let reading = worldListReading(from: lines, calibratedEditTap: calibratedEditTap)
+        if let tile = reading.tiles.first(where: { normalized($0.title) == expectedTitle }) {
+            return .tile(tile)
+        }
+        return .missing(expected: expectedTitle, found: reading.titles)
+    }
 }
 
 /// What Minecraft's Edit World screen says about the world it is editing.

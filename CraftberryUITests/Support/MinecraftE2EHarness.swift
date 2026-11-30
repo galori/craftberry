@@ -167,7 +167,11 @@ final class MinecraftE2EHarness {
         }
 
         for step in slices.activation.phased(as: .config) {
-            run(step, using: console)
+            if step.name == MinecraftE2EStepSlices.editWorldSentinel {
+                guard openExpectedWorldEditScreen(with: step, in: minecraft) else { return }
+            } else {
+                run(step, using: console)
+            }
             if step.name == MinecraftE2EStepSlices.activationWorldSettingsSentinel,
                !verifyOpenedWorldTitle(in: minecraft) {
                 return
@@ -426,6 +430,46 @@ final class MinecraftE2EHarness {
                 minecraft.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
                 replayedTap = true
             }
+        }
+    }
+
+    /// Opens the expected world's edit screen by tapping that tile's own edit button, measured from a
+    /// fresh read of the world list. The step's calibrated tap hits the first tile only, which is the
+    /// wrong world whenever another scenario left a world ahead of it: run 46379268015 opened
+    /// "Crimson Dunes (Creative)" while `craftberry test` sat in the third column.
+    private func openExpectedWorldEditScreen(
+        with step: MinecraftPhasedStep,
+        in minecraft: XCUIApplication
+    ) -> Bool {
+        guard case .tap(let calibratedX, let calibratedY) = step.action else {
+            XCTFail("The '\(step.name)' step is no longer a tap, so the world list has no calibrated tile anchor.")
+            return false
+        }
+        let selection = MinecraftWorldTitleMatcher.selectWorldTile(
+            from: ocr.worldListBufferLines(),
+            calibratedEditTap: CGPoint(x: calibratedX, y: calibratedY)
+        )
+        switch selection {
+        case .tile(let tile):
+            print(
+                "[MinecraftE2EHarness] opening '\(tile.title)' edit screen at "
+                    + "(\(tile.editTapPoint.x), \(tile.editTapPoint.y))"
+            )
+            testCase.attachScreenshot("World list before opening \(tile.title)'s edit screen")
+            minecraft.coordinate(
+                withNormalizedOffset: CGVector(dx: tile.editTapPoint.x, dy: tile.editTapPoint.y)
+            ).tap()
+            return true
+        case .missing(let expected, let found):
+            testCase.attachScreenshot("World list without the expected world")
+            let foundDescription = found.isEmpty
+                ? "it showed no world titles"
+                : "it showed " + found.map { "'\($0)'" }.joined(separator: ", ")
+            XCTFail(
+                "Minecraft's world list has no world titled '\(expected)'; \(foundDescription). "
+                    + "Refusing to open a leftover world."
+            )
+            return false
         }
     }
 

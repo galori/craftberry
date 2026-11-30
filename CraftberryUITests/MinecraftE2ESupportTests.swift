@@ -1184,6 +1184,167 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertFalse(MinecraftWorldTitleMatcher.hasExactMatch(in: "craftberry brewing e2e"))
     }
 
+    // MARK: - World list tile selection
+
+    /// The calibrated edit tap from MinecraftDeviceE2EConfig.json: it opens the first column's tile.
+    private let calibratedEditTap = CGPoint(x: 0.3125, y: 0.724)
+
+    /// A buffer-frame line for a title spanning `[left, left + width]` in interface x, as run
+    /// 46379268015's world list recorded it (titles left-aligned at 0.070 / 0.370 / 0.669).
+    private func bufferTitle(_ title: String, left: CGFloat, width: CGFloat = 0.2) -> MinecraftBufferLine {
+        MinecraftBufferLine(
+            text: title,
+            minX: 0.242,
+            maxX: 0.258,
+            minY: 1 - (left + width),
+            maxY: 1 - left
+        )
+    }
+
+    /// Asserts the selection picked `title` at `tapX`, within one screen pixel of the measured tile.
+    private func assertSelectedTile(
+        _ selection: MinecraftWorldTileSelection,
+        title expectedTitle: String,
+        tapX expectedX: CGFloat,
+        _ message: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        guard case .tile(let tile) = selection else {
+            return XCTFail("\(message) — got \(selection)", file: file, line: line)
+        }
+        XCTAssertEqual(tile.title, expectedTitle, message, file: file, line: line)
+        XCTAssertEqual(tile.editTapPoint.x, expectedX, accuracy: 0.001, message, file: file, line: line)
+        XCTAssertEqual(tile.editTapPoint.y, 0.724, accuracy: 0.0001, message, file: file, line: line)
+    }
+
+    /// The same tile as a 180°-rotated capture would record it.
+    private func flippedBufferTitle(_ title: String, left: CGFloat, width: CGFloat = 0.2) -> MinecraftBufferLine {
+        MinecraftBufferLine(
+            text: title,
+            minX: 0.742,
+            maxX: 0.758,
+            minY: left,
+            maxY: left + width
+        )
+    }
+
+    func testWorldTileSelectionFindsTheTargetInTheFirstColumn() {
+        let lines = [
+            bufferTitle("craftberry test", left: 0.070),
+            bufferTitle("Azure (Survival)", left: 0.370)
+        ]
+
+        assertSelectedTile(
+            MinecraftWorldTitleMatcher.selectWorldTile(from: lines, calibratedEditTap: calibratedEditTap),
+            title: "craftberry test",
+            tapX: 0.070 + MinecraftWorldTitleMatcher.editButtonOffsetX,
+            "A first-column target is tapped at the calibrated tile's own x."
+        )
+    }
+
+    func testWorldTileSelectionFindsTheTargetInTheThirdColumn() {
+        let lines = [
+            bufferTitle("Crimson Dunes (Creative)", left: 0.070),
+            bufferTitle("Azure (Survival)", left: 0.370),
+            bufferTitle("craftberry test", left: 0.669)
+        ]
+
+        assertSelectedTile(
+            MinecraftWorldTitleMatcher.selectWorldTile(from: lines, calibratedEditTap: calibratedEditTap),
+            title: "craftberry test",
+            tapX: 0.669 + MinecraftWorldTitleMatcher.editButtonOffsetX,
+            "The third tile is tapped at its own measured x, not the calibrated first-column x."
+        )
+    }
+
+    func testWorldTileSelectionSkipsALookAlikeListedFirst() {
+        let lines = [
+            bufferTitle("Craftberry Brewing E2E", left: 0.070),
+            bufferTitle("craftberry test", left: 0.370)
+        ]
+
+        assertSelectedTile(
+            MinecraftWorldTitleMatcher.selectWorldTile(from: lines, calibratedEditTap: calibratedEditTap),
+            title: "craftberry test",
+            tapX: 0.370 + MinecraftWorldTitleMatcher.editButtonOffsetX,
+            "A look-alike listed first must never be chosen."
+        )
+    }
+
+    func testWorldTileSelectionNamesEveryTitleWhenTheTargetIsAbsent() {
+        let lines = [
+            bufferTitle("Craftberry Brewing E2E", left: 0.070),
+            bufferTitle("Azure (Survival)", left: 0.370),
+            bufferTitle("Crimson Dunes (Creativ..", left: 0.669)
+        ]
+
+        XCTAssertEqual(
+            MinecraftWorldTitleMatcher.selectWorldTile(from: lines, calibratedEditTap: calibratedEditTap),
+            .missing(
+                expected: "craftberry test",
+                found: ["Craftberry Brewing E2E", "Azure (Survival)", "Crimson Dunes (Creativ.."]
+            )
+        )
+    }
+
+    func testWorldTileSelectionFollowsAReorderedList() {
+        // The list re-sorts by last played, so the same tile can move between two reads.
+        let targetFirst = [
+            bufferTitle("craftberry test", left: 0.070),
+            bufferTitle("Crimson Dunes (Creative)", left: 0.370)
+        ]
+        let targetSecond = [
+            bufferTitle("Crimson Dunes (Creative)", left: 0.070),
+            bufferTitle("craftberry test", left: 0.370)
+        ]
+
+        assertSelectedTile(
+            MinecraftWorldTitleMatcher.selectWorldTile(from: targetFirst, calibratedEditTap: calibratedEditTap),
+            title: "craftberry test",
+            tapX: 0.070 + MinecraftWorldTitleMatcher.editButtonOffsetX,
+            "The first read taps the target's first-column x."
+        )
+        assertSelectedTile(
+            MinecraftWorldTitleMatcher.selectWorldTile(from: targetSecond, calibratedEditTap: calibratedEditTap),
+            title: "craftberry test",
+            tapX: 0.370 + MinecraftWorldTitleMatcher.editButtonOffsetX,
+            "The tap follows the target's own position in the latest read."
+        )
+    }
+
+    func testWorldTileSelectionHandlesA180DegreeBufferCapture() {
+        let lines = [
+            flippedBufferTitle("Crimson Dunes (Creative)", left: 0.072),
+            flippedBufferTitle("Azure (Survival)", left: 0.372),
+            flippedBufferTitle("craftberry test", left: 0.671)
+        ]
+
+        assertSelectedTile(
+            MinecraftWorldTitleMatcher.selectWorldTile(from: lines, calibratedEditTap: calibratedEditTap),
+            title: "craftberry test",
+            tapX: 0.671 + MinecraftWorldTitleMatcher.editButtonOffsetX,
+            "A flipped capture still selects the tile by title, at its own x."
+        )
+    }
+
+    func testWorldListTitlesIgnoreTheScreensOwnLabels() {
+        // The exact lines run 46379268015's world-list screenshot produced in the buffer frame.
+        let lines = [
+            "PLAY", "Worlds (107", "Realms", "Servers", "Create new world",
+            "Creative", "Crimson Dunes (Creativ...", "11/29/26",
+            "Survival", "Azure (Survival)", "11/28/26",
+            "Creative", "craftberry test", "11/23/26"
+        ].map { text in
+            MinecraftBufferLine(text: text, minX: 0.242, maxX: 0.258, minY: 0.7, maxY: 0.9)
+        }
+
+        XCTAssertEqual(
+            MinecraftWorldTitleMatcher.worldListReading(from: lines, calibratedEditTap: calibratedEditTap).titles,
+            ["Crimson Dunes (Creativ...", "Azure (Survival)", "craftberry test"]
+        )
+    }
+
     // MARK: - Edit World title verification
 
     func testOpenedWorldIsVerifiedByTheWorldNameField() {
