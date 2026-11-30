@@ -82,6 +82,13 @@ struct CraftberryApp: App {
 
     private static func makeProModel(baseURL: URL?, credentials: KeychainGenerationCredentialProvider) -> ProPurchaseModel {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
+            let service = ProEntitlementService(
+                store: UITestingProStore(state: uiTestingEntitlementState),
+                freeCraftsRemaining: uiTestingFreeCraftsRemaining
+            )
+            return ProPurchaseModel(service: service, state: uiTestingEntitlementState)
+        }
         return ProPurchaseModel(service: nil)
         #else
         guard let baseURL else { return ProPurchaseModel(service: nil) }
@@ -104,6 +111,57 @@ struct CraftberryApp: App {
         .current
     }
 }
+
+#if DEBUG
+private extension CraftberryApp {
+    /// UI tests pin the entitlement so the counter and settings screens render without StoreKit.
+    static var uiTestingEntitlementState: ProEntitlementState {
+        let arguments = ProcessInfo.processInfo.arguments
+        if let argument = arguments.first(where: { $0.hasPrefix("--ui-testing-free-crafts=") }),
+           let remaining = Int(argument.dropFirst("--ui-testing-free-crafts=".count)) {
+            return .free(craftsRemaining: remaining)
+        }
+        if arguments.contains("--ui-testing-pro") {
+            return .pro(renewsOn: Date(timeIntervalSince1970: 1_800_000_000))
+        }
+        return .free(craftsRemaining: 5)
+    }
+
+    static var uiTestingFreeCraftsRemaining: Int {
+        if case .free(let remaining) = uiTestingEntitlementState { return remaining }
+        return 0
+    }
+}
+
+/// A StoreKit-free store so a UI test exercises the same entitlement path as release.
+private struct UITestingProStore: ProStore {
+    let state: ProEntitlementState
+
+    func loadProduct() async throws -> ProProduct {
+        ProProduct(
+            id: "com.craftberry.app.pro.monthly",
+            displayName: "Craftberry Pro",
+            displayPrice: "US$0.99",
+            isEligibleForIntroOffer: true
+        )
+    }
+
+    func purchase() async -> ProPurchaseResult { .cancelled }
+
+    func entitlement(freeCraftsRemaining: Int) async -> ProEntitlementState {
+        if case .free = state { return .free(craftsRemaining: freeCraftsRemaining) }
+        return state
+    }
+
+    func entitlementChanges() -> AsyncStream<Void> {
+        AsyncStream { $0.finish() }
+    }
+
+    func restore(freeCraftsRemaining: Int) async throws -> ProRestoreResult { .nothingToRestore }
+
+    func manageSubscriptions() async throws {}
+}
+#endif
 
 #if DEBUG
 private extension CreationViewModel {
@@ -405,7 +463,16 @@ private struct UITestingLLMClient: LLMClient {
                 identity: identity
             )
         }
-        return ProjectGeneration(outcome: .ready, message: "Ready", project: project)
+        return ProjectGeneration(outcome: .ready, message: "Ready", project: project, allowance: uiTestingAllowance)
+    }
+
+    /// Lets a UI test prove the counter follows the generation response.
+    private var uiTestingAllowance: GenerationAllowance? {
+        for argument in ProcessInfo.processInfo.arguments where argument.hasPrefix("--ui-testing-allowance=") {
+            guard let remaining = Int(argument.dropFirst("--ui-testing-allowance=".count)) else { continue }
+            return GenerationAllowance(freeCraftsRemaining: remaining, isPro: false)
+        }
+        return nil
     }
 
     private var fixedUITestingIdentity: AddOnProjectIdentity {

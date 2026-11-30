@@ -206,6 +206,29 @@ final class ProEntitlementServiceTests: XCTestCase {
         XCTAssertEqual(count, 1)
     }
 
+    // MARK: - Free allowance
+
+    func testGenerationAllowanceUpdatesTheFreeCount() async {
+        let store = FakeProStore()
+        let service = ProEntitlementService(store: store, freeCraftsRemaining: 5)
+
+        let state = await service.updateAllowance(freeCraftsRemaining: 3, isPro: false)
+
+        XCTAssertEqual(state, .free(craftsRemaining: 3))
+        let latest = await service.state
+        XCTAssertEqual(latest, .free(craftsRemaining: 3))
+    }
+
+    func testServerProFlagWinsUntilTheStoreReportsPro() async {
+        let store = FakeProStore()
+        let service = ProEntitlementService(store: store, freeCraftsRemaining: 0)
+
+        let state = await service.updateAllowance(freeCraftsRemaining: 0, isPro: true)
+
+        XCTAssertEqual(state, .pro(renewsOn: nil))
+        XCTAssertTrue(state.isPro)
+    }
+
     // MARK: - Helpers
 
     private static func product(

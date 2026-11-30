@@ -20,6 +20,19 @@ public enum ProEntitlementState: Equatable, Sendable {
             return false
         }
     }
+
+    /// Crafts the free allowance has left. Nil while Pro, because Pro has no limit.
+    public var freeCraftsRemaining: Int? {
+        switch self {
+        case .free(let remaining):
+            return max(0, remaining)
+        case .expired:
+            // A lapsed subscription puts the user back on the free tier with none left.
+            return 0
+        case .pro, .gracePeriod:
+            return nil
+        }
+    }
 }
 
 /// A StoreKit-free snapshot of the current subscription, resolved into an entitlement state.

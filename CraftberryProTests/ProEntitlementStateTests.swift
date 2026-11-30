@@ -71,4 +71,11 @@ final class ProEntitlementStateTests: XCTestCase {
         XCTAssertEqual(state, .free(craftsRemaining: 0))
         XCTAssertFalse(state.isPro)
     }
+
+    func testFreeCraftsRemainingIsOnlyDefinedBelowPro() {
+        XCTAssertEqual(ProEntitlementState.free(craftsRemaining: 4).freeCraftsRemaining, 4)
+        XCTAssertEqual(ProEntitlementState.expired.freeCraftsRemaining, 0)
+        XCTAssertNil(ProEntitlementState.pro(renewsOn: nil).freeCraftsRemaining)
+        XCTAssertNil(ProEntitlementState.gracePeriod(endsOn: now).freeCraftsRemaining)
+    }
 }

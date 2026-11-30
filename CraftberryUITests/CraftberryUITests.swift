@@ -266,6 +266,89 @@ final class CraftberryUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Done"].exists)
     }
 
+    func testFreshInstallShowsFiveOfFiveFreeCrafts() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+
+        XCTAssertTrue(waitForElement("craftberry.state.editing", in: app, timeout: 8))
+        let counter = app.staticTexts["craftberry.freeCrafts"]
+        XCTAssertTrue(counter.waitForExistence(timeout: 5))
+        XCTAssertEqual(counter.label, "5 of 5 free crafts left")
+        XCTAssertEqual(app.buttons["craftberry.proUpgrade"].label, "Try Pro free")
+        saveReleaseScreenshot("Craftberry home 5 of 5")
+
+        app.buttons["craftberry.settings"].tap()
+        XCTAssertTrue(waitForElement("craftberry.settingsPlan", in: app, timeout: 5))
+        XCTAssertEqual(app.staticTexts["craftberry.settingsPlan"].label, "Free plan")
+        XCTAssertEqual(app.staticTexts["craftberry.settingsCraftsUsed"].label, "0 of 5 free crafts used")
+        XCTAssertTrue(app.buttons["craftberry.settingsUpgrade"].exists)
+        saveReleaseScreenshot("Craftberry settings free plan")
+        app.buttons["Done"].tap()
+
+        XCTAssertTrue(counter.waitForExistence(timeout: 5))
+    }
+
+    func testExhaustedFreeCraftsShowsGoPro() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-free-crafts=0"]
+        app.launch()
+
+        XCTAssertTrue(waitForElement("craftberry.state.editing", in: app, timeout: 8))
+        let counter = app.staticTexts["craftberry.freeCrafts"]
+        XCTAssertTrue(counter.waitForExistence(timeout: 5))
+        XCTAssertEqual(counter.label, "No free crafts left")
+        XCTAssertEqual(app.buttons["craftberry.proUpgrade"].label, "Go Pro")
+        saveReleaseScreenshot("Craftberry home no free crafts")
+
+        app.buttons["craftberry.settings"].tap()
+        XCTAssertTrue(waitForElement("craftberry.settingsPlan", in: app, timeout: 5))
+        XCTAssertEqual(app.staticTexts["craftberry.settingsCraftsUsed"].label, "5 of 5 free crafts used")
+        XCTAssertEqual(app.buttons["craftberry.settingsUpgrade"].label, "Go Pro")
+        saveReleaseScreenshot("Craftberry settings no free crafts")
+    }
+
+    func testGenerationResponseUpdatesTheFreeCounter() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-allowance=3"]
+        app.launch()
+
+        XCTAssertTrue(waitForElement("craftberry.state.editing", in: app, timeout: 8))
+        XCTAssertEqual(app.staticTexts["craftberry.freeCrafts"].label, "5 of 5 free crafts left")
+
+        let prompt = app.textViews["craftberry.prompt"]
+        prompt.tap()
+        prompt.typeText("A cyan sword, 14 damage")
+        dismissKeyboardIfPresent(in: app)
+        app.buttons["craftberry.generate"].tap()
+        XCTAssertTrue(waitForElement("craftberry.state.ready", in: app, timeout: 10))
+        app.buttons["Start over"].tap()
+
+        let counter = app.staticTexts["craftberry.freeCrafts"]
+        XCTAssertTrue(counter.waitForExistence(timeout: 5))
+        XCTAssertEqual(counter.label, "3 of 5 free crafts left")
+    }
+
+    func testProSubscriberSeesNoCounter() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-pro"]
+        app.launch()
+
+        XCTAssertTrue(waitForElement("craftberry.state.editing", in: app, timeout: 8))
+        XCTAssertFalse(app.staticTexts["craftberry.freeCrafts"].exists)
+        XCTAssertTrue(app.staticTexts["Craftberry exports Bedrock add-ons and ready-to-play worlds"].exists)
+        saveReleaseScreenshot("Craftberry home Pro")
+
+        app.buttons["craftberry.settings"].tap()
+        XCTAssertTrue(waitForElement("craftberry.settingsPlan", in: app, timeout: 5))
+        XCTAssertEqual(app.staticTexts["craftberry.settingsPlan"].label, "Craftberry Pro")
+        saveReleaseScreenshot("Craftberry settings Pro")
+    }
+
     private func suggestionLabels(in app: XCUIApplication) -> [String] {
         (0..<3).compactMap { index in
             let button = app.buttons["craftberry.suggestion.\(index)"]

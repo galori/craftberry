@@ -1,8 +1,13 @@
 import Foundation
 
-public struct GenerationAllowance: Decodable, Equatable, Sendable {
+public struct GenerationAllowance: Codable, Equatable, Sendable {
     public let freeCraftsRemaining: Int
     public let isPro: Bool
+
+    public init(freeCraftsRemaining: Int, isPro: Bool) {
+        self.freeCraftsRemaining = freeCraftsRemaining
+        self.isPro = isPro
+    }
 }
 
 public struct BackendEntitlementClient: Sendable {
