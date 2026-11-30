@@ -728,9 +728,9 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
             entries.append(ZipArchiveEntry(path: "feature_rules/\(structure.id.rawValue)_rule.json", data: try BedrockDocumentEncoder.encode(ruleDocument)))
         }
         for biome in project.biomes.sorted(by: { $0.id.rawValue < $1.id.rawValue }) {
-            // shortcut: fixed replacement of plains/forest (target names carry no namespace per the
-            // replace_biomes reference), climate and height; only the surface varies. Widen when a
-            // second biome trait ships.
+            // shortcut: fixed replacement of plains/forest (targets are namespaced biome ids, as in
+            // Microsoft's crystal_caverns sample), climate and height; only the surface varies.
+            // Widen when a second biome trait ships.
             let document = BiomeDocument(
                 formatVersion: "1.26.30",
                 biome: .init(
@@ -740,7 +740,7 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
                         overworldHeight: .init(noiseType: "lowlands"),
                         replaceBiomes: .init(replacements: [.init(
                             dimension: "minecraft:overworld",
-                            targets: ["plains", "forest"],
+                            targets: ["minecraft:plains", "minecraft:forest"],
                             amount: 0.5,
                             noiseFrequencyScale: 25
                         )]),

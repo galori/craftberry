@@ -244,11 +244,13 @@ final class MinecraftStepExecutor {
             case nil:
                 baseline = .empty
             }
-            guard ocr.waitForChatText(candidates, baseline: baseline) else {
+            let chatCheck = ocr.waitForChatText(candidates, baseline: baseline)
+            guard chatCheck.matched else {
+                let observed = chatCheck.newestReply.map { " New chat text: \"\($0)\"." } ?? ""
                 // Keep the baseline on failure: the calibration controller can re-run this step, and
                 // the retry must stay scoped to the same command rather than fall back to the
                 // whole screen.
-                return .failure(step, reason: "OCR did not find '\(expected)' after \(step.name). Recalibrate this step if Minecraft's UI changed.")
+                return .failure(step, reason: "OCR did not find '\(expected)' after \(step.name).\(observed) Recalibrate this step if Minecraft's UI changed.")
             }
             pendingChatBaseline = nil
             return .success(step)

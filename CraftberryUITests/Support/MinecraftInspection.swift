@@ -159,6 +159,14 @@ struct MinecraftOCRInspector {
         return nil
     }
 
+    /// What a chat assertion saw. `newestReply` is the newest text that appeared after the
+    /// command, kept so a miss can quote Minecraft's actual answer instead of only complaining
+    /// that OCR did not find the expected phrase.
+    struct ChatTextResult {
+        let matched: Bool
+        let newestReply: String?
+    }
+
     /// Waits for `expected` to appear in text that is new since `baseline`.
     ///
     /// Each attempt takes a fresh screenshot and re-runs OCR; nothing is cached between attempts.
@@ -170,11 +178,12 @@ struct MinecraftOCRInspector {
         _ expected: [String],
         baseline: ChatBaseline,
         timeout: TimeInterval = chatTextBudget
-    ) -> Bool {
-        guard !expected.isEmpty else { return true }
+    ) -> ChatTextResult {
+        guard !expected.isEmpty else { return ChatTextResult(matched: true, newestReply: nil) }
         let deadline = Date().addingTimeInterval(timeout)
         var previousMatch: (orientation: CGImagePropertyOrientation, bottom: CGFloat)?
         var attempts: [String] = []
+        var newestReply: String?
 
         repeat {
             guard let image = XCUIScreen.main.screenshot().image.cgImage else {
@@ -192,6 +201,10 @@ struct MinecraftOCRInspector {
             for orientation in order {
                 let lines = recognizedOCRLineStates(in: image, orientation: orientation)
                 attemptText.append("\(orientationLabel(orientation)):\n" + lines.map(\.text).joined(separator: "\n"))
+                if newestReply == nil,
+                   let reply = Self.newestLines(in: lines, baseline: baseline.linesByOrientation[orientation] ?? []) {
+                    newestReply = reply
+                }
                 if let found = MinecraftChatMatching.newestMatch(
                     for: expected,
                     in: lines,
@@ -205,7 +218,7 @@ struct MinecraftOCRInspector {
             attempts.append(attemptText.joined(separator: "\n"))
 
             if let match, let previousMatch, previousMatch.orientation == match.orientation {
-                return true
+                return ChatTextResult(matched: true, newestReply: newestReply)
             }
             previousMatch = match
             usleep(150_000)
@@ -215,7 +228,16 @@ struct MinecraftOCRInspector {
         for (index, attempt) in attempts.enumerated() {
             print("[MinecraftE2E] chat OCR attempt \(index + 1)/\(attempts.count) for '\(wanted)':\n\(String(attempt.prefix(2_000)))")
         }
-        return false
+        return ChatTextResult(matched: false, newestReply: newestReply)
+    }
+
+    /// The bottom-most lines that were not on screen before the command, joined for a failure
+    /// reason. Diagnostic only: it never widens what the assertion accepts.
+    private static func newestLines(in lines: [MinecraftOCRLine], baseline: [MinecraftOCRLine]) -> String? {
+        let before = Set(baseline.map(\.text))
+        let added = lines.filter { !before.contains($0.text) }.suffix(6)
+        guard !added.isEmpty else { return nil }
+        return String(added.map(\.text).joined(separator: " ").prefix(400))
     }
 
     private func orientationLabel(_ orientation: CGImagePropertyOrientation) -> String {

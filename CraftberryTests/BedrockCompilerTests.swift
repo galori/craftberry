@@ -1222,7 +1222,11 @@ final class BedrockCompilerTests: XCTestCase {
         let replacements = try XCTUnwrap((components["minecraft:replace_biomes"] as? [String: Any])?["replacements"] as? [[String: Any]])
         XCTAssertEqual(replacements.count, 1)
         XCTAssertEqual(replacements[0]["dimension"] as? String, "minecraft:overworld")
-        XCTAssertEqual(replacements[0]["targets"] as? [String], ["plains", "forest"])
+        let targets = try XCTUnwrap(replacements[0]["targets"] as? [String])
+        XCTAssertEqual(targets, ["minecraft:plains", "minecraft:forest"])
+        // Bare names do not resolve in the biome registry (Content Log: "No biome found with name:
+        // 'plains'"), and the whole biome document is then dropped. Keep every target namespaced.
+        XCTAssertTrue(targets.allSatisfy { $0.contains(":") }, "Every replace_biomes target must be a namespaced biome id: \(targets)")
         XCTAssertEqual(replacements[0]["amount"] as? Double, 0.5)
         XCTAssertEqual(replacements[0]["noise_frequency_scale"] as? Double, 25)
         let builder = try XCTUnwrap((components["minecraft:surface_builder"] as? [String: Any])?["builder"] as? [String: Any])
