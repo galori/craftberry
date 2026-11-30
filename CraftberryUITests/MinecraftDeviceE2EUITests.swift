@@ -220,7 +220,11 @@ extension MinecraftE2EScenario {
                         .init(searchText: "redstone", resultColumn: 4, destinations: [.topLeft, .topCenter, .middleLeft, .middleCenter])
                     ],
                     beforePickupVerification: nil,
-                    afterPickupVerification: .text("Redstone Ingot"),
+                    // "Ingot", not "Redstone": Vision reads the pixel font's capital R as "F".
+                    // Run 46386631215 caught the crafted ingot's tooltip twice in all four
+                    // orientations and read it as "Fiedstone Ingot" every time, so a full-name
+                    // assert can never match. The word still fails a craft that produced nothing.
+                    afterPickupVerification: .text("Ingot"),
                     outputDestination: firstCraftSlot,
                     shouldResetTableAfterPickup: true
                 ),
