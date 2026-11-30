@@ -183,6 +183,16 @@ public struct EnchantmentTrait: Codable, Equatable, Sendable {
     public init(value: Int) { self.value = value }
 }
 
+public struct PotionTrait: Codable, Equatable, Sendable {
+    public let deliveryType: String
+    public let effectType: String
+
+    public init(deliveryType: String, effectType: String) {
+        self.deliveryType = deliveryType
+        self.effectType = effectType
+    }
+}
+
 public struct EntityPlacerTrait: Codable, Equatable, Sendable {
     public let entityID: ContentID
 
@@ -202,6 +212,7 @@ public struct ItemTraits: Codable, Equatable, Sendable {
     public let enchantment: EnchantmentTrait?
     public let entityPlacer: EntityPlacerTrait?
     public let musicRecord: MusicRecordTrait?
+    public let potion: PotionTrait?
 
     public init(
         combat: CombatTrait? = nil,
@@ -213,7 +224,8 @@ public struct ItemTraits: Codable, Equatable, Sendable {
         fuel: FuelTrait? = nil,
         enchantment: EnchantmentTrait? = nil,
         entityPlacer: EntityPlacerTrait? = nil,
-        musicRecord: MusicRecordTrait? = nil
+        musicRecord: MusicRecordTrait? = nil,
+        potion: PotionTrait? = nil
     ) {
         self.combat = combat
         self.durability = durability
@@ -225,6 +237,7 @@ public struct ItemTraits: Codable, Equatable, Sendable {
         self.enchantment = enchantment
         self.entityPlacer = entityPlacer
         self.musicRecord = musicRecord
+        self.potion = potion
     }
 }
 
@@ -1500,8 +1513,12 @@ extension AddOnProject {
         let stem = BedrockIdentifier.make(displayName: material, suffix: identity.contentSuffix).pathComponent
         let ingotID = ContentID("\(stem)_ingot")
         let elixirID = ContentID("\(stem)_elixir")
+        // The elixir is a potion item so the brewing stand's bottle slots accept it.
+        // Values are from the pinned potion delivery/effect documents.
+        let elixirPotionDeliveryType = "Consume"
+        let elixirPotionEffectType = "minecraft:awkward"
         let ingot = ItemDefinition(id: ingotID, displayName: "\(material) Ingot", menuCategory: .items, menuGroup: nil, traits: ItemTraits(), visualResourceID: ingotID)
-        let elixir = ItemDefinition(id: elixirID, displayName: "\(material) Elixir", menuCategory: .items, menuGroup: nil, traits: ItemTraits(maximumStackSize: 16), visualResourceID: elixirID)
+        let elixir = ItemDefinition(id: elixirID, displayName: "\(material) Elixir", menuCategory: .items, menuGroup: nil, traits: ItemTraits(maximumStackSize: 1, potion: PotionTrait(deliveryType: elixirPotionDeliveryType, effectType: elixirPotionEffectType)), visualResourceID: elixirID)
         let ingotRecipe = ShapelessRecipeDefinition(id: ContentID("\(stem)_ingot_recipe"), tags: ["crafting_table"], ingredients: Array(repeating: .vanilla(sourceItem), count: sourceCount), result: RecipeResult(item: .generated(ingotID), count: 1), unlock: [.vanilla(sourceItem)])
         let brewingMixRecipe = BrewingMixRecipeDefinition(
             id: ContentID("\(stem)_elixir_brewing_mix_recipe"),

@@ -534,6 +534,9 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
                                     ? MusicRecordAudioRenderer.soundEventIdentifier(for: item.id)
                                     : nil
                             )
+                        },
+                        potion: item.traits.potion.map {
+                            ItemDocument.Potion(deliveryType: $0.deliveryType, effectType: $0.effectType)
                         }
                     )
                 )

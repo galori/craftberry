@@ -200,6 +200,17 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertTrue(behavior.contains { $0.path == "items/azure_a1b2c3_ingot.json" })
         XCTAssertTrue(behavior.contains { $0.path == "items/azure_a1b2c3_elixir.json" })
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_ingot_recipe.json" })
+
+        // The elixir must be a potion item, or the brewing stand refuses it and the
+        // container recipe can never be supplied. Values are from the pinned potion
+        // delivery/effect documents (Consume, minecraft:awkward).
+        let elixirItem = try json(named: "items/azure_a1b2c3_elixir.json", in: behavior)
+        let elixirBody = try XCTUnwrap(elixirItem["minecraft:item"] as? [String: Any])
+        let elixirComponents = try XCTUnwrap(elixirBody["components"] as? [String: Any])
+        let potion = try XCTUnwrap(elixirComponents["minecraft:potion"] as? [String: Any])
+        XCTAssertEqual(potion["potion_delivery_type"] as? String, "Consume")
+        XCTAssertEqual(potion["potion_effect_type"] as? String, "minecraft:awkward")
+        XCTAssertEqual(elixirComponents["minecraft:max_stack_size"] as? Int, 1)
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_elixir_brewing_mix_recipe.json" })
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_elixir_brewing_container_recipe.json" })
 
