@@ -1143,6 +1143,103 @@ final class MinecraftE2ESupportTests: XCTestCase {
         return try JSONDecoder().decode(MinecraftE2EConfiguration.self, from: Data(contentsOf: url))
     }
 
+    // MARK: - Reusable world title matching
+
+    func testWorldReusePrefersTheExactTitleOverANearMissListedFirst() {
+        // Run 46339932577's world list: the leftover world was listed above the exact one.
+        let page = """
+        PLAY
+        Worlds
+        Create new world
+        Craftberry Brewing E2E
+        craftberry test
+        11/28/26
+        """
+
+        XCTAssertEqual(MinecraftWorldTitleMatcher.decide(pages: [page]), .reuse)
+        XCTAssertTrue(MinecraftWorldTitleMatcher.hasExactMatch(in: page))
+        XCTAssertEqual(MinecraftWorldTitleMatcher.nearMisses(in: page), ["craftberry brewing e2e"])
+    }
+
+    func testWorldReuseRefusesToOpenALeftoverWorldWhenTheExactTitleIsAbsent() {
+        let page = "PLAY\nWorlds\nCraftberry Brewing E2E\nCraftberry Brewing E2E"
+
+        XCTAssertEqual(
+            MinecraftWorldTitleMatcher.decide(pages: [page]),
+            .unexpectedTitles(expected: "craftberry test", found: ["craftberry brewing e2e"]),
+            "A look-alike world must be reported, never opened."
+        )
+    }
+
+    func testWorldReuseCreatesWhenNoCraftberryWorldIsListed() {
+        XCTAssertEqual(MinecraftWorldTitleMatcher.decide(pages: ["PLAY\nWorlds\nAzure (Survival)"]), .create)
+        XCTAssertEqual(MinecraftWorldTitleMatcher.decide(pages: ["", "PLAY\nWorlds"]), .create)
+        XCTAssertEqual(MinecraftWorldTitleMatcher.nearMisses(in: "PLAY\nWorlds"), [])
+    }
+
+    func testExactWorldTitleMatchIgnoresCaseAndSpacingOnly() {
+        XCTAssertTrue(MinecraftWorldTitleMatcher.hasExactMatch(in: "Craftberry   TEST"))
+        XCTAssertTrue(MinecraftWorldTitleMatcher.hasExactMatch(in: "  craftberry test  "))
+        XCTAssertFalse(MinecraftWorldTitleMatcher.hasExactMatch(in: "craftberry test two"))
+        XCTAssertFalse(MinecraftWorldTitleMatcher.hasExactMatch(in: "craftberry brewing e2e"))
+    }
+
+    // MARK: - First-run welcome dialog timing
+
+    func testWelcomeDialogWatchCatchesADialogThatAppearsAfterTheOldTwoSecondWindow() {
+        // The old check was an 8s sleep plus a 2s wait, and run 46339510291 saw the dialog at ~13s.
+        var elapsed: TimeInterval = 0
+        var reads = 0
+        let observation = MinecraftWelcomeDialogWatch.await(
+            timeout: 22,
+            pollInterval: 1,
+            now: { elapsed },
+            sleep: { elapsed += $0 },
+            readScreen: {
+                defer { reads += 1 }
+                return reads < 13 ? "" : "Welcome to Minecraft!\nSign in\nMaybe later"
+            }
+        )
+
+        XCTAssertEqual(observation, .welcomeDialog)
+        XCTAssertGreaterThan(elapsed, 2, "A 2s window misses a dialog that appears this late.")
+        XCTAssertLessThan(elapsed, 22, "The dialog must be picked up before the whole window passes.")
+    }
+
+    func testWelcomeDialogWatchReturnsAtOnceWhenTheWorldListIsUp() {
+        // Passing runs have no dialog: the wait must cost one screen read, not the whole window.
+        var elapsed: TimeInterval = 0
+        var reads = 0
+        let observation = MinecraftWelcomeDialogWatch.await(
+            timeout: 22,
+            pollInterval: 1,
+            now: { elapsed },
+            sleep: { elapsed += $0 },
+            readScreen: {
+                reads += 1
+                return "PLAY\nWorlds\nCreate new world\ncraftberry test"
+            }
+        )
+
+        XCTAssertEqual(observation, .worldList)
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(elapsed, 0)
+    }
+
+    func testWelcomeDialogWatchSpendsTheWholeWindowOnlyOnAnUnclearScreen() {
+        var elapsed: TimeInterval = 0
+        let observation = MinecraftWelcomeDialogWatch.await(
+            timeout: 22,
+            pollInterval: 1,
+            now: { elapsed },
+            sleep: { elapsed += $0 },
+            readScreen: { "PLAY\nLoading" }
+        )
+
+        XCTAssertEqual(observation, .unclear)
+        XCTAssertGreaterThanOrEqual(elapsed, 22)
+    }
+
     private func syntheticImage(redCluster: Bool) throws -> CGImage {
         // The blob sits where a .left (90° CCW) normalization moves it into
         // the 0.2...0.3 expectation window, mirroring a portrait device
