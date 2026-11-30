@@ -159,6 +159,18 @@ struct MinecraftOCRInspector {
         return nil
     }
 
+    /// What a chat assertion saw. `newestReply` is the newest text that appeared after the
+    /// command, kept so a miss can quote Minecraft's actual answer instead of only complaining
+    /// that OCR did not find the expected phrase.
+    struct ChatTextResult {
+        let matched: Bool
+        let newestReply: String?
+        /// The matched reply and the lines below it (the locate coordinates live there). The
+        /// locate step reads its position from here, so it needs no second OCR pass after the
+        /// chat line fades.
+        let recognizedText: String?
+    }
+
     /// Waits for `expected` to appear in text that is new since `baseline`.
     ///
     /// Each attempt takes a fresh screenshot and re-runs OCR; nothing is cached between attempts.
@@ -170,11 +182,13 @@ struct MinecraftOCRInspector {
         _ expected: [String],
         baseline: ChatBaseline,
         timeout: TimeInterval = chatTextBudget
-    ) -> Bool {
-        guard !expected.isEmpty else { return true }
+    ) -> ChatTextResult {
+        guard !expected.isEmpty else { return ChatTextResult(matched: true, newestReply: nil, recognizedText: nil) }
         let deadline = Date().addingTimeInterval(timeout)
         var previousMatch: (orientation: CGImagePropertyOrientation, bottom: CGFloat)?
         var attempts: [String] = []
+        var newestReply: String?
+        var matchedLinesText: String?
 
         repeat {
             guard let image = XCUIScreen.main.screenshot().image.cgImage else {
@@ -192,6 +206,10 @@ struct MinecraftOCRInspector {
             for orientation in order {
                 let lines = recognizedOCRLineStates(in: image, orientation: orientation)
                 attemptText.append("\(orientationLabel(orientation)):\n" + lines.map(\.text).joined(separator: "\n"))
+                if newestReply == nil,
+                   let reply = Self.newestLines(in: lines, baseline: baseline.linesByOrientation[orientation] ?? []) {
+                    newestReply = reply
+                }
                 if let found = MinecraftChatMatching.newestMatch(
                     for: expected,
                     in: lines,
@@ -199,13 +217,19 @@ struct MinecraftOCRInspector {
                     baselineExpired: baselineExpired
                 ) {
                     match = (orientation, found.bottom)
+                    // From the matched reply to the bottom of the screen: that keeps the reply's
+                    // following lines (the coordinates) and drops older chat above it.
+                    if let last = lines.lastIndex(where: { $0.bottom == found.bottom }) {
+                        let start = max(lines.startIndex, last - found.lineCount + 1)
+                        matchedLinesText = lines[start...].map(\.text).joined(separator: "\n")
+                    }
                     break
                 }
             }
             attempts.append(attemptText.joined(separator: "\n"))
 
             if let match, let previousMatch, previousMatch.orientation == match.orientation {
-                return true
+                return ChatTextResult(matched: true, newestReply: newestReply, recognizedText: matchedLinesText)
             }
             previousMatch = match
             usleep(150_000)
@@ -215,7 +239,50 @@ struct MinecraftOCRInspector {
         for (index, attempt) in attempts.enumerated() {
             print("[MinecraftE2E] chat OCR attempt \(index + 1)/\(attempts.count) for '\(wanted)':\n\(String(attempt.prefix(2_000)))")
         }
-        return false
+        return ChatTextResult(matched: false, newestReply: newestReply, recognizedText: nil)
+    }
+
+    /// Waits for a locate reply below `baseline` and returns the newest text that reports a
+    /// distance. The reply must read the same distance twice, so a half-drawn number is not used.
+    func waitForLocateReply(baseline: ChatBaseline, timeout: TimeInterval = chatTextBudget) -> String? {
+        let deadline = Date().addingTimeInterval(timeout)
+        var previous: (text: String, distance: Int)?
+        repeat {
+            guard let image = XCUIScreen.main.screenshot().image.cgImage else {
+                usleep(150_000)
+                continue
+            }
+            let expired = Self.baselineHasExpired(baseline)
+            var found: (text: String, distance: Int)?
+            for orientation in orientations {
+                let lines = recognizedOCRLineStates(in: image, orientation: orientation)
+                let baselineLines = baseline.linesByOrientation[orientation] ?? []
+                let baselineBottom = baselineLines.map(\.bottom).max()
+                let newLines = lines.filter { line in
+                    if expired { return true }
+                    guard let baselineBottom else { return true }
+                    return line.bottom > baselineBottom + MinecraftChatMatching.baselineTolerance
+                }
+                let text = newLines.map(\.text).joined(separator: " ")
+                if let distance = MinecraftLocateOutput.distance(in: text) {
+                    found = (text, distance)
+                    break
+                }
+            }
+            if let found, found.distance == previous?.distance { return found.text }
+            previous = found
+            usleep(150_000)
+        } while Date() < deadline
+        return nil
+    }
+
+    /// The bottom-most lines that were not on screen before the command, joined for a failure
+    /// reason. Diagnostic only: it never widens what the assertion accepts.
+    private static func newestLines(in lines: [MinecraftOCRLine], baseline: [MinecraftOCRLine]) -> String? {
+        let before = Set(baseline.map(\.text))
+        let added = lines.filter { !before.contains($0.text) }.suffix(6)
+        guard !added.isEmpty else { return nil }
+        return String(added.map(\.text).joined(separator: " ").prefix(400))
     }
 
     private func orientationLabel(_ orientation: CGImagePropertyOrientation) -> String {
@@ -400,6 +467,7 @@ struct MinecraftPixelInspector {
             yRange: yRange,
             cyan: isCyan(expectation),
             itemContrast: isItemContrast(expectation),
+            redSand: isRedSand(expectation),
             brown: isBrown(expectation)
         )
     }
@@ -421,6 +489,7 @@ struct MinecraftPixelInspector {
                     yRange: yRange,
                     cyan: cyan,
                     itemContrast: isItemContrast(expectation),
+                    redSand: isRedSand(expectation),
                     brown: brown
                 )
             }
@@ -429,6 +498,11 @@ struct MinecraftPixelInspector {
 
     private func isCyan(_ expectation: MinecraftPixelExpectation) -> Bool {
         if case .cyanCluster = expectation { return true }
+        return false
+    }
+
+    private func isRedSand(_ expectation: MinecraftPixelExpectation) -> Bool {
+        if case .redSandCluster = expectation { return true }
         return false
     }
 
@@ -456,7 +530,7 @@ struct MinecraftPixelInspector {
 
     private func decide(count: Int, for expectation: MinecraftPixelExpectation) -> Bool {
         switch expectation {
-        case .redstonePickaxeOutput, .redCluster, .cyanCluster, .itemContrastCluster, .brownCluster:
+        case .redstonePickaxeOutput, .redCluster, .cyanCluster, .redSandCluster, .itemContrastCluster, .brownCluster:
             return count >= minimumCount(for: expectation)
         case .redAbsent, .itemContrastAbsent, .brownAbsent:
             return count <= maximumCount(for: expectation)
@@ -488,6 +562,8 @@ struct MinecraftPixelInspector {
             return (xRange, yRange)
         case .cyanCluster(let xRange, let yRange, _):
             return (xRange, yRange)
+        case .redSandCluster(let xRange, let yRange, _):
+            return (xRange, yRange)
         case .itemContrastCluster(let xRange, let yRange, _):
             return (xRange, yRange)
         case .itemContrastAbsent(let xRange, let yRange, _):
@@ -507,6 +583,8 @@ struct MinecraftPixelInspector {
             return minimumCount
         case .cyanCluster(_, _, let minimumCount):
             return minimumCount
+        case .redSandCluster(_, _, let minimumCount):
+            return minimumCount
         case .itemContrastCluster(_, _, let minimumCount):
             return minimumCount
         case .brownCluster(_, _, let minimumCount):
@@ -524,6 +602,8 @@ struct MinecraftPixelInspector {
             return Int.max
         case .cyanCluster:
             return Int.max
+        case .redSandCluster:
+            return Int.max
         case .itemContrastCluster:
             return Int.max
         case .brownCluster:
@@ -538,6 +618,12 @@ struct MinecraftPixelInspector {
         return CIContext().createCGImage(ciImage, from: ciImage.extent)
     }
 
+    /// Red sand's top face reads orange-red with almost no blue. Dirt, grass and logs fail the
+    /// red-to-green ratio, so a plains or forest surface does not count.
+    static func isRedSand(red: Int, green: Int, blue: Int) -> Bool {
+        red > 110 && red * 10 > green * 16 && green > blue * 2
+    }
+
     private func redPixelCount(in image: CGImage, xRange: ClosedRange<CGFloat>, yRange: ClosedRange<CGFloat>) -> Int {
         pixelCount(in: image, xRange: xRange, yRange: yRange, cyan: false, itemContrast: false, brown: false)
     }
@@ -549,6 +635,7 @@ struct MinecraftPixelInspector {
         yRange: ClosedRange<CGFloat>,
         cyan: Bool,
         itemContrast: Bool,
+        redSand: Bool = false,
         brown: Bool
     ) -> Int {
         let width = image.width
@@ -574,7 +661,9 @@ struct MinecraftPixelInspector {
                 let red = Int(pixels[offset])
                 let green = Int(pixels[offset + 1])
                 let blue = Int(pixels[offset + 2])
-                if itemContrast {
+                if redSand {
+                    if Self.isRedSand(red: red, green: green, blue: blue) { matchedPixels += 1 }
+                } else if itemContrast {
                     let brightest = max(red, green, blue)
                     let darkest = min(red, green, blue)
                     if brightest > 205 || darkest < 72 { matchedPixels += 1 }

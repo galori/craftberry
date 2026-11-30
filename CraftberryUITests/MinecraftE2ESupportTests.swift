@@ -137,6 +137,149 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertTrue(commands.contains("/playsound craftberry.redstone_fueltest_creature.effect @s"))
     }
 
+    func testBiomeAcceptanceScenarioLocatesThenVisitsThenChecksDistance() throws {
+        let scenario = MinecraftE2EScenario.customBiome
+        let names = scenario.postCraftingSteps.map(\.name)
+        let locate = try XCTUnwrap(names.firstIndex { $0.contains("Locate the generated biome") })
+        let identity = try XCTUnwrap(names.firstIndex { $0.contains("located biome identity") })
+        let teleport = try XCTUnwrap(names.firstIndex { $0.contains("Teleport above the located biome") })
+        let locateAgain = try XCTUnwrap(names.firstIndex { $0.contains("Locate the biome from the landing position") })
+        let distance = try XCTUnwrap(names.firstIndex { $0.contains("Hop to the biome until within 50 blocks") })
+        XCTAssertLessThan(locate, identity)
+        XCTAssertLessThan(identity, teleport)
+        XCTAssertLessThan(teleport, locateAgain)
+        // The landing step must not re-assert the id: OCR cannot read it at this font size.
+        XCTAssertEqual(locateAgain + 1, distance)
+        XCTAssertEqual(scenario.craftingPlan.recipes.count, 0)
+        guard case .chatCommand(let command) = scenario.postCraftingSteps[locate].action else { return XCTFail("Expected a locate command") }
+        XCTAssertEqual(command, "/locate biome craftberry:crimson_dunes_fueltest_biome")
+        XCTAssertEqual(command, command.lowercased())
+        guard case .chatCommand(let secondCommand) = scenario.postCraftingSteps[locateAgain].action else { return XCTFail("Expected a second locate command") }
+        XCTAssertEqual(secondCommand, command)
+        XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .teleportToLocatedBiome })
+        XCTAssertTrue(
+            scenario.postCraftingSteps.contains {
+                $0.action == .visitLocatedBiome(locateCommand: command, maximumBlocks: 50, maximumHops: 3)
+            }
+        )
+        XCTAssertFalse(
+            scenario.postCraftingSteps.contains { if case .assertPixels = $0.action { return true } else { return false } },
+            "The landing proof is the game's locate distance, not the shade of the ground."
+        )
+    }
+
+    func testLocateOutputParsesTheReplyDistance() {
+        XCTAssertEqual(MinecraftLocateOutput.distance(in: "The nearest craftberry:x is at block -1596, 63, -1537 (2353 blocks away)"), 2353)
+        XCTAssertEqual(MinecraftLocateOutput.distance(in: "The nearest x is at block 1, 63, 2 (1 block away)"), 1)
+        XCTAssertEqual(MinecraftLocateOutput.distance(in: "The nearest x is at block 1, 63, 2 (12 blocks\naway"), 12)
+        XCTAssertNil(MinecraftLocateOutput.distance(in: "Could not find a biome of type x within reasonable distance"))
+    }
+
+    /// Run 46476046414: OCR put angle quotes around the distance instead of parentheses. The words
+    /// and integers are the same, so the delimiter must not matter.
+    func testCoordinatesIgnoreTheDelimitersOCRChooses() {
+        let angle = "The nearest craftberryorinson_- dunes_fueltest_bione is at block -1692, 68, -1697 ‹186 blocks away»"
+        XCTAssertEqual(MinecraftLocateOutput.coordinates(in: angle)?.x, -1692)
+        XCTAssertEqual(MinecraftLocateOutput.coordinates(in: angle)?.z, -1697)
+        XCTAssertEqual(MinecraftLocateOutput.distance(in: angle), 186)
+
+        // Run 46409653280: the earlier reply's "(" before the distance, with no closing bracket.
+        let earlier = "The nearest craftberry:x is at block -1596, 63, -1537 (2353 blocks away"
+        XCTAssertEqual(MinecraftLocateOutput.coordinates(in: earlier)?.x, -1596)
+        XCTAssertEqual(MinecraftLocateOutput.coordinates(in: earlier)?.z, -1537)
+        XCTAssertEqual(MinecraftLocateOutput.distance(in: earlier), 2353)
+
+        // OCR wrapped "away" onto its own line.
+        let wrapped = "The nearest craftberry:x is at block -1596, 63, -1537 (2353 blocks\naway"
+        XCTAssertEqual(MinecraftLocateOutput.coordinates(in: wrapped)?.z, -1537)
+        XCTAssertEqual(MinecraftLocateOutput.distance(in: wrapped), 2353)
+    }
+
+    /// Run 46467891422: at the landing font size OCR read the id as
+    /// "craftberryorinson_- dunes_fueltest_bione". The landing proof is the position and distance.
+    func testLandingReplyWithAGarbledIDStillYieldsPositionAndDistance() {
+        let reply = "The nearest craftberryorinson_- dunes_fueltest_bione is at block -1692, 68, -1697 (186 blocks away)"
+        XCTAssertEqual(MinecraftLocateOutput.distance(in: reply), 186)
+        let position = MinecraftLocateOutput.coordinates(in: reply)
+        XCTAssertEqual(position?.x, -1692)
+        XCTAssertEqual(position?.z, -1697)
+    }
+
+    /// An error reply has neither a position nor a distance, so it can never pass the landing step.
+    func testAnErrorReplyHasNoPositionOrDistance() {
+        let reply = "Could not find a biome of type craftberry:crimson_dunes_fueltest_biome within reasonable distance"
+        XCTAssertNil(MinecraftLocateOutput.distance(in: reply))
+        XCTAssertNil(MinecraftLocateOutput.coordinates(in: reply))
+    }
+
+    func testBiomeVisitConvergesInOneHop() {
+        XCTAssertEqual(visitDecision(distance: 186, previous: nil, hops: 0), .hop(nextHop: 1))
+        XCTAssertEqual(visitDecision(distance: 12, previous: 186, hops: 1), .arrived(distance: 12))
+    }
+
+    func testBiomeVisitFailsAfterThreeHopsWhenStillFar() {
+        XCTAssertEqual(visitDecision(distance: 2353, previous: nil, hops: 0), .hop(nextHop: 1))
+        XCTAssertEqual(visitDecision(distance: 2100, previous: 2353, hops: 1), .hop(nextHop: 2))
+        XCTAssertEqual(visitDecision(distance: 1900, previous: 2100, hops: 2), .hop(nextHop: 3))
+        XCTAssertEqual(visitDecision(distance: 1800, previous: 1900, hops: 3), .exhausted(hops: 3, distance: 1800))
+    }
+
+    func testABiomeVisitHopThatDoesNotReduceTheDistanceFails() {
+        XCTAssertEqual(visitDecision(distance: 2353, previous: nil, hops: 0), .hop(nextHop: 1))
+        XCTAssertEqual(
+            visitDecision(distance: 2353, previous: 2353, hops: 1),
+            .noProgress(hop: 1, previousDistance: 2353, distance: 2353)
+        )
+        XCTAssertEqual(
+            visitDecision(distance: 2400, previous: 2353, hops: 1),
+            .noProgress(hop: 1, previousDistance: 2353, distance: 2400)
+        )
+    }
+
+    private func visitDecision(distance: Int, previous: Int?, hops: Int) -> MinecraftBiomeVisitDecision {
+        MinecraftBiomeVisit.decide(
+            distance: distance,
+            previousDistance: previous,
+            hopsTaken: hops,
+            maximumBlocks: 50,
+            maximumHops: 3
+        )
+    }
+
+    func testLocateOutputParsesBedrockCoordinates() {
+        // Live reply from run 46434064017: the position is not parenthesised and follows "block".
+        let live = MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at block -1596, 63, -1537 (2353 blocks away")
+        XCTAssertEqual(live?.x, -1596)
+        XCTAssertEqual(live?.z, -1537)
+        // Mixed signs must keep each sign on its own axis.
+        let mixed = MinecraftLocateOutput.coordinates(in: "The nearest x is at block -1596, -63, 1537 (2353 blocks away)")
+        XCTAssertEqual(mixed?.x, -1596)
+        XCTAssertEqual(mixed?.z, 1537)
+        // The older parenthesised shape still parses.
+        let old = MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at (-1234, ~, 567) (1300 blocks away)")
+        XCTAssertEqual(old?.x, -1234)
+        XCTAssertEqual(old?.z, 567)
+        let withY = MinecraftLocateOutput.coordinates(in: "The nearest x is at (10, 64, -20) (30 blocks away)")
+        XCTAssertEqual(withY?.x, 10)
+        XCTAssertEqual(withY?.z, -20)
+        XCTAssertNil(MinecraftLocateOutput.coordinates(in: "Could not find a biome of type x within reasonable distance"))
+        // The coordinate group's closing paren is missing. Punctuation is ignored, and z is the
+        // third field's integer (567), never the distance (1300).
+        let missingParen = MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at (-1234, ~, 567 (1300 blocks away)")
+        XCTAssertEqual(missingParen?.x, -1234)
+        XCTAssertEqual(missingParen?.z, 567)
+        // A reply with no position must fail loudly instead of inventing one.
+        XCTAssertNil(MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at block soon"))
+        XCTAssertNil(MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at block 12, 63 (2 blocks away)"))
+    }
+
+    func testRedSandPixelRuleMatchesRedSandButNotDirtOrGrass() {
+        XCTAssertTrue(MinecraftPixelInspector.isRedSand(red: 190, green: 102, blue: 32))
+        XCTAssertTrue(MinecraftPixelInspector.isRedSand(red: 133, green: 71, blue: 22))
+        XCTAssertFalse(MinecraftPixelInspector.isRedSand(red: 134, green: 96, blue: 67))
+        XCTAssertFalse(MinecraftPixelInspector.isRedSand(red: 95, green: 159, blue: 53))
+    }
+
     func testMechanicAcceptanceScenarioUsesCharmAndObservesEffectAndExpiry() throws {
         let scenario = MinecraftE2EScenario.redstoneMechanicSet
 

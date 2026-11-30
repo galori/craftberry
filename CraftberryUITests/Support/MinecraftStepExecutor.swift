@@ -95,6 +95,10 @@ final class MinecraftStepExecutor {
 
     private var pendingChatBaseline: PendingChatBaseline?
 
+    /// The screen text the last successful chat assertion matched. The locate step reads its
+    /// coordinates from here; a second OCR pass can miss the reply once the chat line fades.
+    private var matchedChatText: String?
+
     init(
         commandKeyboard: MinecraftCommandKeyboard = MinecraftCommandKeyboard(),
         ocr: MinecraftOCRInspector = MinecraftOCRInspector(),
@@ -244,13 +248,16 @@ final class MinecraftStepExecutor {
             case nil:
                 baseline = .empty
             }
-            guard ocr.waitForChatText(candidates, baseline: baseline) else {
+            let chatCheck = ocr.waitForChatText(candidates, baseline: baseline)
+            guard chatCheck.matched else {
+                let observed = chatCheck.newestReply.map { " New chat text: \"\($0)\"." } ?? ""
                 // Keep the baseline on failure: the calibration controller can re-run this step, and
                 // the retry must stay scoped to the same command rather than fall back to the
                 // whole screen.
-                return .failure(step, reason: "OCR did not find '\(expected)' after \(step.name). Recalibrate this step if Minecraft's UI changed.")
+                return .failure(step, reason: "OCR did not find '\(expected)' after \(step.name).\(observed) Recalibrate this step if Minecraft's UI changed.")
             }
             pendingChatBaseline = nil
+            matchedChatText = chatCheck.recognizedText
             return .success(step)
         case .assertPixels(let expectation):
             let count = pixels.count(expectation) ?? -1
@@ -338,12 +345,93 @@ final class MinecraftStepExecutor {
                 return .failure(step, reason: "The expected pixel cluster was not visible after \(step.name) (matched=\(finalCount)).")
             }
             return .success(step)
+        case .teleportToLocatedBiome:
+            // Prefer the reply the identity assertion just matched: a second screen read can miss
+            // the chat line once it starts to fade. Standalone calibration still falls back to OCR.
+            guard let target = MinecraftLocateOutput.coordinates(in: matchedChatText ?? ocr.recognizedText()) else {
+                onIntermediateScreenshot("\(step.name) - locate output not readable")
+                return .failure(step, reason: "OCR could not read the coordinates from the /locate biome result for \(step.name).")
+            }
+            return sendChatCommand("/tp @s \(target.x) 150 \(target.z) 0 90", in: minecraft, step: step)
+        case .visitLocatedBiome(let locateCommand, let maximumBlocks, let maximumHops):
+            // The landing step does not assert the biome id: at this font size OCR reads "crimson"
+            // as "orinson" and "biome" as "bione" (run 46467891422). The earlier locate proves
+            // the id; this step proves the distance. Read the landing reply the locate just
+            // produced, scoped by its baseline, and require both a position and a distance.
+            let firstReply: String
+            if let matched = matchedChatText {
+                firstReply = matched
+            } else if let pending = pendingChatBaseline {
+                guard case .captured(let baseline) = pending else {
+                    return .failure(step, reason: "The screen could not be read before the landing locate, so the reply cannot be told apart from older chat text.")
+                }
+                guard let reply = ocr.waitForLocateReply(baseline: baseline) else {
+                    return .failure(step, reason: "The /locate biome reply from the landing position had no readable distance.")
+                }
+                firstReply = reply
+            } else {
+                firstReply = ocr.recognizedText()
+            }
+            guard let firstDistance = MinecraftLocateOutput.distance(in: firstReply),
+                  var target = MinecraftLocateOutput.coordinates(in: firstReply) else {
+                return .failure(step, reason: "The /locate biome reply before the visit had no readable position or distance, so the biome visit cannot start.")
+            }
+            var distance = firstDistance
+            var previousDistance: Int?
+            var hopsTaken = 0
+            print("[MinecraftE2E] biome visit: start at (\(target.x), \(target.z)), \(distance) blocks away")
+            while true {
+                switch MinecraftBiomeVisit.decide(
+                    distance: distance,
+                    previousDistance: previousDistance,
+                    hopsTaken: hopsTaken,
+                    maximumBlocks: maximumBlocks,
+                    maximumHops: maximumHops
+                ) {
+                case .arrived(let arrivedAt):
+                    print("[MinecraftE2E] biome visit: arrived, \(arrivedAt) blocks away after \(hopsTaken) hop(s)")
+                    return .success(step)
+                case .noProgress(let hop, let previous, let current):
+                    return .failure(
+                        step,
+                        reason: "Biome visit hop \(hop) did not reduce the distance (from \(previous) to \(current) blocks), so the teleport is not converging."
+                    )
+                case .exhausted(let hops, let current):
+                    return .failure(
+                        step,
+                        reason: "The player is still \(current) blocks from the biome after \(hops) hops (limit \(maximumHops))."
+                    )
+                case .hop(let nextHop):
+                    previousDistance = distance
+                    hopsTaken = nextHop
+                    print("[MinecraftE2E] biome visit hop \(nextHop): teleport to (\(target.x), 150, \(target.z)) from \(distance) blocks away")
+                    let teleport = sendChatCommand("/tp @s \(target.x) 150 \(target.z) 0 90", in: minecraft, step: step)
+                    guard teleport.succeeded else { return teleport }
+                    wait(12)
+                    let locate = sendChatCommand(locateCommand, in: minecraft, step: step)
+                    guard locate.succeeded else { return locate }
+                    guard let pendingBaseline = pendingChatBaseline,
+                          case .captured(let baseline) = pendingBaseline else {
+                        return .failure(step, reason: "The screen could not be read before the locate after hop \(nextHop), so the new distance cannot be told apart from the previous reply.")
+                    }
+                    guard let nextReply = ocr.waitForLocateReply(baseline: baseline),
+                          let nextDistance = MinecraftLocateOutput.distance(in: nextReply),
+                          let nextTarget = MinecraftLocateOutput.coordinates(in: nextReply) else {
+                        return .failure(step, reason: "The /locate biome reply after hop \(nextHop) had no readable distance or position.")
+                    }
+                    distance = nextDistance
+                    target = nextTarget
+                    print("[MinecraftE2E] biome visit hop \(nextHop): located (\(target.x), \(target.z)), \(distance) blocks away")
+                }
+            }
         case .calibrationRequired(let reason):
             return .failure(step, reason: reason)
         }
     }
 
     private func sendChatCommand(_ text: String, in minecraft: XCUIApplication, step: MinecraftPhasedStep) -> MinecraftStepResult {
+        // A new command invalidates the text the previous assertion matched.
+        matchedChatText = nil
         // A Content Log dialog, or the death screen, covers the HUD and the chat lines, so it has to
         // go before the baseline is read: otherwise a reply it hides would look new once it is
         // dismissed.

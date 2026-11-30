@@ -22,8 +22,9 @@ final class ExamplePromptLibraryTests: XCTestCase {
     func testEveryPromptNamesASupportedVanillaMaterial() {
         for prompt in ExamplePromptLibrary.all {
             let text = prompt.text.lowercased()
+            // Biome prompts name a surface block, not an ingot material.
             XCTAssertTrue(
-                Self.materialKeywords.contains { text.contains($0) },
+                text.contains("biome") || Self.materialKeywords.contains { text.contains($0) },
                 "\(prompt.text) does not name a material the profile supports"
             )
         }
@@ -51,6 +52,7 @@ final class ExamplePromptLibraryTests: XCTestCase {
         let bossEntitySets = corpus.filter { $0.contains("boss") && ($0.contains("phase") || $0.contains("encounter")) }
         let mechanicSets = corpus.filter { $0.contains("charm") }
         let effectEntitySets = corpus.filter { $0.contains("creature") && ($0.contains("chime") || $0.contains("bell") || $0.contains("zap")) }
+        let biomeSets = corpus.filter { $0.contains("biome") }
         let ingotSets = corpus.filter { $0.contains("ingot") }
         XCTAssertGreaterThanOrEqual(toolSets.count, 4)
         XCTAssertGreaterThanOrEqual(weaponSets.count, 4)
@@ -61,6 +63,7 @@ final class ExamplePromptLibraryTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(bossEntitySets.count, 3)
         XCTAssertGreaterThanOrEqual(mechanicSets.count, 3)
         XCTAssertGreaterThanOrEqual(effectEntitySets.count, 3)
+        XCTAssertGreaterThanOrEqual(biomeSets.count, 3)
         XCTAssertGreaterThanOrEqual(ingotSets.count, 4)
     }
 

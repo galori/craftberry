@@ -1343,6 +1343,14 @@ enum ExamplePromptResponseCache {
             project = try AddOnProject.materialEffectEntitySet(materialName: "Verdant", color: .green, sourceItem: "minecraft:emerald", sourceCount: 4, particle: .fountain, sound: .bell, shortDescription: "An emerald creature that sprays a fountain of sparks and rings a bell when summoned.", originalPrompt: originalPrompt, identity: identity)
         case "A diamond creature named Azure with drifting sparks and a zap sound":
             project = try AddOnProject.materialEffectEntitySet(materialName: "Azure", color: .blue, sourceItem: "minecraft:diamond", sourceCount: 4, particle: .drift, sound: .zap, shortDescription: "A diamond creature that releases drifting sparks and a zap when summoned.", originalPrompt: originalPrompt, identity: identity)
+        case "A biome named Crimson Dunes with a red sand surface":
+            project = try AddOnProject.biomeSet(biomeName: "Crimson Dunes", surface: .redSand, shortDescription: "A red sand biome named Crimson Dunes.", originalPrompt: originalPrompt, identity: identity)
+        case "A snowy biome named Frostveil with a snow block surface":
+            project = try AddOnProject.biomeSet(biomeName: "Frostveil", surface: .snow, shortDescription: "A snow-covered biome named Frostveil.", originalPrompt: originalPrompt, identity: identity)
+        case "A mycelium biome named Spore Hollow with a purple floor":
+            project = try AddOnProject.biomeSet(biomeName: "Spore Hollow", surface: .mycelium, shortDescription: "A mycelium biome named Spore Hollow.", originalPrompt: originalPrompt, identity: identity)
+        case "A red sand biome named Ember Flats in plains and forests":
+            project = try AddOnProject.biomeSet(biomeName: "Ember Flats", surface: .redSand, shortDescription: "A red sand biome named Ember Flats.", originalPrompt: originalPrompt, identity: identity)
         case "A redstone speed charm named Pulse that lasts 10 seconds":
             project = try AddOnProject.materialMechanicSet(materialName: "Pulse", color: .red, sourceItem: "minecraft:redstone", sourceCount: 4, condition: .none, effect: .speed, durationSeconds: 10, amplifier: 1, shortDescription: "A redstone charm that gives a short burst of speed when used.", originalPrompt: originalPrompt, identity: identity)
         case "An emerald jump charm named Verdant, active while sneaking":
@@ -1493,6 +1501,10 @@ enum ExamplePromptResponseCache {
             "A gold hut structure named Gilded with 3x3 hut",
             "An amethyst hut structure named Geode with shelter",
             "A netherite hut structure named Warden with 3x3 hut",
+            "A biome named Crimson Dunes with a red sand surface",
+            "A snowy biome named Frostveil with a snow block surface",
+            "A mycelium biome named Spore Hollow with a purple floor",
+            "A red sand biome named Ember Flats in plains and forests",
         ]
     }
 }

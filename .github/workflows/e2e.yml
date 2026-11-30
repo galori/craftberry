@@ -37,6 +37,7 @@ on:
           - tameable
           - boss
           - effect
+          - biome
           - mechanic
           - enchant
           - structure

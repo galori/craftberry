@@ -11,6 +11,7 @@ let samples = try [
     AddOnProject.materialHostileEntitySet(materialName: "Schema Hostile", originalPrompt: "Schema fixture"),
     AddOnProject.materialBossEntitySet(materialName: "Schema Boss", originalPrompt: "Schema fixture"),
     AddOnProject.materialEffectEntitySet(materialName: "Schema Effect", originalPrompt: "Schema fixture"),
+    AddOnProject.biomeSet(biomeName: "Schema Biome", originalPrompt: "Schema fixture"),
     AddOnProject.materialMechanicSet(materialName: "Schema Mechanic", originalPrompt: "Schema fixture"),
     AddOnProject.materialCropSet(materialName: "Schema Crop", originalPrompt: "Schema fixture"),
     AddOnProject.materialConsumableSet(materialName: "Schema Food", originalPrompt: "Schema fixture"),

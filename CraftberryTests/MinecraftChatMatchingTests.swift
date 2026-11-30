@@ -137,6 +137,114 @@ final class MinecraftChatMatchingTests: XCTestCase {
         XCTAssertEqual(match?.text, "Successfully found the block at 98,81,95.")
     }
 
+    /// Run 46434064017: the `/locate biome` reply wrapped, OCR turned the colon into a space and
+    /// mixed the id's underscores and hyphens. All three expected spellings must accept it.
+    func testALocatedBiomeReplyMatchesAcrossOCRSeparators() {
+        let screen = [
+            line("Position: 100, 80, 95", top: 0.148),
+            line("Days played: 0", top: 0.20),
+            line("The nearest craftberry crimson_", top: 0.234),
+            line("dunes-fueltest_biome is at block", top: 0.286),
+            line("-1596, 63, -1537 (2353 blocks", top: 0.338),
+            line("away", top: 0.39)
+        ]
+
+        let match = MinecraftChatMatching.newestMatch(
+            for: [
+                "craftberry:crimson_dunes_fueltest_biome",
+                "crimson_dunes_fueltest_biome",
+                "crimson dunes fueltest biome"
+            ],
+            in: screen,
+            baseline: []
+        )
+
+        XCTAssertEqual(match?.lineCount, 2)
+        XCTAssertEqual(match?.text, "The nearest craftberry crimson_ dunes-fueltest_biome is at block")
+    }
+
+    /// A reply that names a different biome must still fail.
+    func testALocatedReplyForADifferentBiomeDoesNotMatch() {
+        let screen = [
+            line("The nearest craftberry crimson_", top: 0.234),
+            line("dunes-fueltest_biome is at block", top: 0.286),
+            line("-1596, 63, -1537 (2353 blocks", top: 0.338)
+        ]
+
+        XCTAssertNil(
+            MinecraftChatMatching.newestMatch(
+                for: [
+                    "craftberry:azure_dunes_fueltest_biome",
+                    "azure_dunes_fueltest_biome",
+                    "azure dunes fueltest biome"
+                ],
+                in: screen,
+                baseline: []
+            )
+        )
+    }
+
+    /// Run 46409653280: the syntax error echoes the rejected id, so the id alone must not match.
+    func testASyntaxErrorThatEchoesTheIDDoesNotMatch() {
+        let baseline = [
+            line("Position: 100, 80, 95", top: 0.148),
+            line("Days played: 0", top: 0.20)
+        ]
+        let screen = baseline + [
+            line("Syntax error: Unexpected \"craftb-", top: 0.234),
+            line("erry:crimson_dunes_fueltest_biom-", top: 0.286),
+            line("e\", at \"ate biome >>craftberry:crim-", top: 0.338),
+            line("son_dunes_fueltest_biome<<\"", top: 0.39)
+        ]
+
+        XCTAssertNil(
+            MinecraftChatMatching.newestMatch(
+                for: ["craftberry:crimson_dunes_fueltest_biome", "crimson_dunes_fueltest_biome"],
+                in: screen,
+                baseline: baseline
+            )
+        )
+    }
+
+    func testACouldNotFindReplyDoesNotMatch() {
+        let baseline = [
+            line("Position: 100, 80, 95", top: 0.148),
+            line("Days played: 0", top: 0.20)
+        ]
+        let screen = baseline + [line("Could not find a biome of that type.", top: 0.30)]
+
+        XCTAssertNil(
+            MinecraftChatMatching.newestMatch(
+                for: ["craftberry:crimson_dunes_fueltest_biome", "crimson_dunes_fueltest_biome"],
+                in: screen,
+                baseline: baseline
+            )
+        )
+    }
+
+    /// An error still on screen from the previous command must not veto a new reply below it.
+    func testAStaleSyntaxErrorAboveTheBaselineDoesNotBlockANewReply() {
+        let baseline = [
+            line("Syntax error: Unexpected \"craftb-", top: 0.20),
+            line("erry:crimson_dunes_fueltest_biom-", top: 0.25),
+            line("e\", at \"ate biome >>craftberry:crim-", top: 0.30),
+            line("son_dunes_fueltest_biome<<\"", top: 0.35)
+        ]
+        let screen = baseline + [
+            line("The nearest craftberry crimson_", top: 0.50),
+            line("dunes-fueltest_biome is at block", top: 0.55)
+        ]
+
+        XCTAssertEqual(
+            MinecraftChatMatching.newestMatch(
+                for: ["craftberry:crimson_dunes_fueltest_biome"],
+                in: screen,
+                baseline: baseline
+            )?.lineCount,
+            2
+        )
+    }
+
     private func line(_ text: String, top: CGFloat) -> MinecraftOCRLine {
         MinecraftOCRLine(text: text, top: top, bottom: top + 0.04)
     }

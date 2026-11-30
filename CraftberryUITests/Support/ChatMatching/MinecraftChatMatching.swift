@@ -69,6 +69,21 @@ enum MinecraftChatMatching {
         baselineExpired: Bool = false
     ) -> MinecraftChatMatch? {
         let baselineBottom = baseline.map(\.bottom).max()
+
+        // A failed command must not satisfy the assertion even when the error echoes the expected
+        // text: `/locate biome` rejects an unknown id with a syntax error that repeats that id.
+        // Only a command's own reply is judged (a non-empty baseline), and only text new since
+        // that baseline: a stale error above it does not veto a later successful reply.
+        if !baseline.isEmpty || baselineExpired {
+            let reportsFailure = lines.contains { line in
+                let isNew = baselineBottom.map { line.bottom > $0 + baselineTolerance } ?? true
+                guard isNew || baselineExpired else { return false }
+                let normalized = normalize(line.text)
+                return failureIndicators.contains { normalized.contains($0) }
+            }
+            guard !reportsFailure else { return nil }
+        }
+
         var newest: MinecraftChatMatch?
 
         for phrase in expected {
@@ -88,12 +103,19 @@ enum MinecraftChatMatching {
         return newest
     }
 
+    /// Reply prefixes that mean the command failed. A `/locate biome` syntax error echoes the
+    /// biome id it rejected, so matching the id alone would pass a step whose command failed.
+    private static let failureIndicators = ["syntaxerror", "unknowncommand", "couldnotfind"]
+
     /// Every occurrence of `expected`, in reading order.
     ///
     /// The shortest window that matches is used, and the match must end inside the window's last
     /// line. Without both rules a phrase on one line would also be counted inside every longer
     /// window that follows it, and an unrelated line above a wrapped reply could be glued to the
     /// front of it (`Days played: 1` + the reply looked like one three-line message).
+    ///
+    /// Matching is separator-blind (see `normalize`), but a window that reports a failed command
+    /// is never a match however much of the expected text it echoes.
     static func occurrences(of expected: String, in lines: [MinecraftOCRLine]) -> [MinecraftChatMatch] {
         let needle = normalize(expected)
         guard !needle.isEmpty else { return [] }
@@ -105,10 +127,12 @@ enum MinecraftChatMatching {
                 guard start >= 0 else { break }
 
                 var joined = ""
+                var display = ""
                 var lastLineStart = 0
                 for offset in start...end {
                     if offset == end { lastLineStart = joined.count }
-                    if offset > start { joined += " " }
+                    if offset > start { display += " " }
+                    display += lines[offset].text
                     joined += normalize(lines[offset].text)
                 }
                 guard let range = joined.range(
@@ -118,14 +142,20 @@ enum MinecraftChatMatching {
                 let matchEnd = joined.distance(from: joined.startIndex, to: range.upperBound)
                 guard matchEnd > lastLineStart else { continue }
 
-                found.append(MinecraftChatMatch(text: joined, bottom: lines[end].bottom, lineCount: length))
+                found.append(MinecraftChatMatch(text: display, bottom: lines[end].bottom, lineCount: length))
                 break
             }
         }
         return found
     }
 
+    /// Lowercase and drop the separators OCR mixes up inside identifiers: whitespace, underscores,
+    /// hyphens and colons. `craftberry:crimson_dunes_fueltest_biome`, `crimson dunes-fueltest biome`
+    /// and the live OCR's `craftberry crimson_ dunes-fueltest_biome` then reduce to the same text.
+    /// The whole expected phrase must still appear, so an unrelated reply cannot satisfy it.
     private static func normalize(_ text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        text.lowercased().filter { character in
+            !character.isWhitespace && character != "_" && character != "-" && character != ":"
+        }
     }
 }
