@@ -123,7 +123,7 @@ export interface Harness {
 	call(
 		method: string,
 		path: string,
-		init?: { body?: string; headers?: Record<string, string> },
+		init?: { body?: string; headers?: Record<string, string>; clientKey?: string },
 	): Promise<Response>;
 }
 
@@ -155,7 +155,7 @@ export function harness(overrides: Partial<ServiceDeps> = {}): Harness {
 					headers: init.headers,
 				}),
 				deps,
-				"client-a",
+				init.clientKey ?? "client-a",
 			),
 	};
 }
@@ -180,6 +180,14 @@ export async function generateHeaders(h: Harness, token: string, body: string, k
 	return signedHeaders(h, token, "/v1/generate", body, key, true);
 }
 
+/** Requests a challenge, optionally presenting the session it is issued to. */
+export async function challenge(h: Harness, token?: string) {
+	const headers: Record<string, string> =
+		token === undefined ? {} : { Authorization: `Bearer ${token}` };
+	const response = await h.call("POST", "/v1/session/challenge", { body: "{}", headers });
+	return (await response.json()) as { challengeID: string; challenge: string; expiresAt: string };
+}
+
 /** Builds App Attest headers for any routed POST; the generation id doubles as the key for refunds. */
 export async function signedHeaders(
 	h: Harness,
@@ -188,16 +196,12 @@ export async function signedHeaders(
 	body: string,
 	idempotencyKey: string,
 	sendKeyHeader: boolean,
+	preset?: { challengeID: string; challenge: string },
 ): Promise<Record<string, string>> {
-	const challenge = (await (
-		await h.call("POST", "/v1/session/challenge", { body: "{}" })
-	).json()) as {
-		challengeID: string;
-		challenge: string;
-	};
+	const challengeResponse = preset ?? (await challenge(h));
 	const clientData = canonicalClientData({
-		challenge: challenge.challenge,
-		challengeID: challenge.challengeID,
+		challenge: challengeResponse.challenge,
+		challengeID: challengeResponse.challengeID,
 		idempotencyKey,
 		method: "POST",
 		path,
@@ -205,7 +209,7 @@ export async function signedHeaders(
 	});
 	const headers: Record<string, string> = {
 		Authorization: `Bearer ${token}`,
-		"App-Attest-Challenge-ID": challenge.challengeID,
+		"App-Attest-Challenge-ID": challengeResponse.challengeID,
 		"App-Attest-Client-Data": base64Encode(new TextEncoder().encode(clientData)),
 		"App-Attest-Assertion": base64Encode(new Uint8Array([7])),
 	};

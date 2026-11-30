@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
 import { AppAttestError } from "../src/appattest";
 import { base64Encode } from "../src/encoding";
+import { SESSION_TTL_MS } from "../src/store";
 import {
+	challenge,
 	enrollSession,
 	generate,
 	generateBody,
 	generateHeaders,
 	harness,
 	READY_INTENT,
+	signedHeaders,
 	submitEntitlement,
 } from "./helpers";
 import type { Harness } from "./helpers";
@@ -196,6 +199,50 @@ describe("generate", () => {
 		const headers = await generateHeaders(h, token, body, "key-4");
 		expect((await h.call(POST, "/v1/generate", { body, headers })).status).toBe(200);
 		expect((await h.call(POST, "/v1/generate", { body, headers })).status).toBe(401);
+	});
+
+	it("refuses a session token after 30 days and accepts a fresh enroll", async () => {
+		const h = harness();
+		const first = await enrollSession(h);
+		h.clock.now += SESSION_TTL_MS - 1;
+		expect((await generate(h, first, "key-live")).status).toBe(200);
+		h.clock.now += 1;
+		const expired = await generate(h, first, "key-expired");
+		expect(expired.status).toBe(401);
+		expect(await expired.json()).toEqual({ error: "unknown_session" });
+		const second = await enrollSession(h);
+		expect(second).not.toBe(first);
+		expect((await generate(h, second, "key-fresh")).status).toBe(200);
+	});
+
+	it("refuses an assertion challenge issued to another installation", async () => {
+		const h = harness();
+		const tokenA = await enrollSession(h);
+		const tokenB = await enrollSession(h);
+		const body = generateBody();
+		const issuedToA = await challenge(h, tokenA);
+		const borrowed = await signedHeaders(h, tokenB, "/v1/generate", body, "key-b", true, issuedToA);
+		const refused = await h.call(POST, "/v1/generate", { body, headers: borrowed });
+		expect(refused.status).toBe(401);
+		expect(await refused.json()).toEqual({ error: "unauthorized" });
+		// The refusal does not burn the challenge; its owner can still spend it.
+		const owner = await signedHeaders(h, tokenA, "/v1/generate", body, "key-a", true, issuedToA);
+		expect((await h.call(POST, "/v1/generate", { body, headers: owner })).status).toBe(200);
+	});
+
+	it("refuses an assertion challenge issued to another client address", async () => {
+		const h = harness();
+		const token = await enrollSession(h);
+		const body = generateBody();
+		const headers = await generateHeaders(h, token, body, "key-client");
+		const refused = await h.call(POST, "/v1/generate", {
+			body,
+			headers,
+			clientKey: "client-b",
+		});
+		expect(refused.status).toBe(401);
+		expect(await refused.json()).toEqual({ error: "unauthorized" });
+		expect((await h.call(POST, "/v1/generate", { body, headers })).status).toBe(200);
 	});
 
 	it("rejects a different request under a used key and limits to 5 per minute", async () => {

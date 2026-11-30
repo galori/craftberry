@@ -4,6 +4,7 @@ import {
 	DEFAULT_QUOTA,
 	FREE_CRAFT_ALLOWANCE,
 	PROCESSING_TIMEOUT_MS,
+	SESSION_TTL_MS,
 } from "../src/store";
 import { freshStore } from "./helpers";
 
@@ -16,14 +17,23 @@ function arm(
 	now = T0,
 	ttl = 300_000,
 	clientKey = "k",
+	installationID: string | null = null,
 ) {
-	return store.createChallenge({ id, challenge: bytes(1), expiresAt: now + ttl, now, clientKey });
+	return store.createChallenge({
+		id,
+		challenge: bytes(1),
+		expiresAt: now + ttl,
+		now,
+		clientKey,
+		installationID,
+	});
 }
 
 async function installation(store = freshStore(), now = T0) {
 	const challengeID = crypto.randomUUID();
 	await arm(store, challengeID, now);
 	const installationID = crypto.randomUUID();
+	const tokenDigest = crypto.getRandomValues(new Uint8Array(32));
 	const ok = await store.registerInstallation({
 		challengeID,
 		installationID,
@@ -33,11 +43,11 @@ async function installation(store = freshStore(), now = T0) {
 		appId: "app",
 		environment: "development",
 		counter: 0,
-		tokenDigest: crypto.getRandomValues(new Uint8Array(32)),
+		tokenDigest,
 		now,
 	});
 	expect(ok).toBe(true);
-	return { store, installationID };
+	return { store, installationID, tokenDigest };
 }
 
 type Inst = Awaited<ReturnType<typeof installation>>;
@@ -224,8 +234,8 @@ describe("challenges, sessions and assertions", () => {
 				tokenDigest: other,
 			}),
 		).toBe(false);
-		expect(await store.installationForToken(digest)).toBe("i1");
-		expect(await store.installationForToken(new Uint8Array(32))).toBeNull();
+		expect(await store.installationForToken(digest, T0)).toBe("i1");
+		expect(await store.installationForToken(new Uint8Array(32), T0)).toBeNull();
 		expect(await store.getChallenge("c1", T0)).toBeNull();
 	});
 
@@ -235,6 +245,7 @@ describe("challenges, sessions and assertions", () => {
 		const input = {
 			challengeID: "a1",
 			installationID: s.installationID,
+			clientKey: "k",
 			expectedCounter: 0,
 			newCounter: 1,
 			now: T0,
@@ -255,5 +266,40 @@ describe("challenges, sessions and assertions", () => {
 		expect(await arm(store, "over", T0, 5_000, "ip")).toBe("rate_limited");
 		expect(await arm(store, "other", T0, 5_000, "ip2")).toBe("ok");
 		expect(await arm(store, "later", T0 + 61_000, 30_000, "ip")).toBe("ok");
+	});
+
+	it("expires a session after 30 days and keeps it before then", async () => {
+		const s = await installation();
+		expect(await s.store.installationForToken(s.tokenDigest, T0 + SESSION_TTL_MS - 1)).toBe(
+			s.installationID,
+		);
+		expect(await s.store.installationForToken(s.tokenDigest, T0 + SESSION_TTL_MS)).toBeNull();
+		// The expired row is gone, not merely refused.
+		expect(await s.store.installationForToken(s.tokenDigest, T0)).toBeNull();
+	});
+
+	it("purges rate-limit rows only for clients that stopped calling", async () => {
+		const store = freshStore();
+		await arm(store, "stale", T0, 5_000, "gone");
+		await arm(store, "live", T0 + 90_000, 5_000, "here");
+		expect(await store.purgeRateLimitRows(T0 + 120_000)).toBe(1);
+		expect(await store.purgeRateLimitRows(T0 + 120_000)).toBe(0);
+	});
+
+	it("refuses an assertion challenge issued to another client or installation", async () => {
+		const s = await installation();
+		await arm(s.store, "bound", T0, 300_000, "here", s.installationID);
+		const input = {
+			challengeID: "bound",
+			installationID: s.installationID,
+			clientKey: "here",
+			expectedCounter: 0,
+			newCounter: 1,
+			now: T0,
+		};
+		expect(await s.store.consumeAssertion({ ...input, clientKey: "elsewhere" })).toBe(false);
+		expect(await s.store.consumeAssertion({ ...input, installationID: "other" })).toBe(false);
+		expect(await s.store.getChallenge("bound", T0)).not.toBeNull();
+		expect(await s.store.consumeAssertion(input)).toBe(true);
 	});
 });
