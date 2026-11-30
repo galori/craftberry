@@ -255,6 +255,16 @@ final class MinecraftE2ESupportTests: XCTestCase {
         }
     }
 
+    /// Run 46386631215 caught the crafted ingot's tooltip in all four orientations and Vision read
+    /// it as "Fiedstone Ingot": at this size the pixel font's capital R loses its leg, the same
+    /// misread the boots recipe records. The assert carries the suffix word, so a craft that
+    /// produced nothing still leaves no tooltip to match.
+    func testIngotPickupAssertsTheSuffixWordNotTheMisreadMaterial() throws {
+        let recipe = try XCTUnwrap(MinecraftE2EScenario.redstoneToolSet.craftingPlan.recipes.first)
+        XCTAssertEqual(recipe.outputName, "Redstone Ingot")
+        XCTAssertEqual(recipe.afterPickupVerification, .text("Ingot"))
+    }
+
     func testCalibrationRequiredStepFailsWithAnExplicitCalibrationReason() {
         let executor = MinecraftStepExecutor()
         let step = MinecraftPhasedStep(
