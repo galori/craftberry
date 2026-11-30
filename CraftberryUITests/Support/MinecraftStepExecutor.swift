@@ -95,6 +95,10 @@ final class MinecraftStepExecutor {
 
     private var pendingChatBaseline: PendingChatBaseline?
 
+    /// The screen text the last successful chat assertion matched. The locate step reads its
+    /// coordinates from here; a second OCR pass can miss the reply once the chat line fades.
+    private var matchedChatText: String?
+
     init(
         commandKeyboard: MinecraftCommandKeyboard = MinecraftCommandKeyboard(),
         ocr: MinecraftOCRInspector = MinecraftOCRInspector(),
@@ -253,6 +257,7 @@ final class MinecraftStepExecutor {
                 return .failure(step, reason: "OCR did not find '\(expected)' after \(step.name).\(observed) Recalibrate this step if Minecraft's UI changed.")
             }
             pendingChatBaseline = nil
+            matchedChatText = chatCheck.recognizedText
             return .success(step)
         case .assertPixels(let expectation):
             let count = pixels.count(expectation) ?? -1
@@ -341,9 +346,9 @@ final class MinecraftStepExecutor {
             }
             return .success(step)
         case .teleportToLocatedBiome:
-            // The locate result is on the HUD from the previous steps. Parse it from OCR rather
-            // than guessing coordinates, then teleport high above it facing straight down.
-            guard let target = MinecraftLocateOutput.coordinates(in: ocr.recognizedText()) else {
+            // Prefer the reply the identity assertion just matched: a second screen read can miss
+            // the chat line once it starts to fade. Standalone calibration still falls back to OCR.
+            guard let target = MinecraftLocateOutput.coordinates(in: matchedChatText ?? ocr.recognizedText()) else {
                 onIntermediateScreenshot("\(step.name) - locate output not readable")
                 return .failure(step, reason: "OCR could not read the coordinates from the /locate biome result for \(step.name).")
             }
@@ -354,6 +359,8 @@ final class MinecraftStepExecutor {
     }
 
     private func sendChatCommand(_ text: String, in minecraft: XCUIApplication, step: MinecraftPhasedStep) -> MinecraftStepResult {
+        // A new command invalidates the text the previous assertion matched.
+        matchedChatText = nil
         // A Content Log dialog, or the death screen, covers the HUD and the chat lines, so it has to
         // go before the baseline is read: otherwise a reply it hides would look new once it is
         // dismissed.

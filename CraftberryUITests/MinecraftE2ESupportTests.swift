@@ -155,14 +155,27 @@ final class MinecraftE2ESupportTests: XCTestCase {
     }
 
     func testLocateOutputParsesBedrockCoordinates() {
-        XCTAssertEqual(MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at (-1234, ~, 567) (1300 blocks away)")?.x, -1234)
-        XCTAssertEqual(MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at (-1234, ~, 567) (1300 blocks away)")?.z, 567)
+        // Live reply from run 46434064017: the position is not parenthesised and follows "block".
+        let live = MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at block -1596, 63, -1537 (2353 blocks away")
+        XCTAssertEqual(live?.x, -1596)
+        XCTAssertEqual(live?.z, -1537)
+        // Mixed signs must keep each sign on its own axis.
+        let mixed = MinecraftLocateOutput.coordinates(in: "The nearest x is at block -1596, -63, 1537 (2353 blocks away)")
+        XCTAssertEqual(mixed?.x, -1596)
+        XCTAssertEqual(mixed?.z, 1537)
+        // The older parenthesised shape still parses.
+        let old = MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at (-1234, ~, 567) (1300 blocks away)")
+        XCTAssertEqual(old?.x, -1234)
+        XCTAssertEqual(old?.z, 567)
         let withY = MinecraftLocateOutput.coordinates(in: "The nearest x is at (10, 64, -20) (30 blocks away)")
         XCTAssertEqual(withY?.x, 10)
         XCTAssertEqual(withY?.z, -20)
         XCTAssertNil(MinecraftLocateOutput.coordinates(in: "Could not find a biome of type x within reasonable distance"))
         // A reply missing the coordinate group's closing paren must not use the distance as z.
         XCTAssertNil(MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at (-1234, ~, 567 (1300 blocks away)"))
+        // A reply with no position must fail loudly instead of inventing one.
+        XCTAssertNil(MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at block soon"))
+        XCTAssertNil(MinecraftLocateOutput.coordinates(in: "The nearest craftberry:x is at block 12, 63 (2 blocks away)"))
     }
 
     func testRedSandPixelRuleMatchesRedSandButNotDirtOrGrass() {

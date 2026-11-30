@@ -165,6 +165,10 @@ struct MinecraftOCRInspector {
     struct ChatTextResult {
         let matched: Bool
         let newestReply: String?
+        /// The matched reply and the lines below it (the locate coordinates live there). The
+        /// locate step reads its position from here, so it needs no second OCR pass after the
+        /// chat line fades.
+        let recognizedText: String?
     }
 
     /// Waits for `expected` to appear in text that is new since `baseline`.
@@ -179,11 +183,12 @@ struct MinecraftOCRInspector {
         baseline: ChatBaseline,
         timeout: TimeInterval = chatTextBudget
     ) -> ChatTextResult {
-        guard !expected.isEmpty else { return ChatTextResult(matched: true, newestReply: nil) }
+        guard !expected.isEmpty else { return ChatTextResult(matched: true, newestReply: nil, recognizedText: nil) }
         let deadline = Date().addingTimeInterval(timeout)
         var previousMatch: (orientation: CGImagePropertyOrientation, bottom: CGFloat)?
         var attempts: [String] = []
         var newestReply: String?
+        var matchedLinesText: String?
 
         repeat {
             guard let image = XCUIScreen.main.screenshot().image.cgImage else {
@@ -212,13 +217,19 @@ struct MinecraftOCRInspector {
                     baselineExpired: baselineExpired
                 ) {
                     match = (orientation, found.bottom)
+                    // From the matched reply to the bottom of the screen: that keeps the reply's
+                    // following lines (the coordinates) and drops older chat above it.
+                    if let last = lines.lastIndex(where: { $0.bottom == found.bottom }) {
+                        let start = max(lines.startIndex, last - found.lineCount + 1)
+                        matchedLinesText = lines[start...].map(\.text).joined(separator: "\n")
+                    }
                     break
                 }
             }
             attempts.append(attemptText.joined(separator: "\n"))
 
             if let match, let previousMatch, previousMatch.orientation == match.orientation {
-                return ChatTextResult(matched: true, newestReply: newestReply)
+                return ChatTextResult(matched: true, newestReply: newestReply, recognizedText: matchedLinesText)
             }
             previousMatch = match
             usleep(150_000)
@@ -228,7 +239,7 @@ struct MinecraftOCRInspector {
         for (index, attempt) in attempts.enumerated() {
             print("[MinecraftE2E] chat OCR attempt \(index + 1)/\(attempts.count) for '\(wanted)':\n\(String(attempt.prefix(2_000)))")
         }
-        return ChatTextResult(matched: false, newestReply: newestReply)
+        return ChatTextResult(matched: false, newestReply: newestReply, recognizedText: nil)
     }
 
     /// The bottom-most lines that were not on screen before the command, joined for a failure
