@@ -160,6 +160,28 @@ jobs:
             scripts/ios-device.sh minecraft-e2e "$E2E_SCENARIO"
           fi
 
+      # A failed scenario leaves its reason in Minecraft's own Content Log, but only when
+      # Settings > Creator > "Enable Content Log File" is on. Read it on failure so the job log
+      # names the rejected document instead of leaving the next investigation to guess. The script
+      # reads and copies only; it fails soft, so a missing setting never hides the real failure.
+      - name: Capture Minecraft Content Log
+        if: failure()
+        env:
+          CONTENT_LOG_FAIL_SOFT: 1
+          CONTENT_LOG_SAVE_DIR: .build/minecraft-content-log/ci
+        run: |
+          echo "Minecraft Content Log for device ${DEVICE_ID}"
+          scripts/minecraft-content-log.sh errors
+
+      - name: Upload Minecraft Content Log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minecraft-content-log-${{ matrix.label }}
+          path: .build/minecraft-content-log/ci
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Job summary
         if: always()
         env:
