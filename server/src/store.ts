@@ -96,8 +96,7 @@ const SCHEMA = [
 		challenge_id TEXT PRIMARY KEY NOT NULL,
 		challenge BLOB NOT NULL,
 		expires_at INTEGER NOT NULL,
-		installation_id TEXT,
-		client_key TEXT
+		installation_id TEXT
 	)`,
 	`CREATE TABLE IF NOT EXISTS challenge_requests (
 		client_key TEXT NOT NULL,
@@ -190,9 +189,6 @@ export class GenerationStore extends DurableObject<Env> {
 		if (!columns.has("installation_id")) {
 			this.sql.exec("ALTER TABLE challenges ADD COLUMN installation_id TEXT");
 		}
-		if (!columns.has("client_key")) {
-			this.sql.exec("ALTER TABLE challenges ADD COLUMN client_key TEXT");
-		}
 	}
 
 	/** Arms one sweep so rows for clients that stopped calling are removed without traffic. */
@@ -241,12 +237,11 @@ export class GenerationStore extends DurableObject<Env> {
 				input.now,
 			);
 			this.sql.exec(
-				"INSERT INTO challenges(challenge_id, challenge, expires_at, installation_id, client_key) VALUES(?, ?, ?, ?, ?)",
+				"INSERT INTO challenges(challenge_id, challenge, expires_at, installation_id) VALUES(?, ?, ?, ?)",
 				input.id,
 				input.challenge,
 				input.expiresAt,
 				input.installationID,
-				input.clientKey,
 			);
 			return "ok";
 		});
@@ -278,15 +273,10 @@ export class GenerationStore extends DurableObject<Env> {
 	getChallenge(
 		id: string,
 		now: number,
-	): {
-		challenge: Uint8Array;
-		expiresAt: number;
-		installationID: string | null;
-		clientKey: string | null;
-	} | null {
+	): { challenge: Uint8Array; expiresAt: number; installationID: string | null } | null {
 		const rows = this.sql
 			.exec(
-				"SELECT challenge, expires_at, installation_id, client_key FROM challenges WHERE challenge_id = ? AND expires_at > ?",
+				"SELECT challenge, expires_at, installation_id FROM challenges WHERE challenge_id = ? AND expires_at > ?",
 				id,
 				now,
 			)
@@ -297,7 +287,6 @@ export class GenerationStore extends DurableObject<Env> {
 			challenge: bytes(row.challenge),
 			expiresAt: row.expires_at as number,
 			installationID: (row.installation_id as string | null) ?? null,
-			clientKey: (row.client_key as string | null) ?? null,
 		};
 	}
 
@@ -369,13 +358,11 @@ export class GenerationStore extends DurableObject<Env> {
 
 	/**
 	 * Consumes the assertion challenge and advances the counter in one step, or changes nothing.
-	 * The challenge must belong to the same client, and to the same installation when it was
-	 * issued to one, so a challenge leaked to another client cannot be spent.
+	 * A challenge issued to an installation can only be spent by that installation.
 	 */
 	consumeAssertion(input: {
 		challengeID: string;
 		installationID: string;
-		clientKey: string;
 		expectedCounter: number;
 		newCounter: number;
 		now: number;
@@ -383,15 +370,13 @@ export class GenerationStore extends DurableObject<Env> {
 		return this.ctx.storage.transactionSync(() => {
 			const challenge = this.sql
 				.exec(
-					"SELECT installation_id, client_key FROM challenges WHERE challenge_id = ? AND expires_at > ?",
+					"SELECT installation_id FROM challenges WHERE challenge_id = ? AND expires_at > ?",
 					input.challengeID,
 					input.now,
 				)
 				.toArray();
 			if (challenge.length === 0) return false;
-			const boundClient = challenge[0].client_key as string | null;
 			const boundInstallation = challenge[0].installation_id as string | null;
-			if (boundClient !== null && boundClient !== input.clientKey) return false;
 			if (boundInstallation !== null && boundInstallation !== input.installationID) return false;
 			const updated = this.sql.exec(
 				"UPDATE installations SET assertion_counter = ? WHERE installation_id = ? AND assertion_counter = ? AND assertion_counter < ?",

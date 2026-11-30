@@ -245,7 +245,6 @@ describe("challenges, sessions and assertions", () => {
 		const input = {
 			challengeID: "a1",
 			installationID: s.installationID,
-			clientKey: "k",
 			expectedCounter: 0,
 			newCounter: 1,
 			now: T0,
@@ -286,20 +285,33 @@ describe("challenges, sessions and assertions", () => {
 		expect(await store.purgeRateLimitRows(T0 + 120_000)).toBe(0);
 	});
 
-	it("refuses an assertion challenge issued to another client or installation", async () => {
+	it("refuses an assertion challenge issued to another installation", async () => {
 		const s = await installation();
 		await arm(s.store, "bound", T0, 300_000, "here", s.installationID);
 		const input = {
 			challengeID: "bound",
 			installationID: s.installationID,
-			clientKey: "here",
 			expectedCounter: 0,
 			newCounter: 1,
 			now: T0,
 		};
-		expect(await s.store.consumeAssertion({ ...input, clientKey: "elsewhere" })).toBe(false);
 		expect(await s.store.consumeAssertion({ ...input, installationID: "other" })).toBe(false);
 		expect(await s.store.getChallenge("bound", T0)).not.toBeNull();
 		expect(await s.store.consumeAssertion(input)).toBe(true);
+	});
+
+	it("leaves a challenge issued without a session unbound", async () => {
+		const s = await installation();
+		await arm(s.store, "open", T0);
+		expect((await s.store.getChallenge("open", T0))?.installationID).toBeNull();
+		expect(
+			await s.store.consumeAssertion({
+				challengeID: "open",
+				installationID: s.installationID,
+				expectedCounter: 0,
+				newCounter: 1,
+				now: T0,
+			}),
+		).toBe(true);
 	});
 });

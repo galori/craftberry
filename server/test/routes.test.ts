@@ -230,21 +230,6 @@ describe("generate", () => {
 		expect((await h.call(POST, "/v1/generate", { body, headers: owner })).status).toBe(200);
 	});
 
-	it("refuses an assertion challenge issued to another client address", async () => {
-		const h = harness();
-		const token = await enrollSession(h);
-		const body = generateBody();
-		const headers = await generateHeaders(h, token, body, "key-client");
-		const refused = await h.call(POST, "/v1/generate", {
-			body,
-			headers,
-			clientKey: "client-b",
-		});
-		expect(refused.status).toBe(401);
-		expect(await refused.json()).toEqual({ error: "unauthorized" });
-		expect((await h.call(POST, "/v1/generate", { body, headers })).status).toBe(200);
-	});
-
 	it("rejects a different request under a used key and limits to 5 per minute", async () => {
 		const h = harness();
 		const token = await enrollSession(h);

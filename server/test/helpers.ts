@@ -123,7 +123,7 @@ export interface Harness {
 	call(
 		method: string,
 		path: string,
-		init?: { body?: string; headers?: Record<string, string>; clientKey?: string },
+		init?: { body?: string; headers?: Record<string, string> },
 	): Promise<Response>;
 }
 
@@ -155,7 +155,7 @@ export function harness(overrides: Partial<ServiceDeps> = {}): Harness {
 					headers: init.headers,
 				}),
 				deps,
-				init.clientKey ?? "client-a",
+				"client-a",
 			),
 	};
 }

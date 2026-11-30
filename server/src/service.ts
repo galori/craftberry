@@ -173,16 +173,16 @@ export async function handleRequest(
 	if (request.method !== "POST") return fail(404, "not_found");
 	try {
 		const refund = /^\/v1\/generations\/([^/]+)\/refund$/.exec(path);
-		if (refund) return await refundGeneration(request, deps, clientKey, refund[1]);
+		if (refund) return await refundGeneration(request, deps, refund[1]);
 		switch (path) {
 			case "/v1/session/challenge":
 				return await issueChallenge(request, deps, clientKey);
 			case "/v1/session/enroll":
 				return await enroll(request, deps, clientKey);
 			case "/v1/generate":
-				return await generate(request, deps, clientKey);
+				return await generate(request, deps);
 			case "/v1/entitlement":
-				return await submitEntitlement(request, deps, clientKey);
+				return await submitEntitlement(request, deps);
 			case "/v1/appstore/notifications":
 				return await appStoreNotification(request, deps);
 			default:
@@ -204,8 +204,8 @@ async function issueChallenge(
 	const id = crypto.randomUUID();
 	const challenge = randomBytes(32);
 	const expiresAt = now + deps.config.challengeLifetimeMs;
-	// Bind the challenge to the caller's session when one is presented. The app does not send a
-	// token here yet, so those challenges are bound to the client address and checked on use.
+	// Bind the challenge to the caller's session when one is presented; the app does not
+	// send a token here yet, so those challenges stay unbound and work as before.
 	const bearer = bearerToken(request.headers.get("Authorization"));
 	const installationID =
 		bearer === null ? null : await deps.store.installationForToken(await sha256(bearer), now);
@@ -291,7 +291,7 @@ async function enroll(request: Request, deps: ServiceDeps, clientKey: string): P
 	return json(200, { sessionToken });
 }
 
-async function generate(request: Request, deps: ServiceDeps, clientKey: string): Promise<Response> {
+async function generate(request: Request, deps: ServiceDeps): Promise<Response> {
 	const { config, store } = deps;
 	const raw = await readBody(request, config.maxRequestBytes);
 	if (raw === null) return fail(413, "request_too_large");
@@ -321,7 +321,6 @@ async function generate(request: Request, deps: ServiceDeps, clientKey: string):
 
 	const authFailure = await authenticateAssertion(request, deps, {
 		installationID,
-		clientKey,
 		rawBody: raw,
 		path: "/v1/generate",
 		idempotencyKey,
@@ -411,13 +410,7 @@ async function generate(request: Request, deps: ServiceDeps, clientKey: string):
 async function authenticateAssertion(
 	request: Request,
 	deps: ServiceDeps,
-	input: {
-		installationID: string;
-		clientKey: string;
-		rawBody: Uint8Array;
-		path: string;
-		idempotencyKey: string;
-	},
+	input: { installationID: string; rawBody: Uint8Array; path: string; idempotencyKey: string },
 ): Promise<Response | null> {
 	const { config, store } = deps;
 	const challengeID = request.headers.get("App-Attest-Challenge-ID");
@@ -464,7 +457,6 @@ async function authenticateAssertion(
 	const credential = await store.credential(input.installationID);
 	if (
 		!challenge ||
-		(challenge.clientKey !== null && challenge.clientKey !== input.clientKey) ||
 		(challenge.installationID !== null && challenge.installationID !== input.installationID) ||
 		!signedChallenge ||
 		base64Encode(challenge.challenge) !== base64Encode(signedChallenge) ||
@@ -496,7 +488,6 @@ async function authenticateAssertion(
 	const consumed = await store.consumeAssertion({
 		challengeID,
 		installationID: input.installationID,
-		clientKey: input.clientKey,
 		expectedCounter: credential.counter,
 		newCounter: verifiedCounter,
 		now: deps.now(),
@@ -523,7 +514,6 @@ const EMPTY_BODY = new TextEncoder().encode("");
 async function refundGeneration(
 	request: Request,
 	deps: ServiceDeps,
-	clientKey: string,
 	generationID: string,
 ): Promise<Response> {
 	const { config, store } = deps;
@@ -536,7 +526,6 @@ async function refundGeneration(
 	if (installationID === null) return fail(401, "unknown_session");
 	const authFailure = await authenticateAssertion(request, deps, {
 		installationID,
-		clientKey,
 		rawBody: EMPTY_BODY,
 		path: `/v1/generations/${generationID}/refund`,
 		idempotencyKey: generationID,
@@ -555,11 +544,7 @@ async function refundGeneration(
 	});
 }
 
-async function submitEntitlement(
-	request: Request,
-	deps: ServiceDeps,
-	clientKey: string,
-): Promise<Response> {
+async function submitEntitlement(request: Request, deps: ServiceDeps): Promise<Response> {
 	const { config, store, storeVerifier } = deps;
 	if (storeVerifier === null || config.store === null) return fail(503, "store_not_configured");
 	const raw = await readBody(request, config.maxRequestBytes);
@@ -576,7 +561,6 @@ async function submitEntitlement(
 	if (installationID === null) return fail(401, "unknown_session");
 	const authFailure = await authenticateAssertion(request, deps, {
 		installationID,
-		clientKey,
 		rawBody: raw,
 		path: "/v1/entitlement",
 		idempotencyKey,
