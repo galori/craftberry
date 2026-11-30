@@ -28,6 +28,10 @@ struct MinecraftE2EStepSlices {
     static let prefixEndSentinel = "Wait for the world list to finish rendering"
     static let creationEndSentinel = "Wait for the world list"
     static let activationEndSentinel = "Wait for the craftberry test world to finish loading"
+    /// The prefix tap that opens the world list, replayed when a first-run dialog swallowed it.
+    static let worldListOpenSentinel = "Open the world list from Minecraft's main menu"
+    /// The activation wait that proves the edit screen is up, and so can be title-checked.
+    static let activationWorldSettingsSentinel = "Wait for craftberry test world settings"
 
     // `creationEndSentinel` ("Wait for the world list") is distinct from
     // `prefixEndSentinel` ("Wait for the world list to finish rendering").
@@ -60,6 +64,11 @@ struct MinecraftE2EStepSlices {
         return MinecraftE2EStepSlices(prefix: prefix, creation: creation, activation: activation, staging: staging)
     }
 
+    /// The prefix tap that opens the world list, replayed only when a first-run dialog swallowed it.
+    var worldListOpenStep: MinecraftStep? {
+        prefix.first { $0.name == Self.worldListOpenSentinel }
+    }
+
     /// Ordered config steps for a run, given whether the world already exists.
     func configSteps(reusingWorld: Bool) -> [MinecraftStep] {
         if reusingWorld {
@@ -87,6 +96,65 @@ struct MinecraftE2EStepSlices {
 }
 
 
+
+/// What the world list says about the one world this harness owns.
+///
+/// Run 46339932577 matched any title containing "craftberry": a leftover "Craftberry Brewing E2E"
+/// world was listed first, the run opened it, and that world's two packs with the same shapeless
+/// recipe produced the other pack's ingot, so the redstone assertion failed for an unrelated
+/// reason. Only the exact title may be reused, and a leftover is reported instead of opened.
+struct MinecraftWorldTitleMatcher {
+    /// The title the creation steps give the reusable world: " craftberry test" is appended to the
+    /// new-world name field in MinecraftDeviceE2EConfig.json, and this is how OCR reads the title
+    /// on the world list (run 46339932577).
+    static let expectedTitle = "craftberry test"
+    /// What a leftover world from another Craftberry run shares with the expected title.
+    static let craftberryToken = "craftberry"
+
+    /// Trims, collapses runs of whitespace and lowercases, so OCR spacing and capitalization do
+    /// not decide a match.
+    static func normalized(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+    }
+
+    /// Each non-empty OCR line as a normalized candidate title.
+    static func titles(in recognizedText: String) -> [String] {
+        recognizedText
+            .split(whereSeparator: \.isNewline)
+            .map { normalized(String($0)) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// True only for a line that IS the expected title: `craftberry test two` and the leftover
+    /// `Craftberry Brewing E2E` both contain the token but are not this world.
+    static func hasExactMatch(in recognizedText: String) -> Bool {
+        titles(in: recognizedText).contains(expectedTitle)
+    }
+
+    /// Titles that look like a Craftberry world without being this one.
+    static func nearMisses(in recognizedText: String) -> [String] {
+        titles(in: recognizedText).filter { $0.contains(craftberryToken) && $0 != expectedTitle }
+    }
+
+    /// Decides from every page of the world list read so far.
+    static func decide(pages: [String]) -> MinecraftWorldReuseDecision {
+        if pages.contains(where: { hasExactMatch(in: $0) }) { return .reuse }
+        var found: [String] = []
+        for title in pages.flatMap({ nearMisses(in: $0) }) where !found.contains(title) {
+            found.append(title)
+        }
+        return found.isEmpty ? .create : .unexpectedTitles(expected: expectedTitle, found: found)
+    }
+}
+
+enum MinecraftWorldReuseDecision: Equatable {
+    /// The exact world is on the list: reuse it.
+    case reuse
+    /// No Craftberry world at all: create one.
+    case create
+    /// Only look-alike worlds are listed: refuse to open one of them.
+    case unexpectedTitles(expected: String, found: [String])
+}
 
 /// Host-side hint that the `craftberry test` world already exists, set by
 /// `scripts/ios-device.sh` / `scripts/minecraft-calibrate.sh` via the

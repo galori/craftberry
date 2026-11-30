@@ -1,4 +1,5 @@
 import CoreImage
+import Foundation
 import ImageIO
 import Vision
 import XCTest
@@ -236,6 +237,56 @@ struct MinecraftOCRInspector {
                 return MinecraftOCRLine(text: text, boundingBox: observation.boundingBox)
             }
             .sorted { $0.top < $1.top }
+    }
+}
+
+/// Reads Minecraft's launch screen until it is safe to tap: the first-run sign-in dialog and the
+/// world list are the only two states that matter.
+///
+/// A fresh install can show "Welcome to Minecraft!" about 13s after the app comes forward, so the
+/// old launch sleep of 8s plus a 2s check looked too early and the following tap landed on the
+/// dialog (run 46339510291: dialog at 48s, no world list at 56s). Polling instead of sleeping a
+/// fixed window keeps a run whose launch shows no dialog at one screen read, because the world
+/// list is the other clear state and stops the wait at once.
+struct MinecraftWelcomeDialogWatch {
+    static let dialogMarker = "Welcome to Minecraft"
+    static let maybeLaterMarker = "Maybe later"
+    /// Present on the world list and not on the main menu, so it proves the dialog cannot block
+    /// the next tap any more.
+    static let worldListMarker = "Create new world"
+    /// Long enough for a slow first launch, and about twice the observed 13s dialog delay.
+    static let deadline: TimeInterval = 22
+    static let pollInterval: TimeInterval = 0.5
+
+    enum Observation: Equatable {
+        case welcomeDialog
+        case worldList
+        /// Neither: still loading, or between screens.
+        case unclear
+    }
+
+    static func observe(_ recognizedText: String) -> Observation {
+        if recognizedText.localizedCaseInsensitiveContains(dialogMarker) { return .welcomeDialog }
+        if recognizedText.localizedCaseInsensitiveContains(worldListMarker) { return .worldList }
+        return .unclear
+    }
+
+    /// Polls the screen until it shows the dialog or the world list, or `timeout` passes.
+    /// Returns `.unclear` only when the whole window was spent on neither state.
+    static func await(
+        timeout: TimeInterval = deadline,
+        pollInterval: TimeInterval = MinecraftWelcomeDialogWatch.pollInterval,
+        now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        sleep: (TimeInterval) -> Void = { usleep(useconds_t(($0 * 1_000_000).rounded())) },
+        readScreen: () -> String
+    ) -> Observation {
+        let start = now()
+        repeat {
+            let observation = observe(readScreen())
+            if observation != .unclear { return observation }
+            sleep(pollInterval)
+        } while now() - start < timeout
+        return .unclear
     }
 }
 

@@ -96,6 +96,10 @@ final class MinecraftE2EHarness {
         for step in slices.prefix.phased(as: .config) {
             run(step, using: console)
         }
+        // A fresh install can show the welcome dialog after the check above: it appeared about 13s
+        // after launch in run 46339510291, where it then covered the world list and swallowed the
+        // next taps. Wait for the world list instead of assuming the old timing held.
+        ensureWorldListVisible(in: minecraft, reopeningWithWorldListStep: slices.worldListOpenStep)
 
         // Device-side detection: after the prefix (Play + 8s wait) the world
         // list is visible. Use Vision OCR to see if "craftberry test" is
@@ -103,51 +107,71 @@ final class MinecraftE2EHarness {
         // host's AFC probe env (CRAFTBERRY_E2E_REUSE_WORLD) does not propagate
         // to the XCTest process on the phone. The host probe remains useful
         // for logging, but we do not rely on it.
-        let shouldReuse: Bool = {
+        let reuseDecision: MinecraftWorldReuseDecision = {
             // Give the world list a moment to settle after the 8s wait.
             Thread.sleep(forTimeInterval: 1)
             testCase.attachScreenshot("World list for reuse detection")
+            var pages: [String] = []
             var recognized = ocr.recognizedText()
+            pages.append(recognized)
             print("[MinecraftE2EHarness] OCR for reuse detection: '\(recognized.prefix(500))'")
-            if recognized.localizedCaseInsensitiveContains("craftberry") {
-                print("[MinecraftE2EHarness] reuse detected (craftberry substring)")
-                return true
+            if MinecraftWorldTitleMatcher.decide(pages: pages) == .reuse {
+                print("[MinecraftE2EHarness] reuse detected (exact title)")
+                return .reuse
             }
             // Retry with a short poll — OCR can be transiently empty right
-            // after a navigation or world name may be on next page.
-            if ocr.waitForRecognizedText("craftberry", timeout: 5) {
-                print("[MinecraftE2EHarness] reuse detected on retry (craftberry)")
-                return true
+            // after a navigation.
+            for _ in 0..<6 where MinecraftWorldTitleMatcher.decide(pages: pages) == .create {
+                usleep(500_000)
+                recognized = ocr.recognizedText()
+                pages.append(recognized)
+            }
+            if MinecraftWorldTitleMatcher.decide(pages: pages) == .reuse {
+                print("[MinecraftE2EHarness] reuse detected on retry (exact title)")
+                return .reuse
             }
             // One swipe up to reveal worlds below the fold, then check again.
             minecraft.swipeUp()
             Thread.sleep(forTimeInterval: 2)
             testCase.attachScreenshot("World list after swipe for reuse detection")
             recognized = ocr.recognizedText()
+            pages.append(recognized)
             print("[MinecraftE2EHarness] OCR after swipe: '\(recognized.prefix(500))'")
-            if recognized.localizedCaseInsensitiveContains("craftberry") {
-                print("[MinecraftE2EHarness] reuse detected after swipe")
-                return true
+            let decision = MinecraftWorldTitleMatcher.decide(pages: pages)
+            switch decision {
+            case .reuse:
+                print("[MinecraftE2EHarness] reuse detected after swipe (exact title)")
+            case .create:
+                print("[MinecraftE2EHarness] no '\(MinecraftWorldTitleMatcher.expectedTitle)' world found via OCR — will create")
+            case .unexpectedTitles(let expected, let found):
+                print("[MinecraftE2EHarness] refusing to reuse: expected '\(expected)', found \(found)")
             }
-            let found = ocr.waitForRecognizedText("craftberry", timeout: 3)
-            if found {
-                print("[MinecraftE2EHarness] reuse detected after swipe retry")
-            } else {
-                print("[MinecraftE2EHarness] no existing world found via OCR — will create")
-            }
-            return found
+            return decision
         }()
 
-        if !shouldReuse {
+        switch reuseDecision {
+        case .reuse:
+            testCase.attachScreenshot("Reusing existing craftberry test world — skipped world creation steps")
+        case .create:
             for step in slices.creation.phased(as: .config) {
                 run(step, using: console)
             }
-        } else {
-            testCase.attachScreenshot("Reusing existing craftberry test world — skipped world creation steps")
+        case .unexpectedTitles(let expected, let found):
+            testCase.attachScreenshot("World list without the expected craftberry test world")
+            XCTFail(
+                "Minecraft's world list has no world titled '\(expected)'; it lists "
+                    + "\(found.map { "'\($0)'" }.joined(separator: ", ")) instead. "
+                    + "Refusing to open a leftover world that carries another run's packs."
+            )
+            return
         }
 
         for step in slices.activation.phased(as: .config) {
             run(step, using: console)
+            if step.name == MinecraftE2EStepSlices.activationWorldSettingsSentinel,
+               !verifyOpenedWorldTitle(in: minecraft) {
+                return
+            }
         }
         // The world can come back with an overlay over the HUD: a pack's Content Log dialog, or
         // the death screen when a reused world was left in survival. Neither clears itself, and
@@ -279,6 +303,9 @@ final class MinecraftE2EHarness {
         for step in slices.prefix.phased(as: .config) {
             run(step, using: console)
         }
+        // Same late first-run dialog as the app-export path: it covered the world list in run
+        // 46339510291, where the imported world was then reported missing.
+        ensureWorldListVisible(in: minecraft, reopeningWithWorldListStep: slices.worldListOpenStep)
         let visibleWorldName = scenario.preconfiguredWorldName(for: gameMode)
         testCase.attachScreenshot("World list before opening the imported world")
         // Minecraft's 3-column world grid ignores a tap on the name row (it reports success but
@@ -339,19 +366,88 @@ final class MinecraftE2EHarness {
     /// Dismiss its visible "Maybe later" control by OCR, then verify the main menu is exposed
     /// before continuing to the world list. This prevents a first-run account prompt from being
     /// misreported as a failed world import.
+    ///
+    /// Only a dialog already on screen is handled here. On a slow first launch it appears later,
+    /// so `ensureWorldListVisible` checks again once the world list should be up.
     private func dismissMinecraftWelcomeDialogIfPresent(in minecraft: XCUIApplication) {
-        guard ocr.waitForRecognizedText("Welcome to Minecraft", timeout: 2) else { return }
+        guard ocr.waitForRecognizedText(MinecraftWelcomeDialogWatch.dialogMarker, timeout: 2) else { return }
         testCase.attachScreenshot("Minecraft first-run welcome sign-in dialog")
-        guard let maybeLater = ocr.waitForRecognizedTextCenter("Maybe later", timeout: 3) else {
+        guard dismissWelcomeDialog(in: minecraft) else { return }
+        testCase.attachScreenshot("Minecraft main menu after dismissing welcome sign-in dialog")
+    }
+
+    /// Taps the welcome dialog's "Maybe later" control and fails when the dialog stays.
+    private func dismissWelcomeDialog(in minecraft: XCUIApplication) -> Bool {
+        guard let maybeLater = ocr.waitForRecognizedTextCenter(MinecraftWelcomeDialogWatch.maybeLaterMarker, timeout: 3) else {
             XCTFail("Minecraft showed its welcome sign-in dialog, but OCR could not locate the 'Maybe later' button.")
-            return
+            return false
         }
         minecraft.coordinate(withNormalizedOffset: CGVector(dx: maybeLater.x, dy: maybeLater.y)).tap()
         XCTAssertTrue(
             ocr.waitForRecognizedText("Play", timeout: 10),
             "The Minecraft welcome sign-in dialog remained visible after tapping 'Maybe later'."
         )
-        testCase.attachScreenshot("Minecraft main menu after dismissing welcome sign-in dialog")
+        return true
+    }
+
+    /// Lands on Minecraft's world list, clearing the first-run welcome dialog if it appears.
+    ///
+    /// Returns at once when the world list is already up, so a run whose launch showed no dialog
+    /// pays a single screen read instead of the whole window. The 22s window is spent only while
+    /// the screen shows neither state, which is what a slow first launch looks like. A dialog that
+    /// swallowed the world-list tap is dismissed and the tap is replayed once.
+    private func ensureWorldListVisible(in minecraft: XCUIApplication, reopeningWithWorldListStep step: MinecraftStep?) {
+        var remaining = MinecraftWelcomeDialogWatch.deadline
+        var replayedTap = false
+        while remaining > 0 {
+            let started = ProcessInfo.processInfo.systemUptime
+            let observation = MinecraftWelcomeDialogWatch.await(timeout: remaining) {
+                self.ocr.recognizedText()
+            }
+            remaining -= ProcessInfo.processInfo.systemUptime - started
+            switch observation {
+            case .worldList:
+                return
+            case .unclear:
+                print(
+                    "[MinecraftE2EHarness] neither the world list nor the welcome dialog appeared within "
+                        + "\(MinecraftWelcomeDialogWatch.deadline)s; continuing with the calibrated steps"
+                )
+                return
+            case .welcomeDialog:
+                testCase.attachScreenshot("Minecraft first-run welcome sign-in dialog after launch")
+                guard dismissWelcomeDialog(in: minecraft) else { return }
+                testCase.attachScreenshot("Minecraft after dismissing the late welcome sign-in dialog")
+                if MinecraftWelcomeDialogWatch.observe(ocr.recognizedText()) == .worldList { return }
+                // The dialog was over the main menu when the calibrated tap ran, so the tap never
+                // reached Play and the world list cannot appear without it.
+                guard !replayedTap, let step, case .tap(let x, let y) = step.action else { return }
+                print("[MinecraftE2EHarness] replaying the world-list tap the welcome dialog swallowed")
+                minecraft.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+                replayedTap = true
+            }
+        }
+    }
+
+    /// Fails the run when the edit screen the calibrated first-tile tap opened is not the expected
+    /// world. The activation steps that follow activate packs and launch whatever world is up, so
+    /// a leftover world listed first would otherwise be driven instead (run 46339932577).
+    private func verifyOpenedWorldTitle(in minecraft: XCUIApplication) -> Bool {
+        for attempt in 1...2 {
+            let recognized = ocr.recognizedText()
+            if MinecraftWorldTitleMatcher.hasExactMatch(in: recognized) { return true }
+            if attempt == 1 { Thread.sleep(forTimeInterval: 1) }
+        }
+        testCase.attachScreenshot("World settings without the expected world title")
+        let found = MinecraftWorldTitleMatcher.nearMisses(in: ocr.recognizedText())
+        let foundDescription = found.isEmpty
+            ? "no title containing '\(MinecraftWorldTitleMatcher.craftberryToken)'"
+            : found.map { "'\($0)'" }.joined(separator: ", ")
+        XCTFail(
+            "The opened world is not '\(MinecraftWorldTitleMatcher.expectedTitle)': its settings screen shows "
+                + "\(foundDescription). Refusing to activate packs and launch a leftover world."
+        )
+        return false
     }
 
     /// Runs one phased step via the debugger console's before/after checkpoints, attaches the
