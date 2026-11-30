@@ -135,6 +135,13 @@ final class MinecraftE2ESupportTests: XCTestCase {
         }
         XCTAssertTrue(commands.allSatisfy { $0 == $0.lowercased() }, "Effect scenario chat commands must stay on the calibrated lowercase keyboard plane.")
         XCTAssertTrue(commands.contains("/testfor @e[family=redstone_fueltest_creature]"))
+        // The rig the burst is measured on: a stone backdrop 5.5 blocks west, a flat look that puts
+        // the crosshair on it, and the crosshair itself as the spawn tap. At the old two-block
+        // distance the body covered the rectangle (run 46440863443), so these three carry the fix.
+        XCTAssertTrue(commands.contains("/fill 94 80 90 94 84 100 stone"))
+        XCTAssertTrue(commands.contains("/tp @s 100 80 95 90 10"))
+        XCTAssertTrue(steps.contains { $0.action == .tap(x: 0.5, y: 0.5) })
+        XCTAssertFalse(commands.contains("/setblock 98 80 95 stone"), "The old close target is what let the body fill the frame.")
     }
 
     func testMechanicAcceptanceScenarioUsesCharmAndObservesEffectAndExpiry() throws {
