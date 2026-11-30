@@ -1001,9 +1001,14 @@ final class BedrockCompilerTests: XCTestCase {
         // Pinned Mojang block schema 1.21.110 (921fafb0) defines minecraft:tags as an array of strings.
         XCTAssertEqual(components["minecraft:tags"] as? [String], ["minecraft:crop"])
         XCTAssertEqual(components["minecraft:loot"] as? String, "loot_tables/crops/azure_a1b2c3_crop/seeds.json")
-        // Custom components use the Version 2 API (1.21.100+): each component ID is a direct key with {}, not in a minecraft:custom_components array.
-        XCTAssertNil(components["minecraft:custom_components"])
-        XCTAssertNotNil(components[componentID] as? [String: Any])
+        // The pinned Mojang block schema declares custom components only as `minecraft:custom_components`,
+        // an array of ids; a bare namespaced key drops the whole block from the registry.
+        XCTAssertEqual(components["minecraft:custom_components"] as? [String], [componentID])
+        XCTAssertNil(components[componentID])
+        XCTAssertTrue(
+            components.keys.allSatisfy { $0.hasPrefix("minecraft:") },
+            "Every block component must be a built-in `minecraft:` component or the schema's custom_components array; found \(components.keys.sorted())"
+        )
         for (stage, permutation) in perms.enumerated() {
             XCTAssertEqual(permutation["condition"] as? String, "q.block_state('\(growthStateKey)') == \(stage)")
             let permutationComponents = try XCTUnwrap(permutation["components"] as? [String: Any])
@@ -1235,8 +1240,8 @@ final class BedrockCompilerTests: XCTestCase {
             let states = try XCTUnwrap(description["states"] as? [String: Any])
             XCTAssertNotNil(states[identifiers.0])
             let components = try XCTUnwrap(blockBody["components"] as? [String: Any])
-            XCTAssertNil(components["minecraft:custom_components"])
-            XCTAssertNotNil(components[identifiers.1] as? [String: Any])
+            XCTAssertEqual(components["minecraft:custom_components"] as? [String], [identifiers.1])
+            XCTAssertNil(components[identifiers.1])
             // Mojang's pinned 1.21.110 block schema accepts this built-in cross geometry,
             // avoiding generated crop geometry names and paths that could collide.
             XCTAssertEqual(components["minecraft:geometry"] as? String, "minecraft:geometry.cross")

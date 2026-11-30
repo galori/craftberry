@@ -617,7 +617,10 @@ struct BlockDocument: Encodable {
         let collisionBox: Bool?
         let placementFilter: PlacementFilter?
         let tags: [String]?
-        // Custom components registered via the Version 2 API (1.21.100+): each ID emits as a direct key with {}.
+        // Custom components are declared the only way the pinned Mojang block schema knows:
+        // `minecraft:custom_components`, an array with one namespaced ID per component. A bare
+        // namespaced key is not a component the game recognises and it drops the whole block, which
+        // then takes the block placer, the loot and the craft result with it.
         let cropComponentIDs: [String]?
 
         struct DestructibleByMining: Encodable {
@@ -639,11 +642,7 @@ struct BlockDocument: Encodable {
             try container.encodeIfPresent(collisionBox, forKey: DynamicCodingKey("minecraft:collision_box"))
             try container.encodeIfPresent(placementFilter, forKey: DynamicCodingKey("minecraft:placement_filter"))
             try container.encodeIfPresent(tags, forKey: DynamicCodingKey("minecraft:tags"))
-            if let ids = cropComponentIDs {
-                for id in ids {
-                    try container.encode([String: String](), forKey: DynamicCodingKey(id))
-                }
-            }
+            try container.encodeIfPresent(cropComponentIDs, forKey: DynamicCodingKey("minecraft:custom_components"))
         }
 
         struct PlacementFilter: Encodable {
