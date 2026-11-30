@@ -28,6 +28,40 @@ struct MinecraftOCRInspector {
         orientations.flatMap { recognizedLines(in: image, orientation: $0) }.joined(separator: "\n")
     }
 
+    /// The world list's text in the screenshot buffer's own frame, which is the only frame whose
+    /// boxes map back to the interface without another unknown rotation. Read in `.up`: Vision's
+    /// boxes then keep the buffer's coordinates.
+    func worldListBufferLines() -> [MinecraftBufferLine] {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else {
+            XCTFail("Could not create a CGImage for Minecraft OCR")
+            return []
+        }
+        return worldListBufferLines(in: image)
+    }
+
+    func worldListBufferLines(in image: CGImage) -> [MinecraftBufferLine] {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+        do {
+            try VNImageRequestHandler(cgImage: image, orientation: .up).perform([request])
+        } catch {
+            XCTFail("Minecraft OCR failed: \(error)")
+            return []
+        }
+        return (request.results ?? []).compactMap { observation in
+            guard let text = observation.topCandidates(1).first?.string else { return nil }
+            let box = observation.boundingBox
+            return MinecraftBufferLine(
+                text: text,
+                minX: box.minX,
+                maxX: box.maxX,
+                minY: box.minY,
+                maxY: box.maxY
+            )
+        }
+    }
+
     /// Reads Minecraft's Edit World screen once: every orientation's text, plus the "World name"
     /// field's value from the two landscape orientations, which are the only ones whose line order
     /// keeps the value beside its label on this screen.
