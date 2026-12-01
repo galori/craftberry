@@ -1001,13 +1001,10 @@ final class BedrockCompilerTests: XCTestCase {
         // Pinned Mojang block schema 1.21.110 (921fafb0) defines minecraft:tags as an array of strings.
         XCTAssertEqual(components["minecraft:tags"] as? [String], ["minecraft:crop"])
         XCTAssertEqual(components["minecraft:loot"] as? String, "loot_tables/crops/azure_a1b2c3_crop/seeds.json")
-        // The pinned Mojang block schema declares custom components only as `minecraft:custom_components`,
-        // an array of ids; a bare namespaced key drops the whole block from the registry.
-        XCTAssertEqual(components["minecraft:custom_components"] as? [String], [componentID])
-        XCTAssertNil(components[componentID])
-        XCTAssertTrue(
-            components.keys.allSatisfy { $0.hasPrefix("minecraft:") },
-            "Every block component must be a built-in `minecraft:` component or the schema's custom_components array; found \(components.keys.sorted())"
+        try assertBlockCustomComponentForm(
+            components: components,
+            componentID: componentID,
+            block: block
         )
         for (stage, permutation) in perms.enumerated() {
             XCTAssertEqual(permutation["condition"] as? String, "q.block_state('\(growthStateKey)') == \(stage)")
@@ -1240,8 +1237,11 @@ final class BedrockCompilerTests: XCTestCase {
             let states = try XCTUnwrap(description["states"] as? [String: Any])
             XCTAssertNotNil(states[identifiers.0])
             let components = try XCTUnwrap(blockBody["components"] as? [String: Any])
-            XCTAssertEqual(components["minecraft:custom_components"] as? [String], [identifiers.1])
-            XCTAssertNil(components[identifiers.1])
+            try assertBlockCustomComponentForm(
+                components: components,
+                componentID: identifiers.1,
+                block: block
+            )
             // Mojang's pinned 1.21.110 block schema accepts this built-in cross geometry,
             // avoiding generated crop geometry names and paths that could collide.
             XCTAssertEqual(components["minecraft:geometry"] as? String, "minecraft:geometry.cross")
@@ -1649,6 +1649,43 @@ final class BedrockCompilerTests: XCTestCase {
                 behaviorScriptModule: UUID(uuidString: "20000000-0000-4000-8000-000000000005")!
             )
         )
+    }
+
+    /// Pins the block custom-component form against the version the document itself declares.
+    ///
+    /// Minecraft Bedrock's own rejection, quoted in `BedrockDocuments.Components`, is
+    /// "minecraft:custom_components component is not valid from 1.21.90 onward" (run 46580983994).
+    /// From that version a component is a direct namespaced key whose value is an empty object, so a
+    /// document declaring 1.21.90 or later must not carry the array at all. Deriving the rule from
+    /// `format_version` keeps this test honest if the emitted version ever moves.
+    private func assertBlockCustomComponentForm(
+        components: [String: Any],
+        componentID: String,
+        block: [String: Any],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let declared = try XCTUnwrap(block["format_version"] as? String)
+        let parts = declared.split(separator: ".").compactMap { Int($0) }
+        XCTAssertEqual(parts.count, 3, "Block format_version '\(declared)' is not three integers.", file: file, line: line)
+        guard (parts[0], parts[1], parts[2]) >= (1, 21, 90) else { return }
+        XCTAssertNil(
+            components["minecraft:custom_components"],
+            "A block declaring \(declared) must not use minecraft:custom_components; it stopped being valid at 1.21.90.",
+            file: file,
+            line: line
+        )
+        let customKeys = components.keys.filter { !$0.hasPrefix("minecraft:") }
+        XCTAssertEqual(
+            customKeys,
+            [componentID],
+            "A block declaring \(declared) names each custom component as its own key; found \(customKeys.sorted()).",
+            file: file,
+            line: line
+        )
+        let instance = components[componentID] as? [String: Any]
+        XCTAssertNotNil(instance, "Component '\(componentID)' must be a key on components.", file: file, line: line)
+        XCTAssertEqual(instance?.count, 0, "Component '\(componentID)' must hold an empty object.", file: file, line: line)
     }
 
     private func pack(named name: String, in archive: [ZipArchiveEntry]) throws -> [ZipArchiveEntry] {
