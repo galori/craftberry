@@ -28,7 +28,7 @@ The current intermediate representation and compiler support these seven recipe 
 | `minecraft:recipe_smithing_transform` | `behavior_pack/recipes/smithing_netherite_sword.json` | Sword upgrade is pending; generated transform JSON preserves the sample's template, base, addition, and result. |
 | `minecraft:recipe_smithing_trim` | `behavior_pack/recipes/smithing_armor_trim.json` | Visible armor trim is pending focused device acceptance. |
 | `minecraft:recipe_brewing_mix` | `behavior_pack/recipes/brew_awkward_blaze_powder.json` | Brewing-stand mix behavior is pending focused device acceptance. |
-| `minecraft:recipe_brewing_container` | `behavior_pack/recipes/brew_potion_sulphur.json` | Container conversion is pending focused device acceptance. |
+| `minecraft:recipe_brewing_container` | `behavior_pack/recipes/brew_potion_sulphur.json` | The brewing set uses the vanilla gunpowder conversion; the typed form remains available for custom container recipes. |
 
 Other vanilla recipe forms are intentionally outside this profile until they have their own typed fixture and station acceptance.
 

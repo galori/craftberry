@@ -35,7 +35,7 @@ final class GeneratedVanillaItemCatalogTests: XCTestCase {
         XCTAssertEqual(GeneratedVanillaItemCatalog.identifiers, categorizedIdentifiers.union(allowlist.additionalIdentifiers))
     }
 
-    func testStableRecipeFormInventoryCoversEveryTypedRecipeNode() throws {
+    func testStableRecipeFormInventoryCoversEveryGeneratedRecipeNode() throws {
         let allowlistURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -58,7 +58,9 @@ final class GeneratedVanillaItemCatalogTests: XCTestCase {
         let brewing = try AddOnProject.materialBrewingSet(originalPrompt: "catalog", identity: .generate())
         let forms = Set((sword.content + furnace.content + smithing.content + brewing.content).compactMap(recipeForm))
 
-        XCTAssertEqual(forms, Set(allowlist.recipeForms))
+        // The brewing set now relies on the vanilla gunpowder conversion, so no
+        // material set emits the custom container-recipe node.
+        XCTAssertEqual(forms, Set(allowlist.recipeForms).subtracting(["minecraft:recipe_brewing_container"]))
     }
 
     private func recipeForm(_ node: AddOnContentNode) -> String? {

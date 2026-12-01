@@ -200,30 +200,38 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertTrue(behavior.contains { $0.path == "items/azure_a1b2c3_ingot.json" })
         XCTAssertTrue(behavior.contains { $0.path == "items/azure_a1b2c3_elixir.json" })
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_ingot_recipe.json" })
-        XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_elixir_brewing_mix_recipe.json" })
-        XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_elixir_brewing_container_recipe.json" })
 
-        // Pinned to vanilla brewing samples: brewing_mix and brewing_container share tags/input/reagent/output shape.
+        // The elixir overrides the vanilla potion, so the stand treats it as a real
+        // potion. Values are from the pinned potion delivery/effect documents.
+        let elixirItem = try json(named: "items/azure_a1b2c3_elixir.json", in: behavior)
+        let elixirBody = try XCTUnwrap(elixirItem["minecraft:item"] as? [String: Any])
+        let elixirDescription = try XCTUnwrap(elixirBody["description"] as? [String: Any])
+        XCTAssertEqual(elixirDescription["identifier"] as? String, "minecraft:potion")
+        let elixirComponents = try XCTUnwrap(elixirBody["components"] as? [String: Any])
+        let displayName = try XCTUnwrap(elixirComponents["minecraft:display_name"] as? [String: Any])
+        XCTAssertEqual(displayName["value"] as? String, "item.craftberry:azure_a1b2c3_elixir.name")
+        let icon = try XCTUnwrap(elixirComponents["minecraft:icon"] as? [String: Any])
+        let iconTextures = try XCTUnwrap(icon["textures"] as? [String: Any])
+        XCTAssertEqual(iconTextures["default"] as? String, "azure_a1b2c3_elixir")
+        let potion = try XCTUnwrap(elixirComponents["minecraft:potion"] as? [String: Any])
+        XCTAssertEqual(potion["potion_delivery_type"] as? String, "Consume")
+        XCTAssertEqual(potion["potion_effect_type"] as? String, "minecraft:speed")
+        XCTAssertEqual(elixirComponents["minecraft:max_stack_size"] as? Int, 1)
+        XCTAssertEqual(elixirItem["format_version"] as? String, "1.26.30")
+        XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_elixir_brewing_mix_recipe.json" })
+        XCTAssertFalse(behavior.contains { $0.path == "recipes/azure_a1b2c3_elixir_brewing_container_recipe.json" })
+
+        // The mix keeps the vanilla potion; gunpowder conversion is the native recipe.
         let mix = try json(named: "recipes/azure_a1b2c3_elixir_brewing_mix_recipe.json", in: behavior)
         let mixRecipe = try XCTUnwrap(mix["minecraft:recipe_brewing_mix"] as? [String: Any])
         XCTAssertEqual(mixRecipe["tags"] as? [String], ["brewing_stand"])
         XCTAssertEqual(mixRecipe["input"] as? String, "minecraft:potion")
         XCTAssertEqual(mixRecipe["reagent"] as? String, "craftberry:azure_a1b2c3_ingot")
-        XCTAssertEqual(mixRecipe["output"] as? String, "craftberry:azure_a1b2c3_elixir")
+        XCTAssertEqual(mixRecipe["output"] as? String, "minecraft:potion")
         let mixDesc = try XCTUnwrap(mixRecipe["description"] as? [String: Any])
         XCTAssertEqual(mixDesc["identifier"] as? String, "craftberry:azure_a1b2c3_elixir_brewing_mix_recipe")
 
-        let container = try json(named: "recipes/azure_a1b2c3_elixir_brewing_container_recipe.json", in: behavior)
-        let containerRecipe = try XCTUnwrap(container["minecraft:recipe_brewing_container"] as? [String: Any])
-        XCTAssertEqual(containerRecipe["tags"] as? [String], ["brewing_stand"])
-        XCTAssertEqual(containerRecipe["input"] as? String, "craftberry:azure_a1b2c3_elixir")
-        XCTAssertEqual(containerRecipe["reagent"] as? String, "minecraft:gunpowder")
-        XCTAssertEqual(containerRecipe["output"] as? String, "minecraft:splash_potion")
-        let containerDesc = try XCTUnwrap(containerRecipe["description"] as? [String: Any])
-        XCTAssertEqual(containerDesc["identifier"] as? String, "craftberry:azure_a1b2c3_elixir_brewing_container_recipe")
-
         XCTAssertEqual(mix["format_version"] as? String, "1.20.10")
-        XCTAssertEqual(container["format_version"] as? String, "1.20.10")
 
         let textureMap = try json(named: "textures/item_texture.json", in: resources)
         let textureData = try XCTUnwrap(textureMap["texture_data"] as? [String: Any])

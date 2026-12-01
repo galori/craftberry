@@ -109,6 +109,7 @@ struct ItemDocument: Encodable {
         let useModifiers: UseModifiers?
         let tags: Tags?
         let record: Record?
+        let potion: Potion?
 
         enum CodingKeys: String, CodingKey {
             case displayName = "minecraft:display_name"
@@ -126,6 +127,17 @@ struct ItemDocument: Encodable {
             case useModifiers = "minecraft:use_modifiers"
             case tags = "minecraft:tags"
             case record = "minecraft:record"
+            case potion = "minecraft:potion"
+        }
+    }
+
+    struct Potion: Encodable {
+        let deliveryType: String
+        let effectType: String
+
+        enum CodingKeys: String, CodingKey {
+            case deliveryType = "potion_delivery_type"
+            case effectType = "potion_effect_type"
         }
     }
 

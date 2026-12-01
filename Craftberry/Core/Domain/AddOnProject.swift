@@ -183,6 +183,16 @@ public struct EnchantmentTrait: Codable, Equatable, Sendable {
     public init(value: Int) { self.value = value }
 }
 
+public struct PotionTrait: Codable, Equatable, Sendable {
+    public let deliveryType: String
+    public let effectType: String
+
+    public init(deliveryType: String, effectType: String) {
+        self.deliveryType = deliveryType
+        self.effectType = effectType
+    }
+}
+
 public struct EntityPlacerTrait: Codable, Equatable, Sendable {
     public let entityID: ContentID
 
@@ -202,6 +212,7 @@ public struct ItemTraits: Codable, Equatable, Sendable {
     public let enchantment: EnchantmentTrait?
     public let entityPlacer: EntityPlacerTrait?
     public let musicRecord: MusicRecordTrait?
+    public let potion: PotionTrait?
 
     public init(
         combat: CombatTrait? = nil,
@@ -213,7 +224,8 @@ public struct ItemTraits: Codable, Equatable, Sendable {
         fuel: FuelTrait? = nil,
         enchantment: EnchantmentTrait? = nil,
         entityPlacer: EntityPlacerTrait? = nil,
-        musicRecord: MusicRecordTrait? = nil
+        musicRecord: MusicRecordTrait? = nil,
+        potion: PotionTrait? = nil
     ) {
         self.combat = combat
         self.durability = durability
@@ -225,6 +237,7 @@ public struct ItemTraits: Codable, Equatable, Sendable {
         self.enchantment = enchantment
         self.entityPlacer = entityPlacer
         self.musicRecord = musicRecord
+        self.potion = potion
     }
 }
 
@@ -242,6 +255,9 @@ public struct ItemDefinition: Codable, Equatable, Sendable {
     public let menuGroup: String?
     public let traits: ItemTraits
     public let visualResourceID: ContentID
+    /// Emit a vanilla item override (for example `minecraft:potion`) instead of a
+    /// namespaced custom item. The project id still owns the display name and icon.
+    public let vanillaIdentifier: String?
 
     public init(
         id: ContentID,
@@ -249,7 +265,8 @@ public struct ItemDefinition: Codable, Equatable, Sendable {
         menuCategory: ItemMenuCategory,
         menuGroup: String?,
         traits: ItemTraits,
-        visualResourceID: ContentID
+        visualResourceID: ContentID,
+        vanillaIdentifier: String? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -257,6 +274,7 @@ public struct ItemDefinition: Codable, Equatable, Sendable {
         self.menuGroup = menuGroup
         self.traits = traits
         self.visualResourceID = visualResourceID
+        self.vanillaIdentifier = vanillaIdentifier
     }
 }
 
@@ -1513,28 +1531,27 @@ extension AddOnProject {
         let stem = BedrockIdentifier.make(displayName: material, suffix: identity.contentSuffix).pathComponent
         let ingotID = ContentID("\(stem)_ingot")
         let elixirID = ContentID("\(stem)_elixir")
+        // A data-driven custom item is not a potion, so the stand refuses it. The
+        // elixir is the vanilla potion item, overridden with the add-on's name and
+        // icon; a speed potion + gunpowder converts natively to a splash potion.
+        // Values are from the pinned potion delivery/effect documents.
+        let elixirPotionDeliveryType = "Consume"
+        let elixirPotionEffectType = "minecraft:speed"
         let ingot = ItemDefinition(id: ingotID, displayName: "\(material) Ingot", menuCategory: .items, menuGroup: nil, traits: ItemTraits(), visualResourceID: ingotID)
-        let elixir = ItemDefinition(id: elixirID, displayName: "\(material) Elixir", menuCategory: .items, menuGroup: nil, traits: ItemTraits(maximumStackSize: 16), visualResourceID: elixirID)
+        let elixir = ItemDefinition(id: elixirID, displayName: "\(material) Elixir", menuCategory: .items, menuGroup: nil, traits: ItemTraits(maximumStackSize: 1, potion: PotionTrait(deliveryType: elixirPotionDeliveryType, effectType: elixirPotionEffectType)), visualResourceID: elixirID, vanillaIdentifier: "minecraft:potion")
         let ingotRecipe = ShapelessRecipeDefinition(id: ContentID("\(stem)_ingot_recipe"), tags: ["crafting_table"], ingredients: Array(repeating: .vanilla(sourceItem), count: sourceCount), result: RecipeResult(item: .generated(ingotID), count: 1), unlock: [.vanilla(sourceItem)])
         let brewingMixRecipe = BrewingMixRecipeDefinition(
             id: ContentID("\(stem)_elixir_brewing_mix_recipe"),
             tags: ["brewing_stand"],
             input: .vanilla("minecraft:potion"),
             reagent: .generated(ingotID),
-            output: .generated(elixirID)
-        )
-        let brewingContainerRecipe = BrewingContainerRecipeDefinition(
-            id: ContentID("\(stem)_elixir_brewing_container_recipe"),
-            tags: ["brewing_stand"],
-            input: .generated(elixirID),
-            reagent: .vanilla("minecraft:gunpowder"),
-            output: .vanilla("minecraft:splash_potion")
+            output: .vanilla("minecraft:potion")
         )
         let visuals = [
             VisualResource(id: ingotID, kind: .ingotPixelArt, color: color),
             VisualResource(id: elixirID, kind: .elixirPixelArt, color: color)
         ]
-        return AddOnProject(id: identity.projectID, namespace: identity.namespace, displayName: material, shortDescription: shortDescription, packUUIDs: identity.packUUIDs, buildVersion: VersionTriplet(major: 1, minor: 0, patch: 0), targetProfileID: profile.id, originalPrompt: originalPrompt, content: [.item(ingot), .item(elixir), .shapelessRecipe(ingotRecipe), .brewingMixRecipe(brewingMixRecipe), .brewingContainerRecipe(brewingContainerRecipe)] + visuals.map(AddOnContentNode.visualResource))
+        return AddOnProject(id: identity.projectID, namespace: identity.namespace, displayName: material, shortDescription: shortDescription, packUUIDs: identity.packUUIDs, buildVersion: VersionTriplet(major: 1, minor: 0, patch: 0), targetProfileID: profile.id, originalPrompt: originalPrompt, content: [.item(ingot), .item(elixir), .shapelessRecipe(ingotRecipe), .brewingMixRecipe(brewingMixRecipe)] + visuals.map(AddOnContentNode.visualResource))
     }
 
     public static func materialOreSet(

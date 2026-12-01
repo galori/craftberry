@@ -521,18 +521,22 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
         }
         for item in project.items.sorted(by: contentOrder) {
             let identifier = identifier(for: item.id, namespace: project.namespace)
+            let emittedIdentifier = item.vanillaIdentifier ?? identifier
+            let displayNameKey = "item.\(identifier).name"
             let document = ItemDocument(
-                formatVersion: item.traits.armor == nil ? profile.itemFormatVersion : profile.armorItemFormatVersion,
+                formatVersion: item.traits.armor != nil
+                    ? profile.armorItemFormatVersion
+                    : item.traits.potion != nil ? profile.potionItemFormatVersion : profile.itemFormatVersion,
                 item: ItemDocument.Item(
                     description: ItemDocument.Description(
-                        identifier: identifier,
+                        identifier: emittedIdentifier,
                         menuCategory: ItemDocument.MenuCategory(
                             category: item.menuCategory.rawValue,
                             group: item.menuGroup
                         )
                     ),
                     components: ItemDocument.Components(
-                        displayName: ItemDocument.DisplayName(value: "item.\(identifier).name"),
+                        displayName: ItemDocument.DisplayName(value: displayNameKey),
                         icon: ItemDocument.Icon(textures: ["default": item.id.rawValue]),
                         maximumStackSize: item.traits.maximumStackSize,
                         handEquipped: item.traits.armor == nil ? ItemDocument.HandEquipped(value: item.traits.handEquipped) : nil,
@@ -571,12 +575,16 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
                             )
                             return ItemDocument.EntityPlacer(entity: self.identifier(for: entity.id, namespace: project.namespace))
                         },
-                        // Food items require a non-zero use_duration; values pinned to vanilla apple.
-                        useAnimation: item.traits.food == nil ? nil : ItemDocument.UseAnimation(value: "eat"),
-                        useModifiers: item.traits.food == nil ? nil : ItemDocument.UseModifiers(
-                            useDuration: 1.6,
-                            movementModifier: 0.35
-                        ),
+                        // Food and potion items require a non-zero use_duration; values pinned to vanilla apple/potion.
+                        useAnimation: item.traits.food == nil && item.traits.potion == nil
+                            ? nil
+                            : ItemDocument.UseAnimation(value: item.traits.food == nil ? "drink" : "eat"),
+                        useModifiers: item.traits.food == nil && item.traits.potion == nil
+                            ? nil
+                            : ItemDocument.UseModifiers(
+                                useDuration: 1.6,
+                                movementModifier: 0.35
+                            ),
                         tags: item.traits.armor == nil ? nil : ItemDocument.Tags(tags: ["minecraft:is_armor"]),
                         // shortcut: soundEvent omitted on profiles without musicRecord support,
                         // when to upgrade: add to supportedItemTraits once sound_event no longer requires Beta APIs.
@@ -588,6 +596,9 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
                                     ? MusicRecordAudioRenderer.soundEventIdentifier(for: item.id)
                                     : nil
                             )
+                        },
+                        potion: item.traits.potion.map {
+                            ItemDocument.Potion(deliveryType: $0.deliveryType, effectType: $0.effectType)
                         }
                     )
                 )

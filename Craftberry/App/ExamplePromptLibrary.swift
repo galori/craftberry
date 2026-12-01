@@ -155,7 +155,7 @@ enum ExamplePromptLibrary {
         ExamplePrompt(emoji: "⛓️", text: "An iron brewing set named Ironclad brewed at the stand"),
         ExamplePrompt(emoji: "💙", text: "A lapis brewing set named Deepsea with potion elixir"),
         ExamplePrompt(emoji: "🪙", text: "A gold brewing set named Gilded brewed elixir from ingot"),
-        ExamplePrompt(emoji: "💜", text: "An amethyst brewing set named Geode with brewing mix and container"),
+        ExamplePrompt(emoji: "💜", text: "An amethyst brewing set named Geode with brewing mix and splash"),
         ExamplePrompt(emoji: "🗿", text: "A netherite brewing set named Warden brewed elixir splash")
     ]
 
