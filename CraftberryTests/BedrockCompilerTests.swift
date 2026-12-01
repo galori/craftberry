@@ -983,7 +983,6 @@ final class BedrockCompilerTests: XCTestCase {
         let desc = try XCTUnwrap(blockBody["description"] as? [String: Any])
         let states = try XCTUnwrap(desc["states"] as? [String: Any])
         let growthStateKey = "craftberry:growth"
-        let componentID = "craftberry:crop_grow_azure_a1b2c3_crop"
         let cropTextureKey = "cropstage_azure_a1b2c3_crop_0"
         let growth = try XCTUnwrap(states[growthStateKey] as? [String: Any])
         let values = try XCTUnwrap(growth["values"] as? [String: Any])
@@ -1001,11 +1000,7 @@ final class BedrockCompilerTests: XCTestCase {
         // Pinned Mojang block schema 1.21.110 (921fafb0) defines minecraft:tags as an array of strings.
         XCTAssertEqual(components["minecraft:tags"] as? [String], ["minecraft:crop"])
         XCTAssertEqual(components["minecraft:loot"] as? String, "loot_tables/crops/azure_a1b2c3_crop/seeds.json")
-        try assertBlockCustomComponentForm(
-            components: components,
-            componentID: componentID,
-            block: block
-        )
+        try assertBlockDeclaresNoCustomComponent(components: components)
         for (stage, permutation) in perms.enumerated() {
             XCTAssertEqual(permutation["condition"] as? String, "query.block_state('\(growthStateKey)') == \(stage)")
             let permutationComponents = try XCTUnwrap(permutation["components"] as? [String: Any])
@@ -1035,13 +1030,22 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertTrue(dependencies.contains { $0["module_name"] as? String == "@minecraft/server" && $0["version"] as? String == "2.8.0" })
         let scriptEntry = try XCTUnwrap(behavior.first(where: { $0.path == "scripts/craftberry.js" }))
         let script = try XCTUnwrap(String(data: scriptEntry.data, encoding: .utf8))
-        XCTAssertTrue(script.contains("onRandomTick"))
-        XCTAssertTrue(script.contains("const stageCount = 8;"))
-        XCTAssertFalse(script.contains("component.params"))
-        XCTAssertTrue(script.contains("stage + 1"))
+        // Growth is a timer, not a block component: no component registry call may come back.
+        XCTAssertFalse(script.contains("blockComponentRegistry"))
+        XCTAssertFalse(script.contains("registerCustomComponent"))
+        XCTAssertTrue(script.contains("system.runInterval("))
+        XCTAssertTrue(script.contains("const GROWTH_STATE = \"\(growthStateKey)\""))
+
+        // The stage-advance function and the crop table it reads.
+        XCTAssertTrue(script.contains("function advanceGrowth(block, stageCount)"))
+        XCTAssertTrue(script.contains("block.permutation.getState(GROWTH_STATE)"))
         XCTAssertTrue(script.contains("stage >= stageCount - 1"))
-        XCTAssertTrue(script.contains(componentID))
-        XCTAssertTrue(script.contains(growthStateKey))
+        XCTAssertTrue(script.contains("block.permutation.withState(GROWTH_STATE, stage + 1)"))
+        XCTAssertTrue(script.contains("block.setPermutation("))
+        // Stages advance on a fixed count, not on chance, so a device run cannot flake.
+        XCTAssertTrue(script.contains("runCount % RUNS_PER_STAGE !== 0"))
+        XCTAssertFalse(script.contains("Math.random"))
+        XCTAssertTrue(script.contains("\"craftberry:azure_a1b2c3_crop\": 8,"))
 
         let stageTextures = (0..<8).compactMap { stage in
             resources.first { $0.path == "textures/blocks/azure_a1b2c3_crop_stage_\(stage).png" }?.data
@@ -1242,16 +1246,12 @@ final class BedrockCompilerTests: XCTestCase {
         let firstResult = try compiler.compile(project: first, profile: .current, outputDirectory: directory)
         let secondResult = try compiler.compile(project: second, profile: .current, outputDirectory: directory)
 
-        let runtimeIdentifiers = try [first, second].map { project -> (String, String) in
-            let block = try XCTUnwrap(project.blocks.first)
+        let runtimeIdentifiers = try [first, second].map { project -> String in
             // Block states are scoped to the block that declares them, so every crop uses the same
-            // short `growth` state name (vanilla wheat does), while the script component ID is global.
-            let stateKey = "\(project.namespace):growth"
-            let componentID = "\(project.namespace):crop_grow_\(block.id.rawValue)"
-            return (stateKey, componentID)
-        }
-        XCTAssertEqual(Set(runtimeIdentifiers.map(\.0)).count, 1)
-        XCTAssertEqual(Set(runtimeIdentifiers.map(\.1)).count, 2)
+            // short `growth` state name (vanilla wheat does) and the script reads that one name.
+            " \(project.namespace):growth"
+        }.map { $0.trimmingCharacters(in: .whitespaces) }
+        XCTAssertEqual(Set(runtimeIdentifiers).count, 1)
 
         let compiledProjects = [
             (first, firstResult, runtimeIdentifiers[0]),
@@ -1266,24 +1266,19 @@ final class BedrockCompilerTests: XCTestCase {
             let blockBody = try XCTUnwrap(block["minecraft:block"] as? [String: Any])
             let description = try XCTUnwrap(blockBody["description"] as? [String: Any])
             let states = try XCTUnwrap(description["states"] as? [String: Any])
-            XCTAssertNotNil(states[identifiers.0])
+            XCTAssertNotNil(states[identifiers])
             let components = try XCTUnwrap(blockBody["components"] as? [String: Any])
-            try assertBlockCustomComponentForm(
-                components: components,
-                componentID: identifiers.1,
-                block: block
-            )
+            try assertBlockDeclaresNoCustomComponent(components: components)
             // Mojang's pinned 1.21.110 block schema accepts this built-in cross geometry,
             // avoiding generated crop geometry names and paths that could collide.
             XCTAssertEqual(components["minecraft:geometry"] as? String, "minecraft:geometry.cross")
             let permutations = try XCTUnwrap(blockBody["permutations"] as? [[String: Any]])
-            XCTAssertTrue(permutations.allSatisfy { ($0["condition"] as? String)?.contains(identifiers.0) == true })
+            XCTAssertTrue(permutations.allSatisfy { ($0["condition"] as? String)?.contains(identifiers) == true })
 
             let scriptEntry = try XCTUnwrap(behavior.first(where: { $0.path == "scripts/craftberry.js" }))
             let script = try XCTUnwrap(String(data: scriptEntry.data, encoding: .utf8))
-            XCTAssertTrue(script.contains(identifiers.1))
-            XCTAssertTrue(script.contains("const stageCount = 8;"))
-            XCTAssertTrue(script.contains(identifiers.0))
+            XCTAssertTrue(script.contains("const GROWTH_STATE = \"\(identifiers)\"") || script.contains(identifiers))
+            XCTAssertTrue(script.contains("\": 8,"))
 
             XCTAssertFalse(resources.contains { $0.path.hasPrefix("models/blocks/") })
         }
@@ -1682,41 +1677,32 @@ final class BedrockCompilerTests: XCTestCase {
         )
     }
 
-    /// Pins the block custom-component form against the version the document itself declares.
+    /// A crop block declares no custom component of any spelling.
     ///
-    /// Minecraft Bedrock's own rejection, quoted in `BedrockDocuments.Components`, is
-    /// "minecraft:custom_components component is not valid from 1.21.90 onward" (run 46580983994).
-    /// From that version a component is a direct namespaced key whose value is an empty object, so a
-    /// document declaring 1.21.90 or later must not carry the array at all. Deriving the rule from
-    /// `format_version` keeps this test honest if the emitted version ever moves.
-    private func assertBlockCustomComponentForm(
+    /// The game rejected this document twice, silently, while the block declared one: as the
+    /// pre-1.21.90 `minecraft:custom_components` array ("component is not valid from 1.21.90
+    /// onward", run 46580983994) and again as a direct namespaced key ("Block definition parsing
+    /// failed", no reason line, run 46586446749). Growth is a script timer now, so the document must
+    /// stay free of every non-`minecraft:` component key.
+    private func assertBlockDeclaresNoCustomComponent(
         components: [String: Any],
-        componentID: String,
-        block: [String: Any],
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
-        let declared = try XCTUnwrap(block["format_version"] as? String)
-        let parts = declared.split(separator: ".").compactMap { Int($0) }
-        XCTAssertEqual(parts.count, 3, "Block format_version '\(declared)' is not three integers.", file: file, line: line)
-        guard (parts[0], parts[1], parts[2]) >= (1, 21, 90) else { return }
         XCTAssertNil(
             components["minecraft:custom_components"],
-            "A block declaring \(declared) must not use minecraft:custom_components; it stopped being valid at 1.21.90.",
+            "The crop block must not carry minecraft:custom_components; the game rejected it from 1.21.90 onward.",
             file: file,
             line: line
         )
-        let customKeys = components.keys.filter { !$0.hasPrefix("minecraft:") }
+        let customKeys = components.keys.filter { !$0.hasPrefix("minecraft:") }.sorted()
         XCTAssertEqual(
             customKeys,
-            [componentID],
-            "A block declaring \(declared) names each custom component as its own key; found \(customKeys.sorted()).",
+            [],
+            "The crop block must declare only built-in `minecraft:` components; found \(customKeys).",
             file: file,
             line: line
         )
-        let instance = components[componentID] as? [String: Any]
-        XCTAssertNotNil(instance, "Component '\(componentID)' must be a key on components.", file: file, line: line)
-        XCTAssertEqual(instance?.count, 0, "Component '\(componentID)' must hold an empty object.", file: file, line: line)
     }
 
     private func pack(named name: String, in archive: [ZipArchiveEntry]) throws -> [ZipArchiveEntry] {

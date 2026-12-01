@@ -229,8 +229,12 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
             let isCrop = block.growthStages != nil
             let stageTextureAliases = cropTextureAliases[block.id] ?? []
             let cropIdentifiers = block.growthStages.map { _ in
-                CropRuntimeIdentifiers(namespace: project.namespace, blockID: block.id)
+                CropRuntimeIdentifiers(namespace: project.namespace)
             }
+            // The block carries states and permutations only. It declares no custom component: the
+            // game rejected this whole document with no reason line while it declared one, in both
+            // the pre-1.21.90 array form and the direct-key form (runs 46580983994, 46586446749).
+            // Growth is advanced by scripts/craftberry.js on a timer instead.
             // Crop blocks use growth states 0..(stages-1): description.states with a {min,max} range,
             // and one permutation per stage. The pinned block schema states the only Molang form a
             // permutation condition may use: "A Molang expression that evaluates to true or false to
@@ -271,8 +275,7 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
                         materialInstances: isCrop ? ["*": BlockDocument.MaterialInstance(texture: stageTextureAliases[0], renderMethod: "alpha_test")] : nil,
                         collisionBox: isCrop ? false : nil,
                         placementFilter: isCrop ? .init(conditions: [.init(allowedFaces: ["up"], blockFilter: ["minecraft:farmland"])]) : nil,
-                        tags: isCrop ? ["minecraft:crop"] : nil,
-                        cropComponentIDs: cropIdentifiers.map { [$0.componentID] }
+                        tags: isCrop ? ["minecraft:crop"] : nil
                     ),
                     permutations: permutations
                 )
@@ -1294,14 +1297,11 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
 
     private struct CropRuntimeIdentifiers {
         let growthStateKey: String
-        let componentID: String
 
-        init(namespace: String, blockID: ContentID) {
-            let blockPath = blockID.rawValue
+        init(namespace: String) {
             // A block state name is resolved by Molang, commands and the script from the block's own
             // definition, so it needs no per-block path and stays short like vanilla's `growth`.
             growthStateKey = "\(namespace):growth"
-            componentID = "\(namespace):crop_grow_\(blockPath)"
         }
     }
 
@@ -1341,36 +1341,85 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
         return result
     }
 
+    /// Advances every crop's growth state on a timer.
+    ///
+    /// This replaces a block custom component: the game rejected the crop block document with no
+    /// reason line while the block declared one, in both the pre-1.21.90 array form and the
+    /// direct-key form (runs 46580983994, 46586446749). A timer using only stable `@minecraft/server`
+    /// 2.8.0 calls needs nothing the game has to resolve through the component registry.
+    ///
+    /// `system.runInterval` at 20 ticks is the interval: the stable module has no block tick that is
+    /// not a custom component, and one second is short enough for a visible stage change and long
+    /// enough that a 13x13x7 scan per player stays cheap. Stages advance every other run, so a crop
+    /// matures in 14 seconds.
     private static func cropGrowthScript(project: AddOnProject) -> String {
-        let registrations = project.blocks
+        let crops = project.blocks
             .filter { $0.growthStages != nil }
-            .map { block -> String in
-                let identifiers = CropRuntimeIdentifiers(namespace: project.namespace, blockID: block.id)
-                let stageCount = block.growthStages ?? 1
-                return """
-                  initEvent.blockComponentRegistry.registerCustomComponent("\(identifiers.componentID)", {
-                    onRandomTick(event) {
-                      const stage = event.block.permutation.getState("\(identifiers.growthStateKey)");
-                      const stageCount = \(stageCount);
-                      if (typeof stage !== "number" || stage >= stageCount - 1) {
-                        return;
-                      }
-                      const nextPermutation = event.block.permutation.withState(
-                        "\(identifiers.growthStateKey)",
-                        stage + 1
-                      );
-                      event.block.setPermutation(nextPermutation);
-                    },
-                  });
-                """
-            }
+            .sorted(by: { $0.id.rawValue < $1.id.rawValue })
+            .map { block in "  \"\(project.namespace):\(block.id.rawValue)\": \(block.growthStages ?? 1)," }
             .joined(separator: "\n")
+        let stateKey = CropRuntimeIdentifiers(namespace: project.namespace).growthStateKey
         return """
-        import { system } from "@minecraft/server";
+        import { system, world } from "@minecraft/server";
 
-        system.beforeEvents.startup.subscribe((initEvent) => {
-        \(registrations)
-        });
+        // Growth runs here, not in a block component: the game rejected the crop block document while
+        // the block declared one, so the block carries only states and permutations and this timer
+        // advances them. shortcut: a crop advances only while a player is within SCAN_RADIUS, which
+        // keeps the scan inside loaded chunks; move to a block tick if one ever ships without a
+        // component registry entry.
+        const GROWTH_STATE = "\(stateKey)";
+        const CROPS = {
+        \(crops)
+        };
+        const SCAN_RADIUS = 6;
+        const SCAN_HEIGHT = 3;
+        const TICKS_PER_RUN = 20;
+        const RUNS_PER_STAGE = 2;
+        let runCount = 0;
+
+        function advanceGrowth(block, stageCount) {
+          const stage = block.permutation.getState(GROWTH_STATE);
+          if (typeof stage !== "number" || stage >= stageCount - 1) {
+            return;
+          }
+          block.setPermutation(block.permutation.withState(GROWTH_STATE, stage + 1));
+        }
+
+        system.runInterval(() => {
+          runCount += 1;
+          // shortcut: one stage every two seconds, deterministic so a device run cannot flake on
+          // chance; replace with a random tick if the crop ever ships to players.
+          if (runCount % RUNS_PER_STAGE !== 0) {
+            return;
+          }
+          for (const player of world.getAllPlayers()) {
+            const dimension = player.dimension;
+            const origin = player.location;
+            const centerX = Math.floor(origin.x);
+            const centerY = Math.floor(origin.y);
+            const centerZ = Math.floor(origin.z);
+            for (let dx = -SCAN_RADIUS; dx <= SCAN_RADIUS; dx++) {
+              for (let dz = -SCAN_RADIUS; dz <= SCAN_RADIUS; dz++) {
+                for (let dy = -SCAN_HEIGHT; dy <= SCAN_HEIGHT; dy++) {
+                  let block;
+                  try {
+                    block = dimension.getBlock({ x: centerX + dx, y: centerY + dy, z: centerZ + dz });
+                  } catch {
+                    continue;
+                  }
+                  if (block === undefined) {
+                    continue;
+                  }
+                  const stageCount = CROPS[block.typeId];
+                  if (stageCount === undefined) {
+                    continue;
+                  }
+                  advanceGrowth(block, stageCount);
+                }
+              }
+            }
+          }
+        }, TICKS_PER_RUN);
         """
     }
 }

@@ -617,13 +617,10 @@ struct BlockDocument: Encodable {
         let collisionBox: Bool?
         let placementFilter: PlacementFilter?
         let tags: [String]?
-        // A custom block component is a direct namespaced key holding an empty object. The
-        // `minecraft:custom_components` array stopped being valid at 1.21.90, and this block declares
-        // 1.21.100, so the device rejected the array form and then dropped the whole block:
-        // "[Json][error]-... | minecraft:custom_components component is not valid from 1.21.90
-        // onward." (run 46580983994). The pinned Blockception schema cannot catch this: it still
-        // lists the array beside a catch-all `additionalProperties` "Block Custom Component".
-        let cropComponentIDs: [String]?
+
+        // No custom component field: the game rejected the crop block document while the block
+        // declared one, in both the pre-1.21.90 `minecraft:custom_components` array and the
+        // direct-key form (runs 46580983994, 46586446749). Growth is a script timer instead.
 
         struct DestructibleByMining: Encodable {
             let secondsToDestroy: Double
@@ -644,11 +641,6 @@ struct BlockDocument: Encodable {
             try container.encodeIfPresent(collisionBox, forKey: DynamicCodingKey("minecraft:collision_box"))
             try container.encodeIfPresent(placementFilter, forKey: DynamicCodingKey("minecraft:placement_filter"))
             try container.encodeIfPresent(tags, forKey: DynamicCodingKey("minecraft:tags"))
-            if let ids = cropComponentIDs {
-                for id in ids {
-                    try container.encode([String: String](), forKey: DynamicCodingKey(id))
-                }
-            }
         }
 
         struct PlacementFilter: Encodable {
