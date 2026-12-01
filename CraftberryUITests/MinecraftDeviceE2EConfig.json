@@ -7,6 +7,7 @@
     "revisionPrompt": "Increase the sword's damage",
     "expectedBuildVersion": "1.0.1"
   },
+  "deviceOverrides": {},
   "steps": [
     {
       "name": "Open the world list from Minecraft's main menu",

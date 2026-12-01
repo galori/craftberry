@@ -59,6 +59,7 @@
 		A10000000000000000000027 /* MinecraftDeviceE2EConfig.json in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000032 /* MinecraftDeviceE2EConfig.json */; };
 		A10000000000000000000028 /* MinecraftE2ESupportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000033 /* MinecraftE2ESupportTests.swift */; };
 		A10000000000000000000029 /* MinecraftE2EModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000034 /* MinecraftE2EModels.swift */; };
+		A10000000000000000000090 /* MinecraftDeviceOverrides.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000090 /* MinecraftDeviceOverrides.swift */; };
 		A10000000000000000000030 /* MinecraftCalibratedLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000035 /* MinecraftCalibratedLayout.swift */; };
 		A10000000000000000000031 /* MinecraftCraftingPlanCompiler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* MinecraftCraftingPlanCompiler.swift */; };
 		A10000000000000000000032 /* XCTestEvidenceHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000037 /* XCTestEvidenceHelpers.swift */; };
@@ -165,7 +166,8 @@
 		A20000000000000000000031 /* MinecraftDeviceE2EUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinecraftDeviceE2EUITests.swift; sourceTree = "<group>"; };
 		A20000000000000000000032 /* MinecraftDeviceE2EConfig.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = MinecraftDeviceE2EConfig.json; sourceTree = "<group>"; };
 		A20000000000000000000033 /* MinecraftE2ESupportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinecraftE2ESupportTests.swift; sourceTree = "<group>"; };
-		A20000000000000000000034 /* MinecraftE2EModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinecraftE2EModels.swift; sourceTree = "<group>"; };
+		A20000000000000000000034 /* MinecraftE2EModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCalibration/MinecraftE2EModels.swift; sourceTree = "<group>"; };
+		A20000000000000000000090 /* MinecraftDeviceOverrides.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCalibration/MinecraftDeviceOverrides.swift; sourceTree = "<group>"; };
 		A20000000000000000000035 /* MinecraftCalibratedLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinecraftCalibratedLayout.swift; sourceTree = "<group>"; };
 		A20000000000000000000036 /* MinecraftCraftingPlanCompiler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinecraftCraftingPlanCompiler.swift; sourceTree = "<group>"; };
 		A20000000000000000000037 /* XCTestEvidenceHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XCTestEvidenceHelpers.swift; sourceTree = "<group>"; };
@@ -348,6 +350,7 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000034 /* MinecraftE2EModels.swift */,
+				A20000000000000000000090 /* MinecraftDeviceOverrides.swift */,
 				A20000000000000000000035 /* MinecraftCalibratedLayout.swift */,
 				A20000000000000000000036 /* MinecraftCraftingPlanCompiler.swift */,
 				D9F8424A66C447D3841D7DF1 /* MinecraftFurnacePlanCompiler.swift */,
@@ -645,6 +648,7 @@
 				FE63C29E57D149A59A239B6B /* MinecraftFurnacePlanCompilerTests.swift in Sources */,
 				D22C0CF412D7479B819FEB74 /* MinecraftFurnaceFuelE2ETests.swift in Sources */,
 				A10000000000000000000029 /* MinecraftE2EModels.swift in Sources */,
+				A10000000000000000000090 /* MinecraftDeviceOverrides.swift in Sources */,
 				A10000000000000000000030 /* MinecraftCalibratedLayout.swift in Sources */,
 				A10000000000000000000031 /* MinecraftCraftingPlanCompiler.swift in Sources */,
 				08248B5E06324396858B5B6B /* MinecraftFurnacePlanCompiler.swift in Sources */,

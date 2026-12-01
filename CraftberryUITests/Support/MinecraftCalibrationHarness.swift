@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Shared setup for both the non-interactive `MinecraftE2EHarness` and the
@@ -313,7 +314,14 @@ final class MinecraftCalibrationHarness {
         guard let url = Bundle(for: MinecraftDeviceE2EUITests.self).url(forResource: "MinecraftDeviceE2EConfig", withExtension: "json") else {
             throw MinecraftE2EError.missingResource
         }
-        return try JSONDecoder().decode(MinecraftE2EConfiguration.self, from: Data(contentsOf: url))
+        let configuration = try JSONDecoder().decode(MinecraftE2EConfiguration.self, from: Data(contentsOf: url))
+        // The JSON coordinates are calibrated on the reference device (iPhone 13 Pro). A device
+        // override map keyed by this screen's size moves only the taps that need it. The test
+        // runner shares the device's screen, and `MinecraftDeviceScreenSize` orders the sides, so
+        // the runner's own orientation does not matter.
+        // shortcut: UIScreen.main is deprecated in iOS 26; UI test bundles have no window scene
+        // to read a screen from, so keep it until XCTest exposes a screen size.
+        return configuration.calibrated(for: MinecraftDeviceScreenSize(points: UIScreen.main.bounds.size))
     }
 
     private func resolved(_ text: String, scenario: MinecraftE2EScenario) -> String {

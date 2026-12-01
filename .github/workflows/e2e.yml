@@ -154,6 +154,10 @@ jobs:
           E2E_SUITE: ${{ github.event.inputs.suite || 'full' }}
           E2E_SCENARIO: ${{ github.event.inputs.scenario || 'redstone' }}
         run: |
+          # A self-hosted runner started by launchd gets launchd's minimal PATH, not the login
+          # shell's, so Homebrew's tools (afcclient from libimobiledevice, jq, python3) can go
+          # missing on one runner while the other finds them. Put them on PATH explicitly.
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
           # Keep the full suite off the pull-request path. The scheduled run
           # defaults to full; manual runs can select one focused scenario.
           if [[ "$GITHUB_EVENT_NAME" == "schedule" || "$E2E_SUITE" == "full" ]]; then
