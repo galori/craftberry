@@ -997,8 +997,9 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertEqual(conditions.first?["block_filter"] as? [String], ["minecraft:farmland"])
         XCTAssertEqual(components["minecraft:geometry"] as? String, "minecraft:geometry.cross")
         XCTAssertEqual(components["minecraft:collision_box"] as? Bool, false)
-        // Pinned Mojang block schema 1.21.110 (921fafb0) defines minecraft:tags as an array of strings.
-        XCTAssertEqual(components["minecraft:tags"] as? [String], ["minecraft:crop"])
+        // `minecraft:tags` under components is rejected at this format version: the device reported
+        // "child 'minecraft:tags' not valid here" for [ "minecraft:crop" ] (run 46725173143).
+        XCTAssertNil(components["minecraft:tags"], "A block must not carry minecraft:tags under components.")
         XCTAssertEqual(components["minecraft:loot"] as? String, "loot_tables/crops/azure_a1b2c3_crop/seeds.json")
         try assertBlockDeclaresNoCustomComponent(components: components)
         for (stage, permutation) in perms.enumerated() {
@@ -1692,6 +1693,12 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertNil(
             components["minecraft:custom_components"],
             "The crop block must not carry minecraft:custom_components; the game rejected it from 1.21.90 onward.",
+            file: file,
+            line: line
+        )
+        XCTAssertNil(
+            components["minecraft:tags"],
+            "The crop block must not carry minecraft:tags under components; the game rejects it with \"child 'minecraft:tags' not valid here.\" (run 46725173143).",
             file: file,
             line: line
         )

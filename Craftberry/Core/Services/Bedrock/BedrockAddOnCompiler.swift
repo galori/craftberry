@@ -231,10 +231,11 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
             let cropIdentifiers = block.growthStages.map { _ in
                 CropRuntimeIdentifiers(namespace: project.namespace)
             }
-            // The block carries states and permutations only. It declares no custom component: the
-            // game rejected this whole document with no reason line while it declared one, in both
-            // the pre-1.21.90 array form and the direct-key form (runs 46580983994, 46586446749).
-            // Growth is advanced by scripts/craftberry.js on a timer instead.
+            // No block tags: `minecraft:tags` under components is rejected at this format version
+            // ("child 'minecraft:tags' not valid here", run 46725173143), and neither the
+            // pinned schema nor vanilla requires it here — `minecraft:crop` is not one of the 13
+            // known block tags, and nothing reads it. Placement is placement_filter, growth is the
+            // script timer, harvest is the loot table.
             // Crop blocks use growth states 0..(stages-1): description.states with a {min,max} range,
             // and one permutation per stage. The pinned block schema states the only Molang form a
             // permutation condition may use: "A Molang expression that evaluates to true or false to
@@ -274,8 +275,7 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
                         geometry: isCrop ? "minecraft:geometry.cross" : nil,
                         materialInstances: isCrop ? ["*": BlockDocument.MaterialInstance(texture: stageTextureAliases[0], renderMethod: "alpha_test")] : nil,
                         collisionBox: isCrop ? false : nil,
-                        placementFilter: isCrop ? .init(conditions: [.init(allowedFaces: ["up"], blockFilter: ["minecraft:farmland"])]) : nil,
-                        tags: isCrop ? ["minecraft:crop"] : nil
+                        placementFilter: isCrop ? .init(conditions: [.init(allowedFaces: ["up"], blockFilter: ["minecraft:farmland"])]) : nil
                     ),
                     permutations: permutations
                 )

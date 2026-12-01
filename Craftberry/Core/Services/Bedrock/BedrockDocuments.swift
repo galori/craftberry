@@ -616,11 +616,10 @@ struct BlockDocument: Encodable {
         let materialInstances: [String: MaterialInstance]?
         let collisionBox: Bool?
         let placementFilter: PlacementFilter?
-        let tags: [String]?
-
-        // No custom component field: the game rejected the crop block document while the block
-        // declared one, in both the pre-1.21.90 `minecraft:custom_components` array and the
-        // direct-key form (runs 46580983994, 46586446749). Growth is a script timer instead.
+        // No `minecraft:tags` and no custom component field. The game rejects both here at this
+        // format version: "child 'minecraft:tags' not valid here" (run 46725173143) and, before it,
+        // the component in both the pre-1.21.90 array form and the direct-key form.
+        // Growth is a script timer instead.
 
         struct DestructibleByMining: Encodable {
             let secondsToDestroy: Double
@@ -640,7 +639,6 @@ struct BlockDocument: Encodable {
             try container.encodeIfPresent(materialInstances, forKey: DynamicCodingKey("minecraft:material_instances"))
             try container.encodeIfPresent(collisionBox, forKey: DynamicCodingKey("minecraft:collision_box"))
             try container.encodeIfPresent(placementFilter, forKey: DynamicCodingKey("minecraft:placement_filter"))
-            try container.encodeIfPresent(tags, forKey: DynamicCodingKey("minecraft:tags"))
         }
 
         struct PlacementFilter: Encodable {
