@@ -231,12 +231,14 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
             let cropIdentifiers = block.growthStages.map { _ in
                 CropRuntimeIdentifiers(namespace: project.namespace, blockID: block.id)
             }
-            // Crop blocks use growth states 0..(stages-1): behavior_pack blocks use description.states
-            // with range {min,max} and permutations on q.block_state. The official Custom Crops tutorial
-            // (wiki.bedrock.dev/blocks/custom-crops) and the Block Permutations reference use the `q.`
-            // prefix in permutation conditions; `query.block_state` fails to parse there, which drops the
-            // whole block from the registry (Content Log: "Block couldn't be found in the registry") and
-            // leaves a Content Log dialog open that blocks chat-open on device.
+            // Crop blocks use growth states 0..(stages-1): description.states with a {min,max} range,
+            // and one permutation per stage. The pinned block schema states the only Molang form a
+            // permutation condition may use: "A Molang expression that evaluates to true or false to
+            // determine if this permutation should be used. For permutation conditions you are limited
+            // to using one Molang query: \"query.block_state()\"" (definitions.B.properties.permutations
+            // .items.properties.condition.description). The short `q.` alias is not that spelling: the
+            // device rejected the crop block with no reason line while every condition used `q.`, and
+            // blocks without permutations loaded fine. Emit `query.block_state` only.
             let states: [String: BlockDocument.Description.StateValue]? = {
                 guard let stages = block.growthStages, let cropIdentifiers else { return nil }
                 return [cropIdentifiers.growthStateKey: .init(values: .init(min: 0, max: stages - 1))]
@@ -247,7 +249,7 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
                     let materialInstances = ["*": BlockDocument.MaterialInstance(texture: stageTextureAliases[stage], renderMethod: "alpha_test")]
                     let loot = stage == stages - 1 ? cropLootPath(blockID: block.id, table: .harvest) : nil
                     return .init(
-                        condition: "q.block_state('\(cropIdentifiers.growthStateKey)') == \(stage)",
+                        condition: "query.block_state('\(cropIdentifiers.growthStateKey)') == \(stage)",
                         components: .init(loot: loot, materialInstances: materialInstances)
                     )
                 }

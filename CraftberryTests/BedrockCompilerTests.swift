@@ -1007,7 +1007,7 @@ final class BedrockCompilerTests: XCTestCase {
             block: block
         )
         for (stage, permutation) in perms.enumerated() {
-            XCTAssertEqual(permutation["condition"] as? String, "q.block_state('\(growthStateKey)') == \(stage)")
+            XCTAssertEqual(permutation["condition"] as? String, "query.block_state('\(growthStateKey)') == \(stage)")
             let permutationComponents = try XCTUnwrap(permutation["components"] as? [String: Any])
             let materialInstances = try XCTUnwrap(permutationComponents["minecraft:material_instances"] as? [String: Any])
             let allFaces = try XCTUnwrap(materialInstances["*"] as? [String: Any])
@@ -1055,6 +1055,37 @@ final class BedrockCompilerTests: XCTestCase {
         }
         XCTAssertEqual((terrainData[cropTextureKey] as? [String: Any])?["textures"] as? String, "textures/blocks/azure_a1b2c3_crop_stage_0")
         XCTAssertFalse(resources.contains { $0.path.hasPrefix("models/blocks/") })
+    }
+
+    /// Pins the only Molang form the pinned block schema allows in a permutation condition:
+    /// "For permutation conditions you are limited to using one Molang query: \"query.block_state()\""
+    /// (definitions.B.properties.permutations.items.properties.condition.description). The device
+    /// rejected the crop block with no reason line while every condition used the short `q.` alias,
+    /// and the two block documents that load on that same phone carry no permutations at all.
+    func testCropPermutationsUseOnlyTheAllowedMolangQuery() throws {
+        let project = try AddOnProject.materialCropSet(materialName: "Azure", sourceItem: "minecraft:diamond", sourceCount: 4, originalPrompt: "crop", identity: makeIdentity())
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let result = try BedrockAddOnCompiler().compile(project: project, profile: .current, outputDirectory: directory)
+        let behavior = try pack(named: "azure_a1b2c3_seed_behavior.mcpack", in: try ZipArchiveReader.readEntries(at: result.artifact.url))
+        let blockID = try XCTUnwrap(project.blocks.first?.id.rawValue)
+        let block = try json(named: "blocks/\(blockID).json", in: behavior)
+        let blockBody = try XCTUnwrap(block["minecraft:block"] as? [String: Any])
+        let description = try XCTUnwrap(blockBody["description"] as? [String: Any])
+        let states = try XCTUnwrap(description["states"] as? [String: Any])
+        let stateKey = try XCTUnwrap(states.keys.first)
+        let permutations = try XCTUnwrap(blockBody["permutations"] as? [[String: Any]])
+        XCTAssertFalse(permutations.isEmpty, "A crop block must emit one permutation per growth stage.")
+        // shortcut: the pattern assumes one equality test against one state, which is all the crop
+        // emitter writes; widen it if a condition ever compares more than one state.
+        let allowed = "^query\\.block_state\\(\'\(NSRegularExpression.escapedPattern(for: stateKey))\'\\) == [0-9]+$"
+        for permutation in permutations {
+            let condition = try XCTUnwrap(permutation["condition"] as? String)
+            XCTAssertNotNil(
+                condition.range(of: allowed, options: .regularExpression),
+                "Permutation condition '\(condition)' must be exactly query.block_state('\(stateKey)') == <stage>; the schema allows no other Molang query and no short q. alias."
+            )
+        }
     }
 
     func testCropTextureAliasesAndLootTablesDoNotCollideWithBlockAliasesOrLoot() throws {
