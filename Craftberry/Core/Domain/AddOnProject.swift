@@ -1833,6 +1833,51 @@ extension AddOnProject {
         return AddOnProject(id: identity.projectID, namespace: identity.namespace, displayName: material, shortDescription: shortDescription, packUUIDs: packUUIDs, buildVersion: VersionTriplet(major: 1, minor: 0, patch: 0), targetProfileID: profile.id, originalPrompt: originalPrompt, content: [.item(seed), .item(produce), .block(cropBlock), .shapelessRecipe(seedRecipe)] + visuals.map(AddOnContentNode.visualResource))
     }
 
+    /// PROBE, remove with the probe commit: a copy whose items carry no block placer.
+    ///
+    /// Exists for one device run that asks whether a block-placer item suppresses its own crafting
+    /// recipe: the crop seed crafts nothing on the phone while the block set's plain item crafts, and
+    /// `minecraft:block_placer` is the only structure they do not share.
+    public func strippingBlockPlacers() -> AddOnProject {
+        AddOnProject(
+            schemaVersion: schemaVersion,
+            id: id,
+            namespace: namespace,
+            displayName: displayName,
+            shortDescription: shortDescription,
+            packUUIDs: packUUIDs,
+            buildVersion: buildVersion,
+            targetProfileID: targetProfileID,
+            originalPrompt: originalPrompt,
+            content: content.map { node in
+                guard case .item(let item) = node, item.traits.blockPlacer != nil else { return node }
+                let traits = ItemTraits(
+                    combat: item.traits.combat,
+                    durability: item.traits.durability,
+                    handEquipped: item.traits.handEquipped,
+                    maximumStackSize: item.traits.maximumStackSize,
+                    armor: item.traits.armor,
+                    food: item.traits.food,
+                    fuel: item.traits.fuel,
+                    enchantment: item.traits.enchantment,
+                    entityPlacer: item.traits.entityPlacer,
+                    musicRecord: item.traits.musicRecord,
+                    blockPlacer: nil
+                )
+                return .item(
+                    ItemDefinition(
+                        id: item.id,
+                        displayName: item.displayName,
+                        menuCategory: item.menuCategory,
+                        menuGroup: item.menuGroup,
+                        traits: traits,
+                        visualResourceID: item.visualResourceID
+                    )
+                )
+            }
+        )
+    }
+
     public static func materialEntitySet(
         materialName: String = "Azure",
         color: PixelArtColor = .blue,
