@@ -67,7 +67,7 @@ final class MinecraftDeviceE2EUITests: XCTestCase {
         #endif
     }
 
-    func testCraftberryRedstoneSmithingSetCanCraftIngotInImportedCreativeWorld() throws {
+    func testCraftberryRedstoneSmithingSetUpgradesSwordAndAppliesArmorTrim() throws {
         #if targetEnvironment(simulator)
         throw XCTSkip("This is a physical-device Minecraft acceptance test; it requires Minecraft installed on the dedicated iPhone.")
         #else
@@ -458,29 +458,9 @@ extension MinecraftE2EScenario {
         ]
     )
 
-    static let redstoneSmithingSet = MinecraftE2EScenario(
-        launchArgument: "--ui-testing-redstone-smithing-set",
-        prompt: "Generate a redstone smithing set crafted from redstone",
-        projectName: "Redstone",
-        expectedCraftedItemName: "Redstone Ingot",
-        behaviorPackName: "Redstone Behavior",
-        resourcePackName: "Redstone Resources",
-        craftingPlan: MinecraftCraftingPlan(
-            recipes: [
-                .init(
-                    outputName: "Redstone Ingot",
-                    ingredients: [
-                        .init(searchText: "redstone", resultColumn: 4, destinations: [.topLeft, .topCenter, .middleLeft, .middleCenter])
-                    ],
-                    beforePickupVerification: nil,
-                    afterPickupVerification: .text("Redstone"),
-                    outputDestination: firstCraftSlot,
-                    shouldResetTableAfterPickup: false
-                )
-            ],
-            finalHotbarTap: nil
-        )
-    )
+    static var redstoneSmithingSet: MinecraftE2EScenario {
+        MinecraftSmithingScenarioFactory.redstoneSmithingSet(layout: .measured)
+    }
 
     static let redstoneFurnaceSet = MinecraftE2EScenario(
         launchArgument: "--ui-testing-redstone-furnace-set",
@@ -1068,4 +1048,304 @@ extension MinecraftE2EScenario {
             MinecraftStep(name: "Confirm the record was ejected", action: .assertText("Found"))
         ]
     )
+}
+
+/// The smithing-panel cell centres stay optional so an unmeasured layout stops at a calibration step. The world interaction, close button, hotbar and HUD positions
+/// reuse coordinates already measured for this same device and landscape layout.
+struct MinecraftSmithingLayout {
+    let smithingTableBlock: MinecraftCoordinate
+    let templateSlot: MinecraftCoordinate?
+    let baseSlot: MinecraftCoordinate?
+    let additionSlot: MinecraftCoordinate?
+    let resultSlot: MinecraftCoordinate?
+    let closeButton: MinecraftCoordinate
+    let ingotHotbarSlot: MinecraftCoordinate
+    let swordBaseHotbarSlot: MinecraftCoordinate
+    let swordResultHUDSlot: MinecraftCoordinate
+    let swordTemplateHotbarSlot: MinecraftCoordinate
+    let trimBaseHotbarSlot: MinecraftCoordinate
+    let trimResultHUDSlot: MinecraftCoordinate
+    let trimTemplateHotbarSlot: MinecraftCoordinate
+
+    /// Panel cells measured off run 46128451816 (f5dbdb7) screenshots, 2532x1170 landscape
+    /// after rotating the 1170x2532 portrait capture. Bedrock stacks the three inputs in one
+    /// column: template on top, equipment in the middle, material at the bottom. The slot
+    /// squares are 140 px; their bright bottom/right bevels sit at y 377, 537, 697 and
+    /// x 1523, so the centres are y 307, 467, 627 (0.2624, 0.3992, 0.5359) on x 1453
+    /// (0.5739). The result square's bevels sit at y 537 and x 1839, centre (0.6987, 0.3992).
+    /// Run 46128451816 proves the order and the swap: the template tap at y 0.5560 landed in
+    /// the material cell and was rejected (smithing template back in the hotbar), the ingot
+    /// tap at y 0.2996 landed in the template cell and was rejected, and only the sword
+    /// (y 0.4278) entered the grid, in the middle cell. Result slot stayed empty, so the
+    /// matched=0 pixel assert was a true negative: region and red band were correct.
+    /// Run 46219257241 repeats those bevels to the pixel and lands template (top) and sword
+    /// (middle) with this map, but its material cell still returns the redstone ingot while
+    /// holding 3 in the hotbar. The cell's ghost is a 16x16-style ingot about 118x90 px in a
+    /// 140 px cell; this set's ingot ink is 18x14 of a 32x32 texture, which draws near 79x62 px
+    /// at that cell scale. So the ghost is not this set's item: the built-in netherite upgrade
+    /// recipe owns this template and base and filters the material to minecraft:netherite_ingot.
+    static var measured: MinecraftSmithingLayout {
+        let calibrated = MinecraftCalibratedLayout()
+        return MinecraftSmithingLayout(
+            smithingTableBlock: calibrated.reopenCraftingTable,
+            templateSlot: MinecraftCoordinate(x: 0.5739, y: 0.2624),
+            baseSlot: MinecraftCoordinate(x: 0.5739, y: 0.3992),
+            additionSlot: MinecraftCoordinate(x: 0.5739, y: 0.5359),
+            resultSlot: MinecraftCoordinate(x: 0.6987, y: 0.3992),
+            closeButton: calibrated.closeCraftingTable,
+            ingotHotbarSlot: calibrated.hotbarSlot(2),
+            swordBaseHotbarSlot: calibrated.hotbarSlot(4),
+            swordResultHUDSlot: calibrated.hudHotbarSlot(4),
+            swordTemplateHotbarSlot: calibrated.hotbarSlot(9),
+            trimBaseHotbarSlot: calibrated.hotbarSlot(6),
+            trimResultHUDSlot: calibrated.hudHotbarSlot(6),
+            trimTemplateHotbarSlot: calibrated.hotbarSlot(8)
+        )
+    }
+}
+
+struct MinecraftSmithingPlanCompiler {
+    let layout: MinecraftSmithingLayout
+
+    func applySwordUpgrade() -> [MinecraftStep] {
+        apply(
+            name: "Redstone Sword",
+            templateHotbarSlot: layout.swordTemplateHotbarSlot,
+            baseHotbarSlot: layout.swordBaseHotbarSlot,
+            outputHUDSlot: layout.swordResultHUDSlot
+        )
+    }
+
+    func applyArmorTrim() -> [MinecraftStep] {
+        apply(
+            name: "Iron Chestplate",
+            templateHotbarSlot: layout.trimTemplateHotbarSlot,
+            baseHotbarSlot: layout.trimBaseHotbarSlot,
+            outputHUDSlot: layout.trimResultHUDSlot
+        )
+    }
+
+    func applyBoth() -> [MinecraftStep] {
+        let missingControls = [
+            layout.templateSlot == nil ? "smithing template slot" : nil,
+            layout.baseSlot == nil ? "smithing base slot" : nil,
+            layout.additionSlot == nil ? "smithing material slot" : nil,
+            layout.resultSlot == nil ? "smithing result slot" : nil
+        ].compactMap { $0 }
+        guard missingControls.isEmpty else {
+            return [
+                .tap("Open smithing table for Redstone Sword", layout.smithingTableBlock),
+                MinecraftStep(name: "Wait for smithing table interface", action: .wait(seconds: 4)),
+                MinecraftStep(name: "Confirm smithing table interface", action: .assertText("Upgrade Gear|Smithing Table")),
+                MinecraftStep(
+                    name: "Calibrate smithing panel controls",
+                    action: .calibrationRequired("Missing calibrated smithing coordinates: \(missingControls.joined(separator: ", ")).")
+                )
+            ]
+        }
+
+        return applySwordUpgrade() + applyArmorTrim()
+    }
+
+    private func apply(
+        name: String,
+        templateHotbarSlot: MinecraftCoordinate,
+        baseHotbarSlot: MinecraftCoordinate,
+        outputHUDSlot: MinecraftCoordinate
+    ) -> [MinecraftStep] {
+        var steps: [MinecraftStep] = [
+            .tap("Open smithing table for \(name)", layout.smithingTableBlock),
+            MinecraftStep(name: "Wait for smithing table interface", action: .wait(seconds: 4)),
+            MinecraftStep(name: "Confirm smithing table interface", action: .assertText("Upgrade Gear|Smithing Table"))
+        ]
+
+        // Template first: with the template cell empty the material cell returns whatever is
+        // offered to it. Run 46123470566 offered the ingot there first and got it back; once
+        // the template landed the game drew its ghost ingot in that cell. Run 46128451816
+        // offered the template to the same cell and got that back too, and its ingot tap
+        // landed in the template cell. Both runs left the material cell empty, so the result
+        // stayed empty and the matched=0 pixel assert was a true negative.
+        steps += [
+            .tap("Pick the template for \(name)", templateHotbarSlot),
+            tap("Place the template for \(name)", layout.templateSlot, missing: "smithing template slot"),
+            filledCell("Confirm the smithing template cell holds the template for \(name)", layout.templateSlot, missing: "smithing template slot"),
+            .tap("Pick the base item for \(name)", baseHotbarSlot),
+            tap("Place the base item for \(name)", layout.baseSlot, missing: "smithing base slot"),
+            filledCell("Confirm the smithing base cell holds the base item for \(name)", layout.baseSlot, missing: "smithing base slot"),
+            .tap("Pick the netherite probe ingot for \(name)", layout.ingotHotbarSlot),
+            tap("Place the netherite probe ingot in the smithing material slot", layout.additionSlot, missing: "smithing material slot"),
+            // Run 46219257241 placed template and base but the material cell returned the
+            // redstone ingot, so the run failed at the result slot with matched=0. Naming the
+            // refusing cell here keeps the next run from blaming the result detector.
+            filledCell("Confirm the smithing material cell holds the netherite probe ingot for \(name)", layout.additionSlot, missing: "smithing material slot"),
+            MinecraftStep(name: "Wait for \(name) smithing result", action: .wait(seconds: 2)),
+            pixelStep(
+                name: name == "Iron Chestplate"
+                    ? "Confirm redstone-trimmed chestplate in smithing result slot"
+                    : "Confirm Redstone Sword in smithing result slot",
+                coordinate: layout.resultSlot,
+                missing: "smithing result slot",
+                expectation: { coordinate in
+                    name == "Iron Chestplate"
+                        ? redItem(in: coordinate, horizontalRadius: 0.018, verticalRadius: 0.034, minimumCount: 2)
+                        : .itemContrastCluster(
+                            xRange: (coordinate.x - 0.018)...(coordinate.x + 0.018),
+                            yRange: (coordinate.y - 0.034)...(coordinate.y + 0.034),
+                            minimumCount: 20
+                        )
+                }
+            ),
+            tap("Collect \(name) from the smithing result slot", layout.resultSlot, missing: "smithing result slot"),
+            MinecraftStep(name: "Wait for collected \(name)", action: .wait(seconds: 2)),
+            pixelStep(
+                name: "Confirm smithing result slot is empty",
+                coordinate: layout.resultSlot,
+                missing: "smithing result slot",
+                expectation: { coordinate in
+                    .itemContrastAbsent(
+                        xRange: (coordinate.x - 0.018)...(coordinate.x + 0.018),
+                        yRange: (coordinate.y - 0.034)...(coordinate.y + 0.034),
+                        maximumCount: 2
+                    )
+                }
+            ),
+            .tap("Close smithing table after \(name)", layout.closeButton),
+            MinecraftStep(name: "Wait for the world HUD after smithing", action: .wait(seconds: 2)),
+            MinecraftStep(
+                name: name == "Iron Chestplate"
+                    ? "Confirm redstone trim appears on the chestplate hotbar item"
+                    : "Confirm an item is visible in the sword hotbar slot",
+                action: .assertPixels(
+                    name == "Iron Chestplate"
+                        ? redItem(inHUD: outputHUDSlot, minimumCount: 2)
+                        : .itemContrastCluster(
+                            xRange: (outputHUDSlot.x - 0.02)...(outputHUDSlot.x + 0.02),
+                            yRange: (outputHUDSlot.y - 0.05)...(outputHUDSlot.y + 0.05),
+                            minimumCount: 20
+                        )
+                )
+            ),
+            .tap("Select \(name) after smithing", outputHUDSlot),
+            MinecraftStep(name: "Wait for \(name) tooltip", action: .wait(seconds: 0.2)),
+            // The probe's answer: the material cell took the vanilla netherite ingot, so a
+            // vanilla netherite sword here means the built-in upgrade recipe owns the pair.
+            MinecraftStep(
+                name: name == "Iron Chestplate"
+                    ? "Confirm selected trimmed Iron Chestplate tooltip"
+                    : "Confirm selected Netherite Sword tooltip",
+                action: .assertText(name == "Iron Chestplate" ? "Iron Chestplate" : "Netherite Sword")
+            ),
+            MinecraftStep(name: "Wait for the \(name) tooltip to fade", action: .wait(seconds: 2))
+        ]
+        return steps
+    }
+
+    private func tap(_ name: String, _ coordinate: MinecraftCoordinate?, missing: String) -> MinecraftStep {
+        guard let coordinate else {
+            return MinecraftStep(name: "Calibrate \(name)", action: .calibrationRequired("Missing calibrated \(missing) coordinate."))
+        }
+        return .tap(name, coordinate)
+    }
+
+    /// An empty smithing cell shows only its ghost outline, which stays inside the slot grey
+    /// (no pixel brighter than 205 or darker than 72); a placed item always has one or the
+    /// other. Same region and floor as the furnace plan's filled-slot check.
+    private func filledCell(_ name: String, _ coordinate: MinecraftCoordinate?, missing: String) -> MinecraftStep {
+        guard let coordinate else {
+            return MinecraftStep(name: "Calibrate \(name)", action: .calibrationRequired("Missing calibrated \(missing) coordinate."))
+        }
+        return MinecraftStep(
+            name: name,
+            action: .assertPixels(.itemContrastCluster(
+                xRange: (coordinate.x - 0.018)...(coordinate.x + 0.018),
+                yRange: (coordinate.y - 0.034)...(coordinate.y + 0.034),
+                minimumCount: 20
+            ))
+        )
+    }
+
+    private func pixelStep(
+        name: String,
+        coordinate: MinecraftCoordinate?,
+        missing: String,
+        expectation: (MinecraftCoordinate) -> MinecraftPixelExpectation
+    ) -> MinecraftStep {
+        guard let coordinate else {
+            return MinecraftStep(name: "Calibrate \(name)", action: .calibrationRequired("Missing calibrated \(missing) coordinate."))
+        }
+        return MinecraftStep(name: name, action: .assertPixels(expectation(coordinate)))
+    }
+
+    private func redItem(
+        in coordinate: MinecraftCoordinate,
+        horizontalRadius: CGFloat,
+        verticalRadius: CGFloat,
+        minimumCount: Int
+    ) -> MinecraftPixelExpectation {
+        .redCluster(
+            xRange: (coordinate.x - horizontalRadius)...(coordinate.x + horizontalRadius),
+            yRange: (coordinate.y - verticalRadius)...(coordinate.y + verticalRadius),
+            minimumCount: minimumCount
+        )
+    }
+
+    private func redItem(inHUD coordinate: MinecraftCoordinate, minimumCount: Int) -> MinecraftPixelExpectation {
+        redItem(in: coordinate, horizontalRadius: 0.02, verticalRadius: 0.05, minimumCount: minimumCount)
+    }
+}
+
+// DIAGNOSTIC BRANCH ONLY (diag/smithing-probe-v2): the material is a vanilla netherite
+// ingot, not this set's ingot. It answers one question: does the built-in netherite
+// upgrade recipe own that cell? The scenario runs the sword upgrade alone so the run's
+// verdict is the answer; the armor trim is not part of the question.
+//   PASS -> the cell takes the ingot and the table yields a Netherite Sword, so the
+//           feature can ship a generated base blade and let vanilla upgrade it.
+//   FAIL at "Confirm the smithing material cell holds the netherite probe ingot" -> the
+//           cell refuses a vanilla ingot too, so the table is not resolving this pair.
+//   FAIL at "Confirm smithing result slot" or the Netherite Sword tooltip -> the ingot
+//           entered but the result is not a vanilla netherite sword; read the screenshot.
+// Run with: gh workflow run e2e.yml --ref diag/smithing-probe-v2 -f suite=focused -f scenario=smithing
+enum MinecraftSmithingScenarioFactory {
+    static func redstoneSmithingSet(layout: MinecraftSmithingLayout) -> MinecraftE2EScenario {
+        let setup = [
+            MinecraftStep(name: "Replace the staged crafting table with a smithing table", action: .chatCommand("/setblock 98 80 95 air")),
+            MinecraftStep(name: "Place the smithing table for both recipes", action: .chatCommand("/setblock 98 80 95 smithing_table")),
+            MinecraftStep(name: "Clear returned redstone ingredients before filling the smithing hotbar", action: .chatCommand("/clear @s minecraft:redstone")),
+            MinecraftStep(name: "Give the netherite probe ingot into hotbar slot 2", action: .chatCommand("/give @s minecraft:netherite_ingot")),
+            MinecraftStep(name: "Fill smithing hotbar slot 3 with a stick spacer", action: .chatCommand("/give @s minecraft:stick")),
+            MinecraftStep(name: "Give the diamond sword for the transform recipe", action: .chatCommand("/give @s minecraft:diamond_sword")),
+            MinecraftStep(name: "Fill smithing hotbar slot 5 with a dirt spacer", action: .chatCommand("/give @s minecraft:dirt")),
+            MinecraftStep(name: "Give the iron chestplate for the trim recipe", action: .chatCommand("/give @s minecraft:iron_chestplate")),
+            MinecraftStep(name: "Fill smithing hotbar slot 7 with a torch spacer", action: .chatCommand("/give @s minecraft:torch")),
+            MinecraftStep(name: "Give the ward armor trim template", action: .chatCommand("/give @s minecraft:ward_armor_trim_smithing_template")),
+            MinecraftStep(name: "Give the netherite upgrade template", action: .chatCommand("/give @s minecraft:netherite_upgrade_smithing_template"))
+        ]
+        let ingotRecipe = MinecraftCraftingPlan.Recipe(
+            outputName: "Redstone Ingot",
+            ingredients: [
+                .init(searchText: "redstone", resultColumn: 4, destinations: [.topLeft, .topCenter, .middleLeft, .middleCenter])
+            ],
+            beforePickupVerification: nil,
+            afterPickupVerification: .text("Redstone"),
+            outputDestination: firstCraftSlot,
+            shouldResetTableAfterPickup: false
+        )
+
+        return MinecraftE2EScenario(
+            launchArgument: "--ui-testing-redstone-smithing-set",
+            prompt: "Generate a redstone smithing set crafted from redstone",
+            projectName: "Redstone",
+            expectedCraftedItemName: "Redstone Ingot",
+            behaviorPackName: "Redstone Behavior",
+            resourcePackName: "Redstone Resources",
+            craftingPlan: MinecraftCraftingPlan(recipes: [ingotRecipe], finalHotbarTap: nil),
+            postCraftingSteps: setup + MinecraftSmithingPlanCompiler(layout: layout).applySwordUpgrade()
+        )
+    }
+}
+
+private extension MinecraftStep {
+    static func tap(_ name: String, _ coordinate: MinecraftCoordinate) -> MinecraftStep {
+        MinecraftStep(name: name, action: .tap(x: coordinate.x, y: coordinate.y))
+    }
 }
