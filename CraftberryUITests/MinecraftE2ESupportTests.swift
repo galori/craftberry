@@ -334,6 +334,71 @@ final class MinecraftE2ESupportTests: XCTestCase {
         })
     }
 
+    func testTameableAcceptanceScenarioUsesBoneAndVerifiesFollowOwner() throws {
+        let scenario = MinecraftE2EScenario.redstoneTameableEntitySet
+
+        XCTAssertEqual(scenario.launchArgument, "--ui-testing-redstone-tameable-entity-set")
+        XCTAssertEqual(scenario.expectedCraftedItemName, "Redstone Spawn Egg")
+        XCTAssertEqual(scenario.craftingPlan.recipes[0].ingredients[0].destinations, [.topCenter, .middleLeft, .middleRight, .bottomCenter])
+        XCTAssertEqual(scenario.craftingPlan.recipes[0].ingredients[1].searchText, "egg")
+        XCTAssertEqual(scenario.craftingPlan.recipes[0].ingredients[1].destinations, [.middleCenter])
+
+        let commands = scenario.postCraftingSteps.compactMap { step -> String? in
+            guard case .chatCommand(let command) = step.action else { return nil }
+            return command
+        }
+        XCTAssertTrue(commands.contains("/replaceitem entity @s slot.hotbar 0 bone 1"))
+        XCTAssertFalse(commands.contains("/give @s bone 1"), "Giving a bone does not replace the occupied spawn-egg hotbar slot.")
+        XCTAssertTrue(commands.contains("/testfor @e[family=tameable_companion,r=5]"))
+        // The follow probe reuses /testfor's "Found": MinecraftChatMatching only accepts an
+        // occurrence new since the pre-command baseline, so the spawn step's "Found" cannot pass it.
+        XCTAssertTrue(commands.contains("/testfor @e[family=tameable_companion,r=6]"))
+        XCTAssertTrue(commands.contains("/tp @e[family=tameable_companion] 98 81 95"))
+        XCTAssertTrue(commands.contains("/tp @s 100 80 95 90 0"), "The tame aim must be level so the companion sits on the game's Tame button row.")
+        XCTAssertTrue(commands.contains("/tp @s 112 80 95 90 0"), "The owner must face the companion so the follow is visible in the assertion screenshot.")
+        XCTAssertTrue(commands.contains("/fill 98 79 94 114 79 96 stone"))
+        XCTAssertTrue(commands.contains("/fill 98 80 94 114 81 96 air"), "Run 46204877882 buried the owner at 112 80 95 in a hillside; the walkable air above the floor is what lets a tamed companion follow.")
+        XCTAssertTrue(commands.allSatisfy { $0 == $0.lowercased() }, "Tameable commands must stay on the calibrated lowercase keyboard plane.")
+
+        let names = scenario.postCraftingSteps.map(\.name)
+        let confirmSpawn = try XCTUnwrap(names.firstIndex { $0.contains("Confirm a tameable companion spawned") })
+        let giveBone = try XCTUnwrap(names.firstIndex { $0.contains("Replace the spawn-egg slot with a bone") })
+        let selectBone = try XCTUnwrap(names.firstIndex { $0.contains("Select the bone") })
+        let reAim = try XCTUnwrap(names.firstIndex { $0.contains("Return to the calibrated tame position") })
+        let bringCompanion = try XCTUnwrap(names.firstIndex { $0.contains("Bring the companion back to the calibrated tame spot") })
+        let tapCompanion = try XCTUnwrap(names.firstIndex { $0.contains("Tap the companion so Minecraft offers") })
+        let tame = try XCTUnwrap(names.firstIndex { $0.contains("Tame the spawned companion") })
+        let clearPath = try XCTUnwrap(names.firstIndex { $0.contains("Clear the air above the path") })
+        let pedestal = try XCTUnwrap(names.firstIndex { $0.contains("Place a solid, non-interactable spawn-egg target block") })
+        XCTAssertLessThan(clearPath, pedestal, "The air carve must run before the pedestal is placed, or it removes the block the spawn egg is used on.")
+        let moveOwner = try XCTUnwrap(names.firstIndex { $0.contains("Move the owner beyond") })
+        let queryNearOwner = try XCTUnwrap(names.firstIndex { $0.contains("Query for the companion near") })
+        let confirmFollow = try XCTUnwrap(names.firstIndex { $0.contains("Confirm the companion followed") })
+        XCTAssertLessThan(confirmSpawn, giveBone)
+        XCTAssertLessThan(giveBone, tame)
+        XCTAssertLessThan(giveBone, selectBone)
+        XCTAssertLessThan(selectBone, tame)
+        XCTAssertLessThan(selectBone, reAim)
+        XCTAssertLessThan(reAim, bringCompanion)
+        XCTAssertLessThan(bringCompanion, tapCompanion)
+        XCTAssertLessThan(tapCompanion, tame)
+        XCTAssertLessThan(tame, moveOwner)
+        XCTAssertLessThan(moveOwner, queryNearOwner)
+        XCTAssertLessThan(queryNearOwner, confirmFollow)
+        XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .assertText("Found") })
+        // The follow reply is the one this scenario already reads from /testfor; live run 46200412032
+        // showed /time query under `execute if entity` answers "Execute subcommand if entity test
+        // failed." when the companion is out of range, so the asserted time text never printed.
+        XCTAssertEqual(scenario.postCraftingSteps[confirmFollow].action, .assertText("Found"))
+        // Run 46204877882: the tap at the screen centre never pressed the "Tame" action button that
+        // Minecraft draws over a tameable mob, so the companion stayed wild and the follow probe
+        // matched nothing. The step must press the game's own labelled button. Run 46573824051: that
+        // button is only drawn once the companion is tapped, so the tap stays as the step before it.
+        XCTAssertEqual(scenario.postCraftingSteps[tame].action, .tapTextRow(x: 0.5, text: "Tame"))
+        XCTAssertEqual(scenario.postCraftingSteps[tapCompanion].action, .tap(x: 0.5, y: 0.5))
+        XCTAssertLessThan(pedestal, tame)
+    }
+
     func testPostCraftingStepsUseTheirOwnStablePhase() {
         let steps = MinecraftE2EScenario.redstoneHostileEntitySet.postCraftingSteps
         let phased = steps.phased(as: .behavior)

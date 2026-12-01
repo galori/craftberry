@@ -83,7 +83,7 @@ public struct OpenAIResponsesClient: LLMClient {
 
         switch intent.outcome {
         case .unsupported:
-            guard intent.sword == nil, intent.materialSwordSet == nil, intent.materialToolSet == nil, intent.materialWeaponSet == nil, intent.materialArmorSet == nil, intent.materialConsumableSet == nil, intent.materialBlockSet == nil, intent.materialFurnaceSet == nil, intent.materialSmithingSet == nil, intent.materialBrewingSet == nil, intent.materialOreSet == nil, intent.materialCropSet == nil, intent.materialStructureSet == nil, intent.materialHostileEntitySet == nil, intent.materialBossEntitySet == nil, intent.materialEffectEntitySet == nil, intent.materialMechanicSet == nil, intent.musicRecordSet == nil, intent.biomeSet == nil else { throw LLMClientError.invalidResponse }
+            guard intent.sword == nil, intent.materialSwordSet == nil, intent.materialToolSet == nil, intent.materialWeaponSet == nil, intent.materialArmorSet == nil, intent.materialConsumableSet == nil, intent.materialBlockSet == nil, intent.materialFurnaceSet == nil, intent.materialSmithingSet == nil, intent.materialBrewingSet == nil, intent.materialOreSet == nil, intent.materialCropSet == nil, intent.materialStructureSet == nil, intent.materialHostileEntitySet == nil, intent.materialBossEntitySet == nil, intent.materialEffectEntitySet == nil, intent.materialTameableEntitySet == nil, intent.materialMechanicSet == nil, intent.musicRecordSet == nil, intent.biomeSet == nil else { throw LLMClientError.invalidResponse }
             return ProjectGeneration(outcome: .unsupported, message: intent.message, project: nil)
         case .ready:
             let shortDescription = intent.shortDescription?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -99,6 +99,7 @@ public struct OpenAIResponsesClient: LLMClient {
                       intent.materialCropSet == nil, intent.materialStructureSet == nil,
                       intent.materialHostileEntitySet == nil, intent.materialBossEntitySet == nil,
                       intent.materialEffectEntitySet == nil,
+                      intent.materialTameableEntitySet == nil,
                       intent.materialMechanicSet == nil,
                       intent.musicRecordSet == nil else { throw LLMClientError.invalidResponse }
                 project = try AddOnProject.biomeSet(
@@ -118,6 +119,7 @@ public struct OpenAIResponsesClient: LLMClient {
                       intent.materialCropSet == nil, intent.materialStructureSet == nil,
                       intent.materialHostileEntitySet == nil, intent.materialBossEntitySet == nil,
                       intent.materialEffectEntitySet == nil,
+                      intent.materialTameableEntitySet == nil,
                       intent.musicRecordSet == nil, intent.biomeSet == nil else { throw LLMClientError.invalidResponse }
                 project = try AddOnProject.materialMechanicSet(
                     materialName: material.materialName,
@@ -141,6 +143,7 @@ public struct OpenAIResponsesClient: LLMClient {
                       intent.materialBrewingSet == nil, intent.materialOreSet == nil,
                       intent.materialCropSet == nil, intent.materialStructureSet == nil,
                       intent.materialHostileEntitySet == nil, intent.materialBossEntitySet == nil,
+                      intent.materialTameableEntitySet == nil,
                       intent.materialMechanicSet == nil,
                       intent.musicRecordSet == nil, intent.biomeSet == nil else { throw LLMClientError.invalidResponse }
                 project = try AddOnProject.materialEffectEntitySet(
@@ -162,7 +165,7 @@ public struct OpenAIResponsesClient: LLMClient {
                       intent.materialFurnaceSet == nil, intent.materialSmithingSet == nil,
                       intent.materialBrewingSet == nil, intent.materialOreSet == nil,
                       intent.materialCropSet == nil, intent.materialStructureSet == nil,
-                      intent.materialHostileEntitySet == nil, intent.materialEffectEntitySet == nil,
+                      intent.materialHostileEntitySet == nil, intent.materialEffectEntitySet == nil, intent.materialTameableEntitySet == nil,
                       intent.materialMechanicSet == nil,
                       intent.musicRecordSet == nil, intent.biomeSet == nil else { throw LLMClientError.invalidResponse }
                 project = try AddOnProject.materialBossEntitySet(
@@ -177,41 +180,43 @@ public struct OpenAIResponsesClient: LLMClient {
                     profile: .current
                 )
             } else {
-                switch (intent.sword, intent.materialSwordSet, intent.materialToolSet, intent.materialWeaponSet, intent.materialArmorSet, intent.materialConsumableSet, intent.materialBlockSet, intent.materialFurnaceSet, intent.materialSmithingSet, intent.materialBrewingSet, intent.materialOreSet, intent.materialCropSet, intent.materialStructureSet, intent.materialHostileEntitySet, intent.musicRecordSet) {
-                case let (.some(sword), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil):
+                switch (intent.sword, intent.materialSwordSet, intent.materialToolSet, intent.materialWeaponSet, intent.materialArmorSet, intent.materialConsumableSet, intent.materialBlockSet, intent.materialFurnaceSet, intent.materialSmithingSet, intent.materialBrewingSet, intent.materialOreSet, intent.materialCropSet, intent.materialStructureSet, intent.materialHostileEntitySet, intent.musicRecordSet, intent.materialTameableEntitySet) {
+                case let (.some(sword), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil):
                     project = try AddOnProject.sword(displayName: sword.displayName, color: sword.color, attackBonus: sword.attackBonus, durability: sword.durability, craftingIngredient: sword.craftingIngredient.bedrockIdentifier, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
-                case let (nil, .some(material), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil):
+                case let (nil, .some(material), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil):
                     project = try AddOnProject.materialSwordSet(materialName: material.materialName, color: material.color, sourceItem: material.sourceItem.bedrockIdentifier, sourceCount: material.sourceCount, swordDisplayName: material.swordDisplayName, attackBonus: material.attackBonus, durability: material.durability, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
-                case let (nil, nil, .some(material), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil):
+                case let (nil, nil, .some(material), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil):
                     project = try AddOnProject.materialToolSet(materialName: material.materialName, color: material.color, sourceItem: material.sourceItem.bedrockIdentifier, sourceCount: material.sourceCount, attackBonus: material.attackBonus, durability: material.durability, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
-                case let (nil, nil, nil, .some(material), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil):
+                case let (nil, nil, nil, .some(material), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil):
                     project = try AddOnProject.materialWeaponSet(materialName: material.materialName, color: material.color, sourceItem: material.sourceItem.bedrockIdentifier, sourceCount: material.sourceCount, attackBonus: material.attackBonus, durability: material.durability, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
-                case let (nil, nil, nil, nil, .some(material), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil):
+                case let (nil, nil, nil, nil, .some(material), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil):
                     project = try AddOnProject.materialArmorSet(materialName: material.materialName, color: material.color, sourceItem: material.sourceItem.bedrockIdentifier, sourceCount: material.sourceCount, protection: material.protection, durability: material.durability, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
-                case let (nil, nil, nil, nil, nil, .some(material), nil, nil, nil, nil, nil, nil, nil, nil, nil):
+                case let (nil, nil, nil, nil, nil, .some(material), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil):
                     project = try AddOnProject.materialConsumableSet(materialName: material.materialName, color: material.color, sourceItem: material.sourceItem.bedrockIdentifier, sourceCount: material.sourceCount, nutrition: material.nutrition, saturationModifier: material.saturationModifier, canAlwaysEat: material.canAlwaysEat, fuelDuration: material.fuelDuration, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
-                case let (nil, nil, nil, nil, nil, nil, .some(material), nil, nil, nil, nil, nil, nil, nil, nil):
+                case let (nil, nil, nil, nil, nil, nil, .some(material), nil, nil, nil, nil, nil, nil, nil, nil, nil):
                     project = try AddOnProject.materialBlockSet(materialName: material.materialName, color: material.color, sourceItem: material.sourceItem.bedrockIdentifier, sourceCount: material.sourceCount, destroyTime: material.destroyTime, mapColor: material.mapColor, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
-                case let (nil, nil, nil, nil, nil, nil, nil, .some(material), nil, nil, nil, nil, nil, nil, nil):
+                case let (nil, nil, nil, nil, nil, nil, nil, .some(material), nil, nil, nil, nil, nil, nil, nil, nil):
                     project = try AddOnProject.materialFurnaceSet(materialName: material.materialName, color: material.color, sourceItem: material.sourceItem.bedrockIdentifier, attackBonus: material.attackBonus, durability: material.durability, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
-                case let (nil, nil, nil, nil, nil, nil, nil, nil, .some(material), nil, nil, nil, nil, nil, nil):
+                case let (nil, nil, nil, nil, nil, nil, nil, nil, .some(material), nil, nil, nil, nil, nil, nil, nil):
                     project = try AddOnProject.materialSmithingSet(materialName: material.materialName, color: material.color, sourceItem: material.sourceItem.bedrockIdentifier, sourceCount: material.sourceCount, attackBonus: material.attackBonus, durability: material.durability, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
-                case let (nil, nil, nil, nil, nil, nil, nil, nil, nil, .some(material), nil, nil, nil, nil, nil):
+                case let (nil, nil, nil, nil, nil, nil, nil, nil, nil, .some(material), nil, nil, nil, nil, nil, nil):
                     project = try AddOnProject.materialBrewingSet(materialName: material.materialName, color: material.color, sourceItem: material.sourceItem.bedrockIdentifier, sourceCount: material.sourceCount, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
-                case let (nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, .some(material), nil, nil, nil, nil):
+                case let (nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, .some(material), nil, nil, nil, nil, nil):
                     project = try AddOnProject.materialOreSet(materialName: material.materialName, color: material.color, sourceItem: material.sourceItem.bedrockIdentifier, sourceCount: material.sourceCount, destroyTime: material.destroyTime, mapColor: material.mapColor, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
-                case let (nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, .some(material), nil, nil, nil):
+                case let (nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, .some(material), nil, nil, nil, nil):
                     project = try AddOnProject.materialCropSet(materialName: material.materialName, color: material.color, sourceItem: material.sourceItem.bedrockIdentifier, sourceCount: material.sourceCount, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
-                case let (nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, .some(material), nil, nil):
+                case let (nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, .some(material), nil, nil, nil):
                     project = try AddOnProject.materialStructureSet(materialName: material.materialName, color: material.color, sourceItem: material.sourceItem.bedrockIdentifier, sourceCount: material.sourceCount, destroyTime: material.destroyTime, mapColor: material.mapColor, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
-                case let (nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, .some(material), nil):
+                case let (nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, .some(material), nil, nil):
                     project = try AddOnProject.materialHostileEntitySet(materialName: material.materialName, color: material.color, sourceItem: material.sourceItem.bedrockIdentifier, sourceCount: material.sourceCount, health: material.health, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
-                case (nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, .some(_)):
+                case (nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, .some(_), nil):
                     return ProjectGeneration(
                         outcome: .unsupported,
                         message: "Custom music records require the Beta APIs experiment, which is unavailable in Craftberry's stable profile.",
                         project: nil
                     )
+                case let (nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, .some(material)):
+                    project = try AddOnProject.materialTameableEntitySet(materialName: material.materialName, color: material.color, sourceItem: material.sourceItem.bedrockIdentifier, sourceCount: material.sourceCount, health: material.health, shortDescription: shortDescription, originalPrompt: prompt, identity: identity, profile: .current)
                 default: throw LLMClientError.invalidResponse
                 }
             }
@@ -1110,6 +1115,7 @@ private struct ProjectIntentGeneration: Decodable {
     let materialStructureSet: MaterialStructureSetIntent?
     let materialHostileEntitySet: MaterialHostileEntitySetIntent?
     let materialBossEntitySet: MaterialHostileEntitySetIntent?
+    let materialTameableEntitySet: MaterialHostileEntitySetIntent?
     let materialMechanicSet: MaterialMechanicSetIntent?
     let materialEffectEntitySet: MaterialEffectEntitySetIntent?
     let musicRecordSet: MusicRecordSetIntent?
@@ -1332,7 +1338,7 @@ private struct OpenAIRequestDocument: Encodable {
     }
 
     private static let instructions = """
-    Convert the request into exactly one supported Craftberry intent: a single custom sword, one named material ingot plus its matching sword, one named material ingot plus a matching sword/pickaxe/axe/shovel/hoe tool set, one named material ingot plus a matching sword/dagger/spear/hammer melee weapon set, one named material ingot plus a matching helmet/chestplate/leggings/boots armor set, one named material ingot plus food and fuel consumables, one named material ingot plus its storage block, one named material ingot plus a furnace-smelted ingot and its sword, one named material ingot plus a smithing-upgraded sword and armor trim using that ingot, one named material ingot plus a brewing-stand elixir that upgrades a potion via the ingot, one named material ingot plus its ore block, one named material seed plus its crop block and produce, one named material ingot plus its storage block and a 3x3 hut structure built from that block, one named material ingot plus a hostile creature that attacks players, or one named material ingot plus a summoned boss with a health-triggered second phase and fixed matching-ingot reward, one named material ingot plus a charm that gives the player one timed status effect when used, or one named material ingot plus a spawn-egg creature that plays one particle burst and one sound when summoned, or one named custom biome with a distinctive surface.
+    Convert the request into exactly one supported Craftberry intent: a single custom sword, one named material ingot plus its matching sword, one named material ingot plus a matching sword/pickaxe/axe/shovel/hoe tool set, one named material ingot plus a matching sword/dagger/spear/hammer melee weapon set, one named material ingot plus a matching helmet/chestplate/leggings/boots armor set, one named material ingot plus food and fuel consumables, one named material ingot plus its storage block, one named material ingot plus a furnace-smelted ingot and its sword, one named material ingot plus a smithing-upgraded sword and armor trim using that ingot, one named material ingot plus a brewing-stand elixir that upgrades a potion via the ingot, one named material ingot plus its ore block, one named material seed plus its crop block and produce, one named material ingot plus its storage block and a 3x3 hut structure built from that block, one named material ingot plus a hostile creature that attacks players, or one named material ingot plus a summoned boss with a health-triggered second phase and fixed matching-ingot reward, one named material ingot plus a tameable companion that follows its owner, one named material ingot plus a charm that gives the player one timed status effect when used, or one named material ingot plus a spawn-egg creature that plays one particle burst and one sound when summoned, or one named custom biome with a distinctive surface.
     A material set makes a shapeless ingot from 1 through 9 copies of one supported vanilla material, then a sword from two ingots and a stick. Defaults are Azure, blue, diamond x4, attack 10, durability 500, names "Azure Ingot" and "Azure Sword". Never output Bedrock JSON, identifiers, UUIDs, filenames, code, markdown, or fields outside the schema.
     Material sword set swords can be enchanted at an enchanting table; requests for enchantable material sword sets are supported. Specific pre-applied enchantments are not supported.
     A material tool set uses the same ingot recipe and additionally crafts pickaxe, axe, shovel, and hoe variants from that ingot and sticks.
@@ -1348,6 +1354,8 @@ private struct OpenAIRequestDocument: Encodable {
     A material structure set extends the block set with a 3x3 hut structure built from that block and placed via a structure template feature; it uses the same ingot/block defaults and limits as the block set.
     A material hostile creature set uses the same ingot recipe and additionally crafts a spawn egg for a hostile creature that attacks players. Health is 4 through 40 (default 20). Use the built-in pig geometry; do not generate scripts or custom geometry.
     A boss encounter uses the same ingot recipe and crafts a spawn egg for a named hostile boss with health 20 through 40. At half health it grows and attacks and moves faster. Defeating it always drops one matching ingot. Bosses are summoned from their egg, not naturally spawned. Do not request extra powers, repeated stages, or companion behavior.
+    A material tameable companion set uses the same ingot recipe and additionally crafts a spawn egg for a creature guaranteed to tame with bone and follow its owner. Health is 4 through 40 (default 20). Bone is the only supported tame item. Use the built-in pig geometry; do not generate scripts or custom geometry.
+
     A biome set makes one named biome that replaces part of the plains and forest in newly generated terrain. Its surface is exactly one of redSand, snow, or mycelium. It has no ingot or crafting; do not ask for mobs, structures, terrain shape, sky, or weather changes.
     A material mechanic set uses the same ingot recipe and crafts a charm from 4 ingots. Using the charm gives the player one status effect (speed, jump_boost, regeneration, night_vision, haste or fire_resistance) for 5 through 60 seconds at amplifier 0 through 4, optionally only while sneaking (condition "sneaking", otherwise "none"). Choose only from those values. Never write scripts or code; requests for other events, other actions, damage, commands or custom logic are unsupported.
     An effect creature set uses the same ingot recipe and crafts a spawn egg for a harmless creature. When summoned from its egg it plays one particle burst (burst, fountain, or drift) in the material color and one original sound (chime, bell, or zap). It is never spawned naturally. Do not request custom audio files, music, or other triggers.
@@ -1537,6 +1545,7 @@ private struct OpenAIRequestDocument: Encodable {
             "health": .object(["type": .string("integer"), "minimum": .integer(20), "maximum": .integer(40)])
         ])])
     ])])
+    private static let materialTameableEntitySetProperty: JSONValue = materialHostileEntitySetProperty
 
     private static let materialEffectEntitySetProperty: JSONValue = .object(["anyOf": .array([
         .object(["type": .string("null")]),
@@ -1585,7 +1594,7 @@ private struct OpenAIRequestDocument: Encodable {
     private static let schema: JSONValue = .object([
         "type": .string("object"),
         "additionalProperties": .bool(false),
-        "required": .array(["schemaVersion", "outcome", "message", "shortDescription", "sword", "materialSwordSet", "materialToolSet", "materialWeaponSet", "materialArmorSet", "materialConsumableSet", "materialBlockSet", "materialFurnaceSet", "materialSmithingSet", "materialBrewingSet", "materialOreSet", "materialCropSet", "materialStructureSet", "materialHostileEntitySet", "materialBossEntitySet", "materialEffectEntitySet", "materialMechanicSet", "musicRecordSet", "biomeSet"].map(JSONValue.string)),
+        "required": .array(["schemaVersion", "outcome", "message", "shortDescription", "sword", "materialSwordSet", "materialToolSet", "materialWeaponSet", "materialArmorSet", "materialConsumableSet", "materialBlockSet", "materialFurnaceSet", "materialSmithingSet", "materialBrewingSet", "materialOreSet", "materialCropSet", "materialStructureSet", "materialHostileEntitySet", "materialBossEntitySet", "materialEffectEntitySet", "materialTameableEntitySet", "materialMechanicSet", "musicRecordSet", "biomeSet"].map(JSONValue.string)),
         "properties": .object([
             "schemaVersion": .object(["type": .string("integer"), "const": .integer(1)]),
             "outcome": .object([
@@ -1624,6 +1633,7 @@ private struct OpenAIRequestDocument: Encodable {
             "musicRecordSet": musicRecordSetProperty,
             "materialBossEntitySet": materialBossEntitySetProperty,
             "materialEffectEntitySet": materialEffectEntitySetProperty,
+            "materialTameableEntitySet": materialTameableEntitySetProperty,
             "materialMechanicSet": materialMechanicSetProperty,
             "biomeSet": biomeSetProperty
         ])
