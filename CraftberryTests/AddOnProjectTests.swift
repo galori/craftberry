@@ -871,9 +871,7 @@ final class AddOnProjectTests: XCTestCase {
 
         let report = AddOnProjectValidator.validate(invalidProject, profile: .current)
 
-        // PROBE, remove with the probe commit: the placer requirement is bypassed so one device
-        // run can test whether a block-placer item suppresses its own crafting recipe.
-        XCTAssertFalse(report.errors.contains { $0.code == "missing_crop_seed_placer" })
+        XCTAssertTrue(report.errors.contains { $0.code == "missing_crop_seed_placer" })
     }
 
     func testSwordArchetypeRejectsInvalidSemanticTraits() {

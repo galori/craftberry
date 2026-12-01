@@ -1822,7 +1822,9 @@ extension AddOnProject {
         // "Block couldn't be found in the registry", so the state selector, the seed's block placer and
         // the harvest loot all resolve against nothing. The block provides its own item form.
         let cropBlock = BlockDefinition(id: cropID, displayName: "\(material) Crop", destroyTime: 0.5, mapColor: "#5CDBD5", terrainResourceID: stageResourceIDs[0], lootDropID: produceID, growthStages: stageResourceIDs.count, seedItemID: seedID, growthStageResourceIDs: stageResourceIDs)
-        let seedRecipe = ShapelessRecipeDefinition(id: ContentID("\(stem)_seed_recipe"), tags: ["crafting_table"], ingredients: Array(repeating: .vanilla(sourceItem), count: sourceCount), result: RecipeResult(item: .generated(seedID), count: 4), unlock: [.vanilla(sourceItem)])
+        // PROBE, remove with the probe commit: one run asks whether a shapeless recipe that yields
+        // more than one item is what the game refuses here. 4 is what this recipe ships with.
+        let seedRecipe = ShapelessRecipeDefinition(id: ContentID("\(stem)_seed_recipe"), tags: ["crafting_table"], ingredients: Array(repeating: .vanilla(sourceItem), count: sourceCount), result: RecipeResult(item: .generated(seedID), count: 1), unlock: [.vanilla(sourceItem)])
         let visuals = [
             VisualResource(id: seedID, kind: .seedPixelArt, color: color),
             VisualResource(id: produceID, kind: .foodPixelArt, color: color),
@@ -1831,51 +1833,6 @@ extension AddOnProject {
             VisualResource(id: id, kind: .cropTerrain, color: color, growthStage: stage, growthStageCount: stageResourceIDs.count)
         }
         return AddOnProject(id: identity.projectID, namespace: identity.namespace, displayName: material, shortDescription: shortDescription, packUUIDs: packUUIDs, buildVersion: VersionTriplet(major: 1, minor: 0, patch: 0), targetProfileID: profile.id, originalPrompt: originalPrompt, content: [.item(seed), .item(produce), .block(cropBlock), .shapelessRecipe(seedRecipe)] + visuals.map(AddOnContentNode.visualResource))
-    }
-
-    /// PROBE, remove with the probe commit: a copy whose items carry no block placer.
-    ///
-    /// Exists for one device run that asks whether a block-placer item suppresses its own crafting
-    /// recipe: the crop seed crafts nothing on the phone while the block set's plain item crafts, and
-    /// `minecraft:block_placer` is the only structure they do not share.
-    public func strippingBlockPlacers() -> AddOnProject {
-        AddOnProject(
-            schemaVersion: schemaVersion,
-            id: id,
-            namespace: namespace,
-            displayName: displayName,
-            shortDescription: shortDescription,
-            packUUIDs: packUUIDs,
-            buildVersion: buildVersion,
-            targetProfileID: targetProfileID,
-            originalPrompt: originalPrompt,
-            content: content.map { node in
-                guard case .item(let item) = node, item.traits.blockPlacer != nil else { return node }
-                let traits = ItemTraits(
-                    combat: item.traits.combat,
-                    durability: item.traits.durability,
-                    handEquipped: item.traits.handEquipped,
-                    maximumStackSize: item.traits.maximumStackSize,
-                    armor: item.traits.armor,
-                    food: item.traits.food,
-                    fuel: item.traits.fuel,
-                    enchantment: item.traits.enchantment,
-                    entityPlacer: item.traits.entityPlacer,
-                    musicRecord: item.traits.musicRecord,
-                    blockPlacer: nil
-                )
-                return .item(
-                    ItemDefinition(
-                        id: item.id,
-                        displayName: item.displayName,
-                        menuCategory: item.menuCategory,
-                        menuGroup: item.menuGroup,
-                        traits: traits,
-                        visualResourceID: item.visualResourceID
-                    )
-                )
-            }
-        )
     }
 
     public static func materialEntitySet(

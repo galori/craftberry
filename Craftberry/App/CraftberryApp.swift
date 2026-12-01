@@ -364,9 +364,6 @@ private struct UITestingLLMClient: LLMClient {
                 identity: identity
             )
         } else if usesCropGrowth {
-            // PROBE, remove with the probe commit: the seed ships without its block placer so one
-            // device run can say whether a block-placer item suppresses its own crafting recipe.
-            // Everything else — ids, counts, the recipe, the block and the script — is unchanged.
             project = try AddOnProject.materialCropSet(
                 materialName: "Crop Growth",
                 color: .green,
@@ -375,7 +372,7 @@ private struct UITestingLLMClient: LLMClient {
                 shortDescription: "A plantable crop with eight visible growth stages and mature harvest drops.",
                 originalPrompt: prompt,
                 identity: identity
-            ).strippingBlockPlacers()
+            )
         } else if usesRedstoneCropSet {
             project = try AddOnProject.materialCropSet(
                 materialName: "Redstone",
