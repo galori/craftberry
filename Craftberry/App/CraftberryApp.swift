@@ -261,7 +261,7 @@ private struct UITestingLLMClient: LLMClient {
         } else {
             identity = fixedUITestingIdentity
         }
-        var project: AddOnProject
+        let project: AddOnProject
         if usesMusicRecordSet {
             project = try AddOnProject.musicRecordSet(
                 title: "First Light",
@@ -496,17 +496,11 @@ private struct UITestingLLMClient: LLMClient {
                 identity: identity
             )
         }
-        if usesCropGrowth {
-            // The crop scenario pins its pack UUIDs so the UI test can hardcode
-            // `craftberry:crop_growth_uitest_crop`, and Minecraft keeps an already-installed pack
-            // whose version matches too — the device then runs the first crop pack forever and its
-            // block never reaches the registry (Content Log: "Block couldn't be found in the
-            // registry", run 46336837782). So the pinned crop pack takes a new wall-clock patch on
-            // every build. Do not re-pin this version: a fixed one silently re-breaks the block check.
-            project = project.withBuildVersion(
-                VersionTriplet(major: 1, minor: 0, patch: Int(Date().timeIntervalSince1970 / 60))
-            )
-        }
+        // The pinned crop identity keeps its pack UUIDs and its content ids, and its manifest version
+        // must stay 1.0.0. Run 46574294532 shipped 1.0.29933421 and Minecraft silently ignored the pack
+        // — no Content Log lines, no block, item or recipe — while e903973's 1.0.0 parsed it (Blocks,
+        // Scripting and Texture lines). Stale pinned packs are prevented by the pre-run pinned-UUID
+        // sweep in scripts/minecraft-cleanup.sh, not by a version bump, so do not re-add one here.
         return ProjectGeneration(outcome: .ready, message: "Ready", project: project, allowance: uiTestingAllowance)
     }
 
@@ -530,24 +524,6 @@ private struct UITestingLLMClient: LLMClient {
                 resourceHeader: UUID(uuidString: "20000000-0000-4000-8000-000000000103")!,
                 resourceModule: UUID(uuidString: "20000000-0000-4000-8000-000000000104")!
             )
-        )
-    }
-}
-
-private extension AddOnProject {
-    /// A copy with a new manifest version. Pack UUIDs and content ids are untouched.
-    func withBuildVersion(_ version: VersionTriplet) -> AddOnProject {
-        AddOnProject(
-            schemaVersion: schemaVersion,
-            id: id,
-            namespace: namespace,
-            displayName: displayName,
-            shortDescription: shortDescription,
-            packUUIDs: packUUIDs,
-            buildVersion: version,
-            targetProfileID: targetProfileID,
-            originalPrompt: originalPrompt,
-            content: content
         )
     }
 }
