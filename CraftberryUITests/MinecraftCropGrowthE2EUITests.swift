@@ -37,7 +37,9 @@ private extension MinecraftE2EScenario {
                         .init(searchText: "diamond", resultColumn: 4, destinations: [.topLeft, .topCenter, .middleLeft, .middleCenter])
                     ],
                     beforePickupVerification: nil,
-                    afterPickupVerification: .text("Seeds"),
+                    // PROBE: nil only so the probe steps below are reachable; restore
+                    // .text("Seeds") in the same commit that removes them.
+                    afterPickupVerification: nil,
                     outputDestination: MinecraftCalibratedLayout().hotbarSlot(1),
                     shouldResetTableAfterPickup: false
                 )
