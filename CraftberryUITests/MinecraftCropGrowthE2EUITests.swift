@@ -19,6 +19,7 @@ final class MinecraftCropGrowthE2EUITests: XCTestCase {
 
 private extension MinecraftE2EScenario {
     static let cropBlockID = "craftberry:crop_growth_uitest_crop"
+    static let cropSeedID = "craftberry:crop_growth_uitest_seed"
     static let cropGrowthState = "craftberry:growth"
 
     static let cropGrowth = MinecraftE2EScenario(
@@ -44,6 +45,12 @@ private extension MinecraftE2EScenario {
             finalHotbarTap: MinecraftCalibratedLayout().hudHotbarSlot(1)
         ),
         postCraftingSteps: [
+            // PROBE, remove once answered. The block registers (/testforblock resolves its id) and
+            // the produce item does too (/clear names it), so the empty craft output is either a
+            // missing seed item or a missing recipe. /give names the seed item: a "Given" reply
+            // means the item exists and the recipe is at fault; a syntax error means the item.
+            MinecraftStep(name: "PROBE: give the seed item directly", action: .chatCommand("/give @s \(Self.cropSeedID) 1")),
+            MinecraftStep(name: "PROBE: confirm the seed item exists", action: .assertText("Given")),
             MinecraftStep(name: "Speed up random ticks for crop growth", action: .chatCommand("/gamerule randomtickspeed 1000")),
             MinecraftStep(name: "Prepare farmland at the calibrated target", action: .chatCommand("/setblock 98 79 95 farmland")),
             MinecraftStep(name: "Clear the crop placement target", action: .chatCommand("/setblock 98 80 95 air")),
