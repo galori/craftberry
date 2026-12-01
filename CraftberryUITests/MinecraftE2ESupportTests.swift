@@ -366,6 +366,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let selectBone = try XCTUnwrap(names.firstIndex { $0.contains("Select the bone") })
         let reAim = try XCTUnwrap(names.firstIndex { $0.contains("Return to the calibrated tame position") })
         let bringCompanion = try XCTUnwrap(names.firstIndex { $0.contains("Bring the companion back to the calibrated tame spot") })
+        let tapCompanion = try XCTUnwrap(names.firstIndex { $0.contains("Tap the companion so Minecraft offers") })
         let tame = try XCTUnwrap(names.firstIndex { $0.contains("Tame the spawned companion") })
         let clearPath = try XCTUnwrap(names.firstIndex { $0.contains("Clear the air above the path") })
         let pedestal = try XCTUnwrap(names.firstIndex { $0.contains("Place a solid, non-interactable spawn-egg target block") })
@@ -379,7 +380,8 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertLessThan(selectBone, tame)
         XCTAssertLessThan(selectBone, reAim)
         XCTAssertLessThan(reAim, bringCompanion)
-        XCTAssertLessThan(bringCompanion, tame)
+        XCTAssertLessThan(bringCompanion, tapCompanion)
+        XCTAssertLessThan(tapCompanion, tame)
         XCTAssertLessThan(tame, moveOwner)
         XCTAssertLessThan(moveOwner, queryNearOwner)
         XCTAssertLessThan(queryNearOwner, confirmFollow)
@@ -390,8 +392,10 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertEqual(scenario.postCraftingSteps[confirmFollow].action, .assertText("Found"))
         // Run 46204877882: the tap at the screen centre never pressed the "Tame" action button that
         // Minecraft draws over a tameable mob, so the companion stayed wild and the follow probe
-        // matched nothing. The step must press the game's own labelled button.
+        // matched nothing. The step must press the game's own labelled button. Run 46573824051: that
+        // button is only drawn once the companion is tapped, so the tap stays as the step before it.
         XCTAssertEqual(scenario.postCraftingSteps[tame].action, .tapTextRow(x: 0.5, text: "Tame"))
+        XCTAssertEqual(scenario.postCraftingSteps[tapCompanion].action, .tap(x: 0.5, y: 0.5))
         XCTAssertLessThan(pedestal, tame)
     }
 

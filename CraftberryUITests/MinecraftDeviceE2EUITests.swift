@@ -880,6 +880,11 @@ extension MinecraftE2EScenario {
             // "Tame" action button only after the tap, the tap left it untouched (the bone stayed in
             // the hotbar), and the same "Tame" button was still offered two seconds later. Press the
             // button Minecraft offers, found by its own label.
+            // Run 46573824051 then showed the label wait alone never sees that button: Minecraft draws
+            // the "Tame" plate only once the companion itself is tapped, so seven OCR polls over four
+            // seconds read a frame with the companion centred in the crosshair and no plate at all.
+            // Tap the companion first, where the crosshair already sits, then press the plate's label.
+            MinecraftStep(name: "Tap the companion so Minecraft offers its action button", action: .tap(x: 0.5, y: 0.5)),
             MinecraftStep(name: "Tame the spawned companion with bone", action: .tapTextRow(x: 0.5, text: "Tame")),
             MinecraftStep(name: "Wait for bone taming and follow behavior to activate", action: .wait(seconds: 2)),
             // Face the companion (yaw 90 looks west along the carved path) so the follow is visible
