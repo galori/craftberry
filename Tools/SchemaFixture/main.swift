@@ -9,6 +9,7 @@ let samples = try [
     AddOnProject.materialSmithingSet(materialName: "Schema Smithing", originalPrompt: "Schema fixture"),
     AddOnProject.materialBrewingSet(materialName: "Schema Brewing", originalPrompt: "Schema fixture"),
     AddOnProject.materialHostileEntitySet(materialName: "Schema Hostile", originalPrompt: "Schema fixture"),
+    AddOnProject.materialPassiveEntitySet(materialName: "Schema Pet", originalPrompt: "Schema fixture"),
     AddOnProject.materialBossEntitySet(materialName: "Schema Boss", originalPrompt: "Schema fixture"),
     AddOnProject.materialEffectEntitySet(materialName: "Schema Effect", originalPrompt: "Schema fixture"),
     AddOnProject.biomeSet(biomeName: "Schema Biome", originalPrompt: "Schema fixture"),
