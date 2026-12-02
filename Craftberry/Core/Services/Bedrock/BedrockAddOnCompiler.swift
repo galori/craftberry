@@ -163,6 +163,12 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
     ) throws -> [ZipArchiveEntry] {
         let version = project.buildVersion.components
         let hasCrops = project.blocks.contains(where: { $0.growthStages != nil })
+        // PROBE, remove with the probe commit: with this variable set the crop pack ships without its
+        // script module, its @minecraft/server dependency and scripts/craftberry.js, to learn whether
+        // a scripted behaviour pack silently loses its recipes on this game version. Growth stops
+        // working. Only the crop UI-test app sets it, so the unit tests keep emitting the real pack.
+        let shipsCropScript = ProcessInfo.processInfo.environment["CRAFTBERRY_PROBE_NO_CROP_SCRIPT"] != "1"
+        let hasCropScript = hasCrops && shipsCropScript
         let cropTextureAliases = cropStageTextureAliases(for: project)
         var modules = [ManifestDocument.Module(
             type: "data",
@@ -173,7 +179,7 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
             uuid: project.packUUIDs.resourceHeader.uuidString.lowercased(),
             version: version
         )]
-        if hasCrops {
+        if hasCropScript {
             let scriptUUID = try require(
                 project.packUUIDs.behaviorScriptModule,
                 profile: profile,
@@ -201,7 +207,7 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
             ))
         }
         // One @minecraft/server dependency covers every script module in this pack.
-        if hasCrops || !mechanics.isEmpty {
+        if hasCropScript || !mechanics.isEmpty {
             dependencies.append(ManifestDocument.Dependency(moduleName: Self.scriptServerModuleName, version: Self.scriptServerModuleVersion))
         }
         let manifest = ManifestDocument(
@@ -302,7 +308,7 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
                 entries.append(ZipArchiveEntry(path: "loot_tables/blocks/\(block.id.rawValue).json", data: try BedrockDocumentEncoder.encode(loot)))
             }
         }
-        if project.blocks.contains(where: { $0.growthStages != nil }) {
+        if hasCropScript {
             entries.append(
                 ZipArchiveEntry(
                     path: "scripts/craftberry.js",
