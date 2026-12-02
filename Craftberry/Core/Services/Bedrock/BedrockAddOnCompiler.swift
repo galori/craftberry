@@ -577,7 +577,7 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
                             useDuration: 1.6,
                             movementModifier: 0.35
                         ),
-                        tags: item.traits.armor == nil ? nil : ItemDocument.Tags(tags: ["minecraft:is_armor"]),
+                        tags: itemTags(for: item, in: project),
                         // shortcut: soundEvent omitted on profiles without musicRecord support,
                         // when to upgrade: add to supportedItemTraits once sound_event no longer requires Beta APIs.
                         record: item.traits.musicRecord.map { _ in
@@ -1204,6 +1204,20 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
             )
         }
         return value
+    }
+
+    /// Bedrock's smithing table filters each cell to items that carry the matching vanilla tag,
+    /// and an untagged generated item is refused by the cell and returned to the hotbar. Run
+    /// 46822739846 offered an untagged generated base blade and the base cell stayed empty; run
+    /// 46832237195 passed once the item carried minecraft:transformable_items. A generated item
+    /// used as a transform base therefore needs that tag.
+    private func itemTags(for item: ItemDefinition, in project: AddOnProject) -> ItemDocument.Tags? {
+        var tags: [String] = []
+        if item.traits.armor != nil { tags.append("minecraft:is_armor") }
+        if project.smithingTransformRecipes.contains(where: { $0.base == .generated(item.id) }) {
+            tags.append("minecraft:transformable_items")
+        }
+        return tags.isEmpty ? nil : ItemDocument.Tags(tags: tags)
     }
 
     private func contentOrder(_ lhs: ItemDefinition, _ rhs: ItemDefinition) -> Bool {

@@ -91,6 +91,15 @@ For every future content-family or material enhancement:
   `mystructure` namespace; namespaced references need
   `structures/<namespace>/<name>.mcstructure`, or the feature reports the
   structure as not existing.
+- A generated item used as a smithing transform base needs
+  `minecraft:transformable_items`; an untagged item is refused by the base cell
+  and returned to the hotbar, so the recipe never matches (run 46822739846
+  left the cell empty; run 46832237195 passed with the tag).
+- A generated item cannot be a smithing transform material: the engine requires
+  `minecraft:transform_materials`, and a recipe that names a generated item
+  there never loads (run 46810408444 reported "addition item must have the
+  'minecraft:transform_materials' tag"). Pair a generated base with a vanilla
+  material such as `minecraft:netherite_ingot`.
 
 ## Physical iPhone workflow
 

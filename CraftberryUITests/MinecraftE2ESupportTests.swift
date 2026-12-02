@@ -516,34 +516,42 @@ final class MinecraftE2ESupportTests: XCTestCase {
 
         XCTAssertEqual(scenario.expectedCraftedItemName, "Redstone Ingot")
         XCTAssertEqual(scenario.craftingPlan.recipes.map(\.outputName), ["Redstone Ingot"])
+        // The stable suffix pins the generated base blade and sword to known ids, so the setup
+        // can give the blade and the flow can count the sword by name.
+        XCTAssertEqual(scenario.additionalLaunchArguments, ["--ui-testing-stable-fuel-identifier"])
         XCTAssertEqual(commands, [
             "/setblock 98 80 95 air",
             "/setblock 98 80 95 smithing_table",
             "/clear @s minecraft:redstone",
             "/give @s minecraft:stone",
             "/give @s minecraft:stick",
-            "/give @s minecraft:diamond_sword",
-            "/give @s minecraft:dirt",
+            "/give @s craftberry:redstone_fueltest_base_blade",
+            "/give @s minecraft:netherite_ingot",
             "/give @s minecraft:iron_chestplate",
             "/give @s minecraft:torch",
             "/give @s minecraft:ward_armor_trim_smithing_template",
-            "/give @s minecraft:netherite_upgrade_smithing_template"
+            "/give @s minecraft:netherite_upgrade_smithing_template",
+            "/clear @s craftberry:redstone_fueltest_sword 0 0"
         ])
 
         let names = scenario.postCraftingSteps.map(\.name)
         let confirmStation = try XCTUnwrap(names.firstIndex(of: "Confirm smithing table interface"))
         let confirmSword = try XCTUnwrap(names.firstIndex(of: "Confirm Redstone Sword in smithing result slot"))
         let confirmSwordTooltip = try XCTUnwrap(names.firstIndex(of: "Confirm selected Redstone Sword tooltip"))
+        let confirmSwordCount = try XCTUnwrap(names.firstIndex(of: "Confirm exactly one generated sword"))
         let confirmTrim = try XCTUnwrap(names.firstIndex(of: "Confirm redstone-trimmed chestplate in smithing result slot"))
         let confirmTrimTooltip = try XCTUnwrap(names.firstIndex(of: "Confirm selected trimmed Iron Chestplate tooltip"))
         XCTAssertLessThan(confirmStation, confirmSword)
         XCTAssertLessThan(confirmSword, confirmSwordTooltip)
-        XCTAssertLessThan(confirmSwordTooltip, confirmTrim)
+        // The game-side count proves the generated sword exists after the visual checks.
+        XCTAssertLessThan(confirmSwordTooltip, confirmSwordCount)
+        XCTAssertLessThan(confirmSwordCount, confirmTrim)
         XCTAssertLessThan(confirmTrim, confirmTrimTooltip)
 
         XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .assertText("Upgrade Gear|Smithing Table") })
         XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .assertText("Redstone Sword") })
         XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .assertText("Iron Chestplate") })
+        XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .assertText("has 1 items that match the criteria") })
         XCTAssertTrue(scenario.postCraftingSteps.contains { step in
             if case .assertPixels(.redCluster) = step.action { return true }
             return false
@@ -553,6 +561,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let baseSlot = try XCTUnwrap(layout.baseSlot)
         let additionSlot = try XCTUnwrap(layout.additionSlot)
         let resultSlot = try XCTUnwrap(layout.resultSlot)
+        assertTap(named: "Place the netherite ingot in the smithing material slot", in: scenario.postCraftingSteps, x: additionSlot.x, y: additionSlot.y)
         assertTap(named: "Place the redstone ingot in the smithing material slot", in: scenario.postCraftingSteps, x: additionSlot.x, y: additionSlot.y)
         assertTap(named: "Place the template for Redstone Sword", in: scenario.postCraftingSteps, x: templateSlot.x, y: templateSlot.y)
         assertTap(named: "Place the base item for Redstone Sword", in: scenario.postCraftingSteps, x: baseSlot.x, y: baseSlot.y)
@@ -565,14 +574,14 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let swordNames = scenario.postCraftingSteps.map(\.name)
         let placeTemplate = try XCTUnwrap(swordNames.firstIndex(of: "Place the template for Redstone Sword"))
         let placeBase = try XCTUnwrap(swordNames.firstIndex(of: "Place the base item for Redstone Sword"))
-        let placeMaterial = try XCTUnwrap(swordNames.firstIndex(of: "Place the redstone ingot in the smithing material slot"))
+        let placeMaterial = try XCTUnwrap(swordNames.firstIndex(of: "Place the netherite ingot in the smithing material slot"))
         XCTAssertLessThan(placeTemplate, placeBase)
         XCTAssertLessThan(placeBase, placeMaterial)
         // A cell that returns its item must fail by name at that cell, not at the result slot.
         for check in [
             "Confirm the smithing template cell holds the template for Redstone Sword",
             "Confirm the smithing base cell holds the base item for Redstone Sword",
-            "Confirm the smithing material cell holds the redstone ingot for Redstone Sword"
+            "Confirm the smithing material cell holds the netherite ingot for Redstone Sword"
         ] {
             XCTAssertTrue(swordNames.contains(check), "Missing smithing cell check: \(check)")
         }
@@ -617,12 +626,23 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let base = try XCTUnwrap(layout.baseSlot)
         let template = try XCTUnwrap(layout.templateSlot)
         let result = try XCTUnwrap(layout.resultSlot)
+        let calibrated = MinecraftCalibratedLayout()
         XCTAssertEqual(addition.x, base.x, accuracy: 0.001)
         XCTAssertEqual(base.x, template.x, accuracy: 0.001)
         XCTAssertTrue(template.y < base.y && base.y < addition.y,
                       "Bedrock stacks the inputs template, equipment, material: landscape y must run template < base < addition.")
         XCTAssertEqual(result.x, 0.6987, accuracy: 0.002)
         XCTAssertEqual(result.y, 0.3992, accuracy: 0.002)
+        // The transform's base and material are the generated blade (slot 4) and the vanilla
+        // netherite ingot (slot 5); the trim's material is the crafted redstone ingot (slot 1).
+        XCTAssertEqual(layout.swordBaseHotbarSlot, calibrated.hotbarSlot(4))
+        XCTAssertEqual(layout.swordMaterialHotbarSlot, calibrated.hotbarSlot(5))
+        XCTAssertEqual(layout.ingotHotbarSlot, calibrated.hotbarSlot(1))
+        // A taken result lands in the lowest free slot: slot 4 for the transform (slots 4 and 5
+        // emptied) and slot 1 for the trim (slots 1 and 8 emptied).
+        XCTAssertEqual(layout.swordResultHUDSlot, calibrated.hudHotbarSlot(4))
+        XCTAssertEqual(layout.trimResultHUDSlot, calibrated.hudHotbarSlot(1))
+        assertTap(named: "Place the netherite ingot in the smithing material slot", in: steps, x: addition.x, y: addition.y)
         assertTap(named: "Place the redstone ingot in the smithing material slot", in: steps, x: addition.x, y: addition.y)
     }
 
@@ -639,10 +659,11 @@ final class MinecraftE2ESupportTests: XCTestCase {
             closeButton: calibrated.closeCraftingTable,
             ingotHotbarSlot: calibrated.hotbarSlot(1),
             swordBaseHotbarSlot: calibrated.hotbarSlot(4),
+            swordMaterialHotbarSlot: calibrated.hotbarSlot(5),
             swordResultHUDSlot: calibrated.hudHotbarSlot(4),
             swordTemplateHotbarSlot: calibrated.hotbarSlot(9),
             trimBaseHotbarSlot: calibrated.hotbarSlot(6),
-            trimResultHUDSlot: calibrated.hudHotbarSlot(6),
+            trimResultHUDSlot: calibrated.hudHotbarSlot(1),
             trimTemplateHotbarSlot: calibrated.hotbarSlot(8)
         )
     }

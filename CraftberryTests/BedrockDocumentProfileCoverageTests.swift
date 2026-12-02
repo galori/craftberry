@@ -28,8 +28,8 @@ final class BedrockDocumentProfileCoverageTests: XCTestCase {
         let recipe = try XCTUnwrap(document["minecraft:recipe_smithing_transform"] as? [String: Any])
 
         XCTAssertEqual(recipe["template"] as? String, "minecraft:netherite_upgrade_smithing_template")
-        XCTAssertEqual(recipe["base"] as? String, "minecraft:diamond_sword")
-        XCTAssertEqual(recipe["addition"] as? String, project.items.first(where: { $0.id.rawValue.hasSuffix("_ingot") }).map { "\(project.namespace):\($0.id.rawValue)" })
+        XCTAssertEqual(recipe["base"] as? String, project.items.first(where: { $0.id.rawValue.hasSuffix("_base_blade") }).map { "\(project.namespace):\($0.id.rawValue)" })
+        XCTAssertEqual(recipe["addition"] as? String, "minecraft:netherite_ingot")
     }
 
     func testGeneratedEntityDeclaresReferencedAgeableEvents() throws {

@@ -243,18 +243,27 @@ final class BedrockCompilerTests: XCTestCase {
         let resources = try pack(named: "azure_a1b2c3_ingot_resources.mcpack", in: outer)
 
         XCTAssertTrue(behavior.contains { $0.path == "items/azure_a1b2c3_ingot.json" })
+        XCTAssertTrue(behavior.contains { $0.path == "items/azure_a1b2c3_base_blade.json" })
         XCTAssertTrue(behavior.contains { $0.path == "items/azure_a1b2c3_sword.json" })
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_ingot_recipe.json" })
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_sword_smithing_recipe.json" })
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_trim_recipe.json" })
+
+        // The smithing table refuses an untagged base and returns it to the hotbar, so the item
+        // used as a transform base must join the vanilla transformable_items tag.
+        let baseBlade = try json(named: "items/azure_a1b2c3_base_blade.json", in: behavior)
+        let baseBladeBody = try XCTUnwrap(baseBlade["minecraft:item"] as? [String: Any])
+        let baseBladeComponents = try XCTUnwrap(baseBladeBody["components"] as? [String: Any])
+        let baseBladeTags = try XCTUnwrap(baseBladeComponents["minecraft:tags"] as? [String: Any])
+        XCTAssertEqual(baseBladeTags["tags"] as? [String], ["minecraft:transformable_items"])
 
         // Pinned to vanilla smithing samples: transform has template/base/addition/result; trim has template/base/addition with tags.
         let transform = try json(named: "recipes/azure_a1b2c3_sword_smithing_recipe.json", in: behavior)
         let transformRecipe = try XCTUnwrap(transform["minecraft:recipe_smithing_transform"] as? [String: Any])
         XCTAssertEqual(transformRecipe["tags"] as? [String], ["smithing_table"])
         XCTAssertEqual(transformRecipe["template"] as? String, "minecraft:netherite_upgrade_smithing_template")
-        XCTAssertEqual(transformRecipe["base"] as? String, "minecraft:diamond_sword")
-        XCTAssertEqual(transformRecipe["addition"] as? String, "craftberry:azure_a1b2c3_ingot")
+        XCTAssertEqual(transformRecipe["base"] as? String, "craftberry:azure_a1b2c3_base_blade")
+        XCTAssertEqual(transformRecipe["addition"] as? String, "minecraft:netherite_ingot")
         XCTAssertEqual(transformRecipe["result"] as? String, "craftberry:azure_a1b2c3_sword")
         let transformDesc = try XCTUnwrap(transformRecipe["description"] as? [String: Any])
         XCTAssertEqual(transformDesc["identifier"] as? String, "craftberry:azure_a1b2c3_sword_smithing_recipe")
@@ -274,6 +283,7 @@ final class BedrockCompilerTests: XCTestCase {
         let textureMap = try json(named: "textures/item_texture.json", in: resources)
         let textureData = try XCTUnwrap(textureMap["texture_data"] as? [String: Any])
         XCTAssertNotNil(textureData["azure_a1b2c3_ingot"])
+        XCTAssertNotNil(textureData["azure_a1b2c3_base_blade"])
         XCTAssertNotNil(textureData["azure_a1b2c3_sword"])
     }
 

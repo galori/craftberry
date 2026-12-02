@@ -1050,6 +1050,11 @@ extension MinecraftE2EScenario {
     )
 }
 
+/// `--ui-testing-stable-fuel-identifier` pins the generated content suffix to "fueltest", so the
+/// setup can give the generated base blade and the flow can count the generated sword by id.
+private let smithingBaseBladeIdentifier = "craftberry:redstone_fueltest_base_blade"
+private let smithingSwordIdentifier = "craftberry:redstone_fueltest_sword"
+
 /// The smithing-panel cell centres stay optional so an unmeasured layout stops at a calibration step. The world interaction, close button, hotbar and HUD positions
 /// reuse coordinates already measured for this same device and landscape layout.
 struct MinecraftSmithingLayout {
@@ -1061,6 +1066,7 @@ struct MinecraftSmithingLayout {
     let closeButton: MinecraftCoordinate
     let ingotHotbarSlot: MinecraftCoordinate
     let swordBaseHotbarSlot: MinecraftCoordinate
+    let swordMaterialHotbarSlot: MinecraftCoordinate
     let swordResultHUDSlot: MinecraftCoordinate
     let swordTemplateHotbarSlot: MinecraftCoordinate
     let trimBaseHotbarSlot: MinecraftCoordinate
@@ -1084,6 +1090,12 @@ struct MinecraftSmithingLayout {
     /// 140 px cell; this set's ingot ink is 18x14 of a 32x32 texture, which draws near 79x62 px
     /// at that cell scale. So the ghost is not this set's item: the built-in netherite upgrade
     /// recipe owns this template and base and filters the material to minecraft:netherite_ingot.
+    /// The smithing hotbar order: the crafted redstone ingot returns first (slot 1), then the
+    /// spacers, then the generated base blade (slot 4), the vanilla netherite ingot for the
+    /// transform's material cell (slot 5), the iron chestplate (slot 6), and both templates
+    /// (slots 8 and 9). A taken result lands in the lowest free slot: the transform empties
+    /// slots 4 and 5, so the sword lands at 4; the trim empties slots 1 and 8, so the trimmed
+    /// chestplate lands at 1.
     static var measured: MinecraftSmithingLayout {
         let calibrated = MinecraftCalibratedLayout()
         return MinecraftSmithingLayout(
@@ -1095,10 +1107,11 @@ struct MinecraftSmithingLayout {
             closeButton: calibrated.closeCraftingTable,
             ingotHotbarSlot: calibrated.hotbarSlot(1),
             swordBaseHotbarSlot: calibrated.hotbarSlot(4),
+            swordMaterialHotbarSlot: calibrated.hotbarSlot(5),
             swordResultHUDSlot: calibrated.hudHotbarSlot(4),
             swordTemplateHotbarSlot: calibrated.hotbarSlot(9),
             trimBaseHotbarSlot: calibrated.hotbarSlot(6),
-            trimResultHUDSlot: calibrated.hudHotbarSlot(6),
+            trimResultHUDSlot: calibrated.hudHotbarSlot(1),
             trimTemplateHotbarSlot: calibrated.hotbarSlot(8)
         )
     }
@@ -1112,6 +1125,7 @@ struct MinecraftSmithingPlanCompiler {
             name: "Redstone Sword",
             templateHotbarSlot: layout.swordTemplateHotbarSlot,
             baseHotbarSlot: layout.swordBaseHotbarSlot,
+            material: (layout.swordMaterialHotbarSlot, "netherite ingot"),
             outputHUDSlot: layout.swordResultHUDSlot
         )
     }
@@ -1121,6 +1135,7 @@ struct MinecraftSmithingPlanCompiler {
             name: "Iron Chestplate",
             templateHotbarSlot: layout.trimTemplateHotbarSlot,
             baseHotbarSlot: layout.trimBaseHotbarSlot,
+            material: (layout.ingotHotbarSlot, "redstone ingot"),
             outputHUDSlot: layout.trimResultHUDSlot
         )
     }
@@ -1144,13 +1159,22 @@ struct MinecraftSmithingPlanCompiler {
             ]
         }
 
-        return applySwordUpgrade() + applyArmorTrim()
+        // The game-side count names the generated sword by id, so it cannot pass on a vanilla
+        // netherite sword or on an empty inventory. maxCount 0 counts without clearing (the
+        // pattern the boss reward check uses), so the trim flow still works afterwards.
+        let generatedSwordCount = [
+            MinecraftStep(name: "Count the generated sword in the inventory", action: .chatCommand("/clear @s \(smithingSwordIdentifier) 0 0")),
+            MinecraftStep(name: "Confirm exactly one generated sword", action: .assertText("has 1 items that match the criteria"))
+        ]
+
+        return applySwordUpgrade() + generatedSwordCount + applyArmorTrim()
     }
 
     private func apply(
         name: String,
         templateHotbarSlot: MinecraftCoordinate,
         baseHotbarSlot: MinecraftCoordinate,
+        material: (slot: MinecraftCoordinate, label: String),
         outputHUDSlot: MinecraftCoordinate
     ) -> [MinecraftStep] {
         var steps: [MinecraftStep] = [
@@ -1172,12 +1196,12 @@ struct MinecraftSmithingPlanCompiler {
             .tap("Pick the base item for \(name)", baseHotbarSlot),
             tap("Place the base item for \(name)", layout.baseSlot, missing: "smithing base slot"),
             filledCell("Confirm the smithing base cell holds the base item for \(name)", layout.baseSlot, missing: "smithing base slot"),
-            .tap("Pick the redstone ingot for \(name)", layout.ingotHotbarSlot),
-            tap("Place the redstone ingot in the smithing material slot", layout.additionSlot, missing: "smithing material slot"),
+            .tap("Pick the \(material.label) for \(name)", material.slot),
+            tap("Place the \(material.label) in the smithing material slot", layout.additionSlot, missing: "smithing material slot"),
             // Run 46219257241 placed template and base but the material cell returned the
             // redstone ingot, so the run failed at the result slot with matched=0. Naming the
             // refusing cell here keeps the next run from blaming the result detector.
-            filledCell("Confirm the smithing material cell holds the redstone ingot for \(name)", layout.additionSlot, missing: "smithing material slot"),
+            filledCell("Confirm the smithing material cell holds the \(material.label) for \(name)", layout.additionSlot, missing: "smithing material slot"),
             MinecraftStep(name: "Wait for \(name) smithing result", action: .wait(seconds: 2)),
             pixelStep(
                 name: name == "Iron Chestplate"
@@ -1293,8 +1317,8 @@ enum MinecraftSmithingScenarioFactory {
             MinecraftStep(name: "Clear returned redstone ingredients before filling the smithing hotbar", action: .chatCommand("/clear @s minecraft:redstone")),
             MinecraftStep(name: "Fill smithing hotbar slot 2 with a stone spacer", action: .chatCommand("/give @s minecraft:stone")),
             MinecraftStep(name: "Fill smithing hotbar slot 3 with a stick spacer", action: .chatCommand("/give @s minecraft:stick")),
-            MinecraftStep(name: "Give the diamond sword for the transform recipe", action: .chatCommand("/give @s minecraft:diamond_sword")),
-            MinecraftStep(name: "Fill smithing hotbar slot 5 with a dirt spacer", action: .chatCommand("/give @s minecraft:dirt")),
+            MinecraftStep(name: "Give the generated base blade for the transform recipe", action: .chatCommand("/give @s \(smithingBaseBladeIdentifier)")),
+            MinecraftStep(name: "Give the netherite ingot for the transform material slot", action: .chatCommand("/give @s minecraft:netherite_ingot")),
             MinecraftStep(name: "Give the iron chestplate for the trim recipe", action: .chatCommand("/give @s minecraft:iron_chestplate")),
             MinecraftStep(name: "Fill smithing hotbar slot 7 with a torch spacer", action: .chatCommand("/give @s minecraft:torch")),
             MinecraftStep(name: "Give the ward armor trim template", action: .chatCommand("/give @s minecraft:ward_armor_trim_smithing_template")),
@@ -1313,6 +1337,7 @@ enum MinecraftSmithingScenarioFactory {
 
         return MinecraftE2EScenario(
             launchArgument: "--ui-testing-redstone-smithing-set",
+            additionalLaunchArguments: ["--ui-testing-stable-fuel-identifier"],
             prompt: "Generate a redstone smithing set crafted from redstone",
             projectName: "Redstone",
             expectedCraftedItemName: "Redstone Ingot",
