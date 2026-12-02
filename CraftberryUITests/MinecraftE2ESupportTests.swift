@@ -1,3 +1,4 @@
+import CoreGraphics
 import ImageIO
 import XCTest
 
@@ -56,6 +57,127 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertLessThan(enterSurvival, verifyDamage)
     }
 
+    func testPassiveAcceptanceScenarioExercisesEggSpawnPeacefulBehaviorAndLoot() throws {
+        let scenario = MinecraftE2EScenario.redstonePassiveEntitySet
+
+        XCTAssertEqual(scenario.launchArgument, "--ui-testing-redstone-passive-entity-set")
+        XCTAssertEqual(scenario.expectedCraftedItemName, "Redstone Spawn Egg")
+        XCTAssertEqual(scenario.craftingPlan.recipes.map(\.outputName), ["Redstone Spawn Egg"])
+        let commands = scenario.postCraftingSteps.compactMap { step -> String? in
+            guard case .chatCommand(let command) = step.action else { return nil }
+            return command
+        }
+        let scopedCreatureQuery = "/testfor @e[family=redstone_fueltest_creature, r=12]"
+        XCTAssertTrue(commands.contains(scopedCreatureQuery))
+        XCTAssertTrue(commands.contains("/testfor @e[family=animal]"))
+        XCTAssertTrue(commands.contains("/testfor @e[family=monster]"))
+        XCTAssertTrue(commands.contains("/gamemode survival @s"))
+        XCTAssertTrue(commands.contains("/testfor @a[m=survival]"))
+        XCTAssertTrue(commands.contains("/damage @e[family=redstone_fueltest_creature, r=12, c=1] 100 entity_attack entity @s"))
+        XCTAssertEqual(commands.filter { $0 == scopedCreatureQuery }.count, 4, "The clean-arena check, the spawn check and the two existence checks around the loot kill each query the scoped family.")
+        XCTAssertFalse(commands.contains("/testfor @e[family=redstone_fueltest_creature]"), "An unscoped creature query counts a straggler in an unloaded chunk, and the loot check must not see it.")
+        XCTAssertFalse(commands.contains("/damage @e[family=redstone_fueltest_creature, c=1] 100 entity_attack entity @s"), "The damage must be scoped too, or it can kill a straggler outside the arena.")
+        XCTAssertTrue(commands.contains("/clear @s minecraft:feather 0 0"))
+        XCTAssertFalse(commands.contains("/testfor @e[type=item]"), "The loot check must verify the item ID and count.")
+        XCTAssertTrue(commands.allSatisfy { $0 == $0.lowercased() }, "Passive scenario chat commands must stay on the calibrated lowercase keyboard plane.")
+        XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .assertText("No targets") })
+        // Bedrock's clear-count reply has no "has" prefix (observed on device); the shorter
+        // string also still matches if a prefix ever appears, since OCR matching is substring.
+        XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .assertText("1 items that match the criteria") })
+
+        let names = scenario.postCraftingSteps.map(\.name)
+        let useEgg = try XCTUnwrap(names.firstIndex { $0.contains("Use the spawn egg") })
+        let confirmSpawn = try XCTUnwrap(names.firstIndex { $0.contains("Confirm the egg spawned one creature") })
+        let cleanArena = try XCTUnwrap(names.firstIndex { $0.contains("arena holds no creature before the egg") })
+        let confirmAliveBeforeKill = try XCTUnwrap(names.firstIndex { $0.contains("at least one creature is alive") })
+        let enterSurvival = try XCTUnwrap(names.firstIndex { $0.contains("Enter Survival") })
+        let confirmAlive = try XCTUnwrap(names.firstIndex { $0.contains("not attacked to death") })
+        let defeat = try XCTUnwrap(names.firstIndex { $0.contains("Defeat the creature") })
+        let querySecond = try XCTUnwrap(names.firstIndex { $0.contains("Query for a second surviving creature") })
+        let confirmNoSecond = try XCTUnwrap(names.firstIndex { $0.contains("Confirm no second creature survived") })
+        let confirmLoot = try XCTUnwrap(names.firstIndex { $0.contains("exactly one feather") })
+        XCTAssertLessThan(useEgg, confirmSpawn)
+        XCTAssertLessThan(cleanArena, useEgg)
+        XCTAssertLessThan(confirmSpawn, enterSurvival)
+        XCTAssertLessThan(enterSurvival, confirmAlive)
+        XCTAssertLessThan(confirmAlive, confirmAliveBeforeKill)
+        XCTAssertLessThan(confirmAliveBeforeKill, defeat)
+        XCTAssertLessThan(defeat, querySecond)
+        XCTAssertLessThan(querySecond, confirmNoSecond)
+        XCTAssertLessThan(confirmNoSecond, confirmLoot)
+    }
+
+    /// The loot check proves "exactly one creature" without a count command: `Found` before the
+    /// kill, then the no-target reply after it. These are the only three verdicts the game can
+    /// print, and the second and third must fail the scenario's own assertion. Run 46490839110
+    /// failed the feather count with two creatures alive, which this check now reports directly.
+    func testPassiveLootCheckAcceptsOneCreatureAndRejectsTwoOrNone() throws {
+        let steps = MinecraftE2EScenario.redstonePassiveEntitySet.postCraftingSteps
+        let atLeastOne = try XCTUnwrap(steps.first { $0.name == "Confirm the passive creature is still alive" })
+        let noSecond = try XCTUnwrap(steps.first { $0.name == "Confirm no second creature survived the kill" })
+        XCTAssertEqual(atLeastOne.action, .assertText("Found"))
+        XCTAssertEqual(noSecond.action, .assertText("No targets"))
+
+        // Real edit line from a device run; the wrapped name line follows it.
+        let found = chatLine("Found Redstone Creature,", top: 0.234)
+        let foundName = chatLine("Redstone Creature", top: 0.286)
+        // Only the `No targets` prefix is pinned from device runs, so the rest of this line is
+        // illustrative and never asserted on.
+        let noTargets = chatLine("No targets matched the selector.", top: 0.34)
+        let baseline = [found, foundName]
+
+        // Exactly one creature: Found before the kill, no targets after it. Both checks pass.
+        XCTAssertNotNil(verdict(atLeastOne, screen: baseline, baseline: []), "One creature must satisfy the at-least-one check.")
+        XCTAssertNotNil(verdict(noSecond, screen: baseline + [noTargets], baseline: baseline), "A kill that empties the family must satisfy the no-second check.")
+
+        // Two creatures: the second query answers Found again, so the check must fail.
+        let secondCreature = chatLine("Found Redstone Creature,", top: 0.34)
+        XCTAssertNil(verdict(noSecond, screen: baseline + [secondCreature], baseline: baseline), "A surviving second creature must fail the no-second check.")
+
+        // None spawned: the first query answers no targets, so the at-least-one check must fail.
+        XCTAssertNil(verdict(atLeastOne, screen: [noTargets], baseline: []), "No creature at all must fail the at-least-one check.")
+    }
+
+    /// The loot counts are scoped to the arena the egg can reach. Run 46514015555 found a second
+    /// creature with an unscoped query: it was a straggler outside the loaded set that the family
+    /// kill could not reach, not a second egg spawn. A creature inside the radius still fails.
+    func testScopedCreatureChecksIgnoreAStragglerButNotASecondCreatureInRange() throws {
+        let steps = MinecraftE2EScenario.redstonePassiveEntitySet.postCraftingSteps
+        let cleanArena = try XCTUnwrap(steps.first { $0.name == "Confirm no creature is left in the egg's arena" })
+        let noSecond = try XCTUnwrap(steps.first { $0.name == "Confirm no second creature survived the kill" })
+        XCTAssertEqual(cleanArena.action, .assertText("No targets"))
+        XCTAssertEqual(noSecond.action, .assertText("No targets"))
+
+        let twoInRange = chatLine("Found Redstone Creature, Redstone Creature", top: 0.234)
+        let noTargets = chatLine("No targets matched selector.", top: 0.34)
+
+        // A scoped reply that still finds creatures inside the radius fails both checks, even when
+        // it names two of them: one egg may leave one creature, never two.
+        XCTAssertNil(verdict(cleanArena, screen: [twoInRange], baseline: []), "A creature left in the arena must fail the pre-egg check.")
+        XCTAssertNil(verdict(noSecond, screen: [twoInRange], baseline: []), "A creature left in the arena must fail the post-kill check.")
+
+        // A scoped no-target reply passes on its own: a straggler outside the radius cannot appear
+        // in it, so the check reads a clean arena.
+        XCTAssertNotNil(verdict(cleanArena, screen: [noTargets], baseline: []), "A clean arena must pass the pre-egg check.")
+        XCTAssertNotNil(verdict(noSecond, screen: [noTargets], baseline: []), "A clean arena must pass the post-kill check.")
+
+        // And an older unscoped Found line still on screen does not veto the new scoped reply.
+        let earlierFound = chatLine("Found Redstone Creature, Redstone Creature", top: 0.10)
+        XCTAssertNotNil(
+            verdict(noSecond, screen: [earlierFound, noTargets], baseline: [earlierFound]),
+            "The scoped reply is the answer that counts, not a leftover line from an earlier query."
+        )
+    }
+
+    private func verdict(_ step: MinecraftStep, screen: [MinecraftOCRLine], baseline: [MinecraftOCRLine]) -> MinecraftChatMatch? {
+        guard case .assertText(let text) = step.action else { return nil }
+        return MinecraftChatMatching.newestMatch(for: [text], in: screen, baseline: baseline)
+    }
+
+    private func chatLine(_ text: String, top: CGFloat) -> MinecraftOCRLine {
+        MinecraftOCRLine(text: text, top: top, bottom: top + 0.05)
+    }
+
     func testBossAcceptanceScenarioExercisesPhaseTransitionAndReward() throws {
         let scenario = MinecraftE2EScenario.redstoneBossEntitySet
 
@@ -71,9 +193,9 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertTrue(commands.contains("/gamemode survival @s"))
         XCTAssertTrue(commands.contains("/damage @e[family=monster] 100 entity_attack entity @s"))
         XCTAssertTrue(commands.contains("/kill @e[type=item]"))
-        XCTAssertTrue(commands.contains("/clear @s craftberry:redstone_uitest_ingot"))
+        XCTAssertTrue(commands.contains("/clear @s craftberry:redstone_fueltest_ingot"))
         XCTAssertTrue(commands.contains("/tp @s @e[type=item]"))
-        XCTAssertTrue(commands.contains("/clear @s craftberry:redstone_uitest_ingot 0 0"))
+        XCTAssertTrue(commands.contains("/clear @s craftberry:redstone_fueltest_ingot 0 0"))
         XCTAssertFalse(commands.contains("/testfor @e[type=item]"), "The reward check must verify the generated ingot ID and item count.")
         XCTAssertTrue(commands.allSatisfy { $0 == $0.lowercased() }, "Boss scenario chat commands must stay on the calibrated lowercase keyboard plane.")
         XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .assertText("Redstone Boss") })

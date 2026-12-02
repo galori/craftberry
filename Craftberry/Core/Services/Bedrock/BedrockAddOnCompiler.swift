@@ -479,7 +479,11 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
                                 ? SpawnRuleDocument.DifficultyFilter(min: "easy", max: "hard")
                                 : nil,
                             weight: SpawnRuleDocument.Weight(default: entity.archetype.isHostile ? 100 : 10),
-                            herd: entity.archetype.isHostile ? nil : SpawnRuleDocument.Herd(minSize: 2, maxSize: 4),
+                            // A generated pet is one animal. A herd of 2..4 on grass made the world
+                            // hold several at once, so "exactly one creature" was false before any
+                            // test ran (run 46501274719: one egg, two creatures, two feathers). Only
+                            // the passive archetype reaches this line; hostile and boss keep nil.
+                            herd: entity.archetype.isHostile ? nil : SpawnRuleDocument.Herd(minSize: 1, maxSize: 1),
                             biomeFilter: entity.archetype.isHostile
                                 ? SpawnRuleDocument.BiomeFilter(allOf: [
                                     .init(test: "has_biome_tag", operator: nil, value: "monster"),
