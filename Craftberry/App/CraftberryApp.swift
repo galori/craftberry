@@ -372,11 +372,7 @@ private struct UITestingLLMClient: LLMClient {
                 shortDescription: "A plantable crop with eight visible growth stages and mature harvest drops.",
                 originalPrompt: prompt,
                 identity: identity
-            ).addingProduceProbeRecipe() // PROBE, see the helper
-
-            // PROBE, remove with the probe commit: ship this pack without its script module so one
-            // device run can say whether a scripted pack loses its recipes on this game version.
-            setenv("CRAFTBERRY_PROBE_NO_CROP_SCRIPT", "1", 1)
+            )
         } else if usesRedstoneCropSet {
             project = try AddOnProject.materialCropSet(
                 materialName: "Redstone",

@@ -28,17 +28,15 @@ private extension MinecraftE2EScenario {
         expectedCraftedItemName: "Crop Growth Seeds",
         behaviorPackName: "Crop Growth Behavior",
         resourcePackName: "Crop Growth Resources",
-        // PROBE, remove with the probe commit: one run crafts the pack's plain produce recipe
-        // instead of the seed, to say whether this pack's recipe set loads at all.
         craftingPlan: MinecraftCraftingPlan(
             recipes: [
                 .init(
-                    outputName: "Crop Growth Produce",
+                    outputName: "Crop Growth Seeds",
                     ingredients: [
-                        .init(searchText: "diamond", resultColumn: 4, destinations: [.topLeft])
+                        .init(searchText: "diamond", resultColumn: 4, destinations: [.topLeft, .topCenter, .middleLeft, .middleCenter])
                     ],
                     beforePickupVerification: nil,
-                    afterPickupVerification: .text("Produce"),
+                    afterPickupVerification: .text("Seeds"),
                     outputDestination: MinecraftCalibratedLayout().hotbarSlot(1),
                     shouldResetTableAfterPickup: false
                 )

@@ -1833,32 +1833,6 @@ extension AddOnProject {
         return AddOnProject(id: identity.projectID, namespace: identity.namespace, displayName: material, shortDescription: shortDescription, packUUIDs: packUUIDs, buildVersion: VersionTriplet(major: 1, minor: 0, patch: 0), targetProfileID: profile.id, originalPrompt: originalPrompt, content: [.item(seed), .item(produce), .block(cropBlock), .shapelessRecipe(seedRecipe)] + visuals.map(AddOnContentNode.visualResource))
     }
 
-    /// PROBE, remove with the probe commit. Adds a plain `1 diamond -> 1 produce` recipe so one
-    /// device run can say whether this pack's recipe set loads at all, with the seed recipe and the
-    /// seed item left exactly as they ship. The produce item carries no block placer.
-    public func addingProduceProbeRecipe() -> AddOnProject {
-        guard let produce = items.first(where: { $0.id.rawValue.hasSuffix("_produce") }) else { return self }
-        let recipe = ShapelessRecipeDefinition(
-            id: ContentID("\(produce.id.rawValue)_probe_recipe"),
-            tags: ["crafting_table"],
-            ingredients: [.vanilla("minecraft:diamond")],
-            result: RecipeResult(item: .generated(produce.id), count: 1),
-            unlock: [.vanilla("minecraft:diamond")]
-        )
-        return AddOnProject(
-            schemaVersion: schemaVersion,
-            id: id,
-            namespace: namespace,
-            displayName: displayName,
-            shortDescription: shortDescription,
-            packUUIDs: packUUIDs,
-            buildVersion: buildVersion,
-            targetProfileID: targetProfileID,
-            originalPrompt: originalPrompt,
-            content: content + [.shapelessRecipe(recipe)]
-        )
-    }
-
     public static func materialEntitySet(
         materialName: String = "Azure",
         color: PixelArtColor = .blue,
