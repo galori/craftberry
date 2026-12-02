@@ -99,7 +99,10 @@ For every future content-family or material enhancement:
   `minecraft:transform_materials`, and a recipe that names a generated item
   there never loads (run 46810408444 reported "addition item must have the
   'minecraft:transform_materials' tag"). Pair a generated base with a vanilla
-  material such as `minecraft:netherite_ingot`.
+  material such as `minecraft:netherite_ingot`. The trim material cell has the
+  same rule: a generated trim addition needs `minecraft:trim_materials`, or the
+  recipe is rejected with "should be a valid trim material, but isn't" (run
+  46965915442).
 
 ## Physical iPhone workflow
 

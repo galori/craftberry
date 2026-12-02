@@ -1209,13 +1209,19 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
     /// Bedrock's smithing table filters each cell to items that carry the matching vanilla tag,
     /// and an untagged generated item is refused by the cell and returned to the hotbar. Run
     /// 46822739846 offered an untagged generated base blade and the base cell stayed empty; run
-    /// 46832237195 passed once the item carried minecraft:transformable_items. A generated item
-    /// used as a transform base therefore needs that tag.
+    /// 46832237195 passed once the item carried minecraft:transformable_items. Run 46965915442
+    /// reached the trim half with a generated ingot in the material cell, which stayed empty,
+    /// and the Content Log named the cause: the ingredient "should be a valid trim material,
+    /// but isn't". A generated item used as a transform base needs minecraft:transformable_items
+    /// and one used as a trim material needs minecraft:trim_materials.
     private func itemTags(for item: ItemDefinition, in project: AddOnProject) -> ItemDocument.Tags? {
         var tags: [String] = []
         if item.traits.armor != nil { tags.append("minecraft:is_armor") }
         if project.smithingTransformRecipes.contains(where: { $0.base == .generated(item.id) }) {
             tags.append("minecraft:transformable_items")
+        }
+        if project.smithingTrimRecipes.contains(where: { $0.addition == .generated(item.id) }) {
+            tags.append("minecraft:trim_materials")
         }
         return tags.isEmpty ? nil : ItemDocument.Tags(tags: tags)
     }

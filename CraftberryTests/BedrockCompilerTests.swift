@@ -257,6 +257,21 @@ final class BedrockCompilerTests: XCTestCase {
         let baseBladeTags = try XCTUnwrap(baseBladeComponents["minecraft:tags"] as? [String: Any])
         XCTAssertEqual(baseBladeTags["tags"] as? [String], ["minecraft:transformable_items"])
 
+        // The trim's material cell filters to minecraft:trim_materials. Run 46965915442 left the
+        // cell empty and the Content Log said the generated ingot "should be a valid trim
+        // material, but isn't".
+        let ingotItem = try json(named: "items/azure_a1b2c3_ingot.json", in: behavior)
+        let ingotBody = try XCTUnwrap(ingotItem["minecraft:item"] as? [String: Any])
+        let ingotComponents = try XCTUnwrap(ingotBody["components"] as? [String: Any])
+        let ingotTags = try XCTUnwrap(ingotComponents["minecraft:tags"] as? [String: Any])
+        XCTAssertEqual(ingotTags["tags"] as? [String], ["minecraft:trim_materials"])
+
+        // The sword fills no tagged smithing cell, so it must not carry a tags component.
+        let swordItem = try json(named: "items/azure_a1b2c3_sword.json", in: behavior)
+        let swordBody = try XCTUnwrap(swordItem["minecraft:item"] as? [String: Any])
+        let swordComponents = try XCTUnwrap(swordBody["components"] as? [String: Any])
+        XCTAssertNil(swordComponents["minecraft:tags"])
+
         // Pinned to vanilla smithing samples: transform has template/base/addition/result; trim has template/base/addition with tags.
         let transform = try json(named: "recipes/azure_a1b2c3_sword_smithing_recipe.json", in: behavior)
         let transformRecipe = try XCTUnwrap(transform["minecraft:recipe_smithing_transform"] as? [String: Any])
