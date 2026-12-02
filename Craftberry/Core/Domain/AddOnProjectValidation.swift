@@ -611,6 +611,18 @@ public enum AddOnProjectValidator {
             }
             validate(recipe.template, path: "\(recipePath).template", itemIDs: itemIDs, profile: profile, issues: &issues)
             validate(recipe.base, path: "\(recipePath).base", itemIDs: itemIDs, profile: profile, issues: &issues)
+            // Bedrock's trim material cell accepts only its fixed list of vanilla trim
+            // materials. A generated addition loads as an error at pack load (run 46973433432:
+            // "should be a valid trim material, but isn't") and can make vanilla's
+            // smithing_armor_trim recipe fail too, so reject it at compile time.
+            if case .generated = recipe.addition {
+                issues.append(CompilationIssue(
+                    severity: .error,
+                    code: "smithing_trim_material_must_be_vanilla",
+                    path: "\(recipePath).addition",
+                    message: "Armor trim materials must be a vanilla trim material; a generated item cannot be used."
+                ))
+            }
             validate(recipe.addition, path: "\(recipePath).addition", itemIDs: itemIDs, profile: profile, issues: &issues)
         }
         for recipe in project.smithingTransformRecipes {

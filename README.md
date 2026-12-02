@@ -99,10 +99,16 @@ For every future content-family or material enhancement:
   `minecraft:transform_materials`, and a recipe that names a generated item
   there never loads (run 46810408444 reported "addition item must have the
   'minecraft:transform_materials' tag"). Pair a generated base with a vanilla
-  material such as `minecraft:netherite_ingot`. The trim material cell has the
-  same rule: a generated trim addition needs `minecraft:trim_materials`, or the
-  recipe is rejected with "should be a valid trim material, but isn't" (run
-  46965915442).
+  material such as `minecraft:netherite_ingot`. The transform base is
+  tag-driven: a generated base works once it carries
+  `minecraft:transformable_items` (run 46832237195).
+- The smithing trim material cell is not tag-driven. It accepts only Bedrock's
+  fixed list of vanilla trim materials, so a trim recipe's addition must be one
+  of those items. A generated addition fails at load with "should be a valid
+  trim material, but isn't" (runs 46965915442 and 46973433432). Adding
+  `minecraft:trim_materials` does not help: the same rejection stays and
+  vanilla's `smithing_armor_trim` recipe then enumerates the item and fails
+  too, so the validator rejects a generated trim addition.
 
 ## Physical iPhone workflow
 

@@ -257,14 +257,13 @@ final class BedrockCompilerTests: XCTestCase {
         let baseBladeTags = try XCTUnwrap(baseBladeComponents["minecraft:tags"] as? [String: Any])
         XCTAssertEqual(baseBladeTags["tags"] as? [String], ["minecraft:transformable_items"])
 
-        // The trim's material cell filters to minecraft:trim_materials. Run 46965915442 left the
-        // cell empty and the Content Log said the generated ingot "should be a valid trim
-        // material, but isn't".
+        // The trim's material cell accepts only vanilla trim materials, so the generated ingot
+        // is not tagged for it and must carry no tags component at all (run 46973433432 showed a
+        // minecraft:trim_materials tag did not change the rejection and broke vanilla's recipe).
         let ingotItem = try json(named: "items/azure_a1b2c3_ingot.json", in: behavior)
         let ingotBody = try XCTUnwrap(ingotItem["minecraft:item"] as? [String: Any])
         let ingotComponents = try XCTUnwrap(ingotBody["components"] as? [String: Any])
-        let ingotTags = try XCTUnwrap(ingotComponents["minecraft:tags"] as? [String: Any])
-        XCTAssertEqual(ingotTags["tags"] as? [String], ["minecraft:trim_materials"])
+        XCTAssertNil(ingotComponents["minecraft:tags"])
 
         // The sword fills no tagged smithing cell, so it must not carry a tags component.
         let swordItem = try json(named: "items/azure_a1b2c3_sword.json", in: behavior)
@@ -288,7 +287,7 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertEqual(trimRecipe["tags"] as? [String], ["smithing_table"])
         XCTAssertEqual(trimRecipe["template"] as? String, "minecraft:ward_armor_trim_smithing_template")
         XCTAssertEqual((trimRecipe["base"] as? [String: String])?["tag"], "minecraft:trimmable_armors")
-        XCTAssertEqual(trimRecipe["addition"] as? String, "craftberry:azure_a1b2c3_ingot")
+        XCTAssertEqual(trimRecipe["addition"] as? String, "minecraft:redstone")
         let trimDesc = try XCTUnwrap(trimRecipe["description"] as? [String: Any])
         XCTAssertEqual(trimDesc["identifier"] as? String, "craftberry:azure_a1b2c3_trim_recipe")
 

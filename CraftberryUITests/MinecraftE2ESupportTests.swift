@@ -528,7 +528,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
             "/give @s craftberry:redstone_fueltest_base_blade",
             "/give @s minecraft:netherite_ingot",
             "/give @s minecraft:iron_chestplate",
-            "/give @s minecraft:torch",
+            "/give @s minecraft:redstone 1",
             "/give @s minecraft:ward_armor_trim_smithing_template",
             "/give @s minecraft:netherite_upgrade_smithing_template",
             "/clear @s craftberry:redstone_fueltest_sword 0 0"
@@ -562,7 +562,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let additionSlot = try XCTUnwrap(layout.additionSlot)
         let resultSlot = try XCTUnwrap(layout.resultSlot)
         assertTap(named: "Place the netherite ingot in the smithing material slot", in: scenario.postCraftingSteps, x: additionSlot.x, y: additionSlot.y)
-        assertTap(named: "Place the redstone ingot in the smithing material slot", in: scenario.postCraftingSteps, x: additionSlot.x, y: additionSlot.y)
+        assertTap(named: "Place the redstone dust in the smithing material slot", in: scenario.postCraftingSteps, x: additionSlot.x, y: additionSlot.y)
         assertTap(named: "Place the template for Redstone Sword", in: scenario.postCraftingSteps, x: templateSlot.x, y: templateSlot.y)
         assertTap(named: "Place the base item for Redstone Sword", in: scenario.postCraftingSteps, x: baseSlot.x, y: baseSlot.y)
         assertTap(named: "Collect Redstone Sword from the smithing result slot", in: scenario.postCraftingSteps, x: resultSlot.x, y: resultSlot.y)
@@ -634,16 +634,17 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertEqual(result.x, 0.6987, accuracy: 0.002)
         XCTAssertEqual(result.y, 0.3992, accuracy: 0.002)
         // The transform's base and material are the generated blade (slot 4) and the vanilla
-        // netherite ingot (slot 5); the trim's material is the crafted redstone ingot (slot 1).
+        // netherite ingot (slot 5); the trim's material is vanilla redstone dust (slot 7).
         XCTAssertEqual(layout.swordBaseHotbarSlot, calibrated.hotbarSlot(4))
         XCTAssertEqual(layout.swordMaterialHotbarSlot, calibrated.hotbarSlot(5))
-        XCTAssertEqual(layout.ingotHotbarSlot, calibrated.hotbarSlot(1))
+        XCTAssertEqual(layout.trimMaterialHotbarSlot, calibrated.hotbarSlot(7))
         // A taken result lands in the lowest free slot: slot 4 for the transform (slots 4 and 5
-        // emptied) and slot 1 for the trim (slots 1 and 8 emptied).
+        // emptied) and slot 5 for the trim (slot 5 was already empty, and slots 6, 7 and 8 empty
+        // with the chestplate and material placed).
         XCTAssertEqual(layout.swordResultHUDSlot, calibrated.hudHotbarSlot(4))
-        XCTAssertEqual(layout.trimResultHUDSlot, calibrated.hudHotbarSlot(1))
+        XCTAssertEqual(layout.trimResultHUDSlot, calibrated.hudHotbarSlot(5))
         assertTap(named: "Place the netherite ingot in the smithing material slot", in: steps, x: addition.x, y: addition.y)
-        assertTap(named: "Place the redstone ingot in the smithing material slot", in: steps, x: addition.x, y: addition.y)
+        assertTap(named: "Place the redstone dust in the smithing material slot", in: steps, x: addition.x, y: addition.y)
     }
 
     private var testSmithingLayout: MinecraftSmithingLayout {
@@ -657,13 +658,13 @@ final class MinecraftE2ESupportTests: XCTestCase {
             additionSlot: MinecraftCoordinate(x: 0.60, y: 0.34),
             resultSlot: MinecraftCoordinate(x: 0.78, y: 0.34),
             closeButton: calibrated.closeCraftingTable,
-            ingotHotbarSlot: calibrated.hotbarSlot(1),
+            trimMaterialHotbarSlot: calibrated.hotbarSlot(7),
             swordBaseHotbarSlot: calibrated.hotbarSlot(4),
             swordMaterialHotbarSlot: calibrated.hotbarSlot(5),
             swordResultHUDSlot: calibrated.hudHotbarSlot(4),
             swordTemplateHotbarSlot: calibrated.hotbarSlot(9),
             trimBaseHotbarSlot: calibrated.hotbarSlot(6),
-            trimResultHUDSlot: calibrated.hudHotbarSlot(1),
+            trimResultHUDSlot: calibrated.hudHotbarSlot(5),
             trimTemplateHotbarSlot: calibrated.hotbarSlot(8)
         )
     }

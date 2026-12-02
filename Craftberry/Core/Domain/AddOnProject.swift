@@ -1483,7 +1483,10 @@ extension AddOnProject {
             tags: ["smithing_table"],
             template: .vanilla("minecraft:ward_armor_trim_smithing_template"),
             base: .tag("minecraft:trimmable_armors"),
-            addition: .generated(ingotID)
+            // The trim's material cell accepts only Bedrock's fixed list of vanilla trim
+            // materials, redstone among them. A generated ingot is never on that list and the
+            // recipe fails to load (run 46973433432), so the set trims with vanilla redstone.
+            addition: .vanilla("minecraft:redstone")
         )
         let visuals = [
             VisualResource(id: ingotID, kind: .ingotPixelArt, color: color),

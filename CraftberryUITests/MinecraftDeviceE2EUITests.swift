@@ -1064,7 +1064,7 @@ struct MinecraftSmithingLayout {
     let additionSlot: MinecraftCoordinate?
     let resultSlot: MinecraftCoordinate?
     let closeButton: MinecraftCoordinate
-    let ingotHotbarSlot: MinecraftCoordinate
+    let trimMaterialHotbarSlot: MinecraftCoordinate
     let swordBaseHotbarSlot: MinecraftCoordinate
     let swordMaterialHotbarSlot: MinecraftCoordinate
     let swordResultHUDSlot: MinecraftCoordinate
@@ -1091,11 +1091,12 @@ struct MinecraftSmithingLayout {
     /// at that cell scale. So the ghost is not this set's item: the built-in netherite upgrade
     /// recipe owns this template and base and filters the material to minecraft:netherite_ingot.
     /// The smithing hotbar order: the crafted redstone ingot returns first (slot 1), then the
-    /// spacers, then the generated base blade (slot 4), the vanilla netherite ingot for the
-    /// transform's material cell (slot 5), the iron chestplate (slot 6), and both templates
-    /// (slots 8 and 9). A taken result lands in the lowest free slot: the transform empties
-    /// slots 4 and 5, so the sword lands at 4; the trim empties slots 1 and 8, so the trimmed
-    /// chestplate lands at 1.
+    /// stone and stick spacers, then the generated base blade (slot 4), the vanilla netherite
+    /// ingot for the transform's material cell (slot 5), the iron chestplate (slot 6), the
+    /// vanilla redstone dust for the trim's material cell (slot 7), and both templates (slots 8
+    /// and 9). A taken result lands in the lowest free slot: the transform empties slots 4 and
+    /// 5, so the sword lands at 4; the trim empties slots 6, 7 and 8 while slot 5 is already
+    /// free, so the trimmed chestplate lands at 5.
     static var measured: MinecraftSmithingLayout {
         let calibrated = MinecraftCalibratedLayout()
         return MinecraftSmithingLayout(
@@ -1105,13 +1106,13 @@ struct MinecraftSmithingLayout {
             additionSlot: MinecraftCoordinate(x: 0.5739, y: 0.5359),
             resultSlot: MinecraftCoordinate(x: 0.6987, y: 0.3992),
             closeButton: calibrated.closeCraftingTable,
-            ingotHotbarSlot: calibrated.hotbarSlot(1),
+            trimMaterialHotbarSlot: calibrated.hotbarSlot(7),
             swordBaseHotbarSlot: calibrated.hotbarSlot(4),
             swordMaterialHotbarSlot: calibrated.hotbarSlot(5),
             swordResultHUDSlot: calibrated.hudHotbarSlot(4),
             swordTemplateHotbarSlot: calibrated.hotbarSlot(9),
             trimBaseHotbarSlot: calibrated.hotbarSlot(6),
-            trimResultHUDSlot: calibrated.hudHotbarSlot(1),
+            trimResultHUDSlot: calibrated.hudHotbarSlot(5),
             trimTemplateHotbarSlot: calibrated.hotbarSlot(8)
         )
     }
@@ -1135,7 +1136,7 @@ struct MinecraftSmithingPlanCompiler {
             name: "Iron Chestplate",
             templateHotbarSlot: layout.trimTemplateHotbarSlot,
             baseHotbarSlot: layout.trimBaseHotbarSlot,
-            material: (layout.ingotHotbarSlot, "redstone ingot"),
+            material: (layout.trimMaterialHotbarSlot, "redstone dust"),
             outputHUDSlot: layout.trimResultHUDSlot
         )
     }
@@ -1320,7 +1321,7 @@ enum MinecraftSmithingScenarioFactory {
             MinecraftStep(name: "Give the generated base blade for the transform recipe", action: .chatCommand("/give @s \(smithingBaseBladeIdentifier)")),
             MinecraftStep(name: "Give the netherite ingot for the transform material slot", action: .chatCommand("/give @s minecraft:netherite_ingot")),
             MinecraftStep(name: "Give the iron chestplate for the trim recipe", action: .chatCommand("/give @s minecraft:iron_chestplate")),
-            MinecraftStep(name: "Fill smithing hotbar slot 7 with a torch spacer", action: .chatCommand("/give @s minecraft:torch")),
+            MinecraftStep(name: "Give one redstone dust for the trim material slot", action: .chatCommand("/give @s minecraft:redstone 1")),
             MinecraftStep(name: "Give the ward armor trim template", action: .chatCommand("/give @s minecraft:ward_armor_trim_smithing_template")),
             MinecraftStep(name: "Give the netherite upgrade template", action: .chatCommand("/give @s minecraft:netherite_upgrade_smithing_template"))
         ]
