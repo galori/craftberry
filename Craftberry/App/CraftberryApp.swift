@@ -372,7 +372,7 @@ private struct UITestingLLMClient: LLMClient {
                 shortDescription: "A plantable crop with eight visible growth stages and mature harvest drops.",
                 originalPrompt: prompt,
                 identity: identity
-            ).replacingSeedRecipeWithShaped(sourceItem: "minecraft:diamond") // PROBE, see the helper
+            ).addingProduceProbeRecipe() // PROBE, see the helper
         } else if usesRedstoneCropSet {
             project = try AddOnProject.materialCropSet(
                 materialName: "Redstone",

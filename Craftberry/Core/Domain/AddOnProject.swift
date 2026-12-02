@@ -1833,28 +1833,18 @@ extension AddOnProject {
         return AddOnProject(id: identity.projectID, namespace: identity.namespace, displayName: material, shortDescription: shortDescription, packUUIDs: packUUIDs, buildVersion: VersionTriplet(major: 1, minor: 0, patch: 0), targetProfileID: profile.id, originalPrompt: originalPrompt, content: [.item(seed), .item(produce), .block(cropBlock), .shapelessRecipe(seedRecipe)] + visuals.map(AddOnContentNode.visualResource))
     }
 
-    /// PROBE, remove with the probe commit: the crop seed's shapeless recipe written as a shaped one.
-    ///
-    /// One device run asks whether "the crop seed never crafts" is about shapeless recipes or about
-    /// this recipe never loading at all. Pattern `II / II` is the consumable set's count-4 shaped
-    /// recipe shape, and it matches the four grid cells the crop scenario fills.
-    public func replacingSeedRecipeWithShaped(sourceItem: String) -> AddOnProject {
-        let mapped = content.map { node -> AddOnContentNode in
-            guard case .shapelessRecipe(let recipe) = node,
-                  recipe.id.rawValue.hasSuffix("_seed_recipe"),
-                  case .generated = recipe.result.item
-            else { return node }
-            return .shapedRecipe(
-                ShapedRecipeDefinition(
-                    id: recipe.id,
-                    tags: recipe.tags,
-                    pattern: ["II", "II"],
-                    ingredients: ["I": .vanilla(sourceItem)],
-                    result: recipe.result,
-                    unlock: recipe.unlock
-                )
-            )
-        }
+    /// PROBE, remove with the probe commit. Adds a plain `1 diamond -> 1 produce` recipe so one
+    /// device run can say whether this pack's recipe set loads at all, with the seed recipe and the
+    /// seed item left exactly as they ship. The produce item carries no block placer.
+    public func addingProduceProbeRecipe() -> AddOnProject {
+        guard let produce = items.first(where: { $0.id.rawValue.hasSuffix("_produce") }) else { return self }
+        let recipe = ShapelessRecipeDefinition(
+            id: ContentID("\(produce.id.rawValue)_probe_recipe"),
+            tags: ["crafting_table"],
+            ingredients: [.vanilla("minecraft:diamond")],
+            result: RecipeResult(item: .generated(produce.id), count: 1),
+            unlock: [.vanilla("minecraft:diamond")]
+        )
         return AddOnProject(
             schemaVersion: schemaVersion,
             id: id,
@@ -1865,7 +1855,7 @@ extension AddOnProject {
             buildVersion: buildVersion,
             targetProfileID: targetProfileID,
             originalPrompt: originalPrompt,
-            content: mapped
+            content: content + [.shapelessRecipe(recipe)]
         )
     }
 
