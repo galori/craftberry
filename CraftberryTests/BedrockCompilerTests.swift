@@ -243,6 +243,7 @@ final class BedrockCompilerTests: XCTestCase {
         let resources = try pack(named: "azure_a1b2c3_ingot_resources.mcpack", in: outer)
 
         XCTAssertTrue(behavior.contains { $0.path == "items/azure_a1b2c3_ingot.json" })
+        XCTAssertTrue(behavior.contains { $0.path == "items/azure_a1b2c3_base_blade.json" })
         XCTAssertTrue(behavior.contains { $0.path == "items/azure_a1b2c3_sword.json" })
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_ingot_recipe.json" })
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_sword_smithing_recipe.json" })
@@ -253,8 +254,8 @@ final class BedrockCompilerTests: XCTestCase {
         let transformRecipe = try XCTUnwrap(transform["minecraft:recipe_smithing_transform"] as? [String: Any])
         XCTAssertEqual(transformRecipe["tags"] as? [String], ["smithing_table"])
         XCTAssertEqual(transformRecipe["template"] as? String, "minecraft:netherite_upgrade_smithing_template")
-        XCTAssertEqual(transformRecipe["base"] as? String, "minecraft:diamond_sword")
-        XCTAssertEqual(transformRecipe["addition"] as? String, "craftberry:azure_a1b2c3_ingot")
+        XCTAssertEqual(transformRecipe["base"] as? String, "craftberry:azure_a1b2c3_base_blade")
+        XCTAssertEqual(transformRecipe["addition"] as? String, "minecraft:netherite_ingot")
         XCTAssertEqual(transformRecipe["result"] as? String, "craftberry:azure_a1b2c3_sword")
         let transformDesc = try XCTUnwrap(transformRecipe["description"] as? [String: Any])
         XCTAssertEqual(transformDesc["identifier"] as? String, "craftberry:azure_a1b2c3_sword_smithing_recipe")

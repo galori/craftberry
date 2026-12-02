@@ -67,7 +67,7 @@ final class MinecraftDeviceE2EUITests: XCTestCase {
         #endif
     }
 
-    func testCraftberryRedstoneSmithingVanillaBaseline() throws {
+    func testCraftberryRedstoneSmithingGeneratedBaseBlade() throws {
         #if targetEnvironment(simulator)
         throw XCTSkip("This is a physical-device Minecraft acceptance test; it requires Minecraft installed on the dedicated iPhone.")
         #else
@@ -459,7 +459,7 @@ extension MinecraftE2EScenario {
     )
 
     static var redstoneSmithingSet: MinecraftE2EScenario {
-        MinecraftSmithingScenarioFactory.vanillaBaseline(layout: .vanillaBaseline)
+        MinecraftSmithingScenarioFactory.generatedBase(layout: .threeInputs)
     }
 
     static let redstoneFurnaceSet = MinecraftE2EScenario(
@@ -1084,10 +1084,10 @@ struct MinecraftSmithingLayout {
     /// 140 px cell; this set's ingot ink is 18x14 of a 32x32 texture, which draws near 79x62 px
     /// at that cell scale. So the ghost is not this set's item: the built-in netherite upgrade
     /// recipe owns this template and base and filters the material to minecraft:netherite_ingot.
-    /// The control's hotbar: the netherite upgrade template is given first (slot 1), then the
-    /// diamond sword (slot 2), then the netherite ingot (slot 3). Nothing is crafted before
-    /// them, so the first free slot is 1.
-    static var vanillaBaseline: MinecraftSmithingLayout {
+    /// The probe's hotbar: the netherite upgrade template is given first (slot 1), then the
+    /// generated base blade (slot 2), then the netherite ingot (slot 3). Nothing is crafted
+    /// before them, so the first free slot is 1.
+    static var threeInputs: MinecraftSmithingLayout {
         let calibrated = MinecraftCalibratedLayout()
         let measured = MinecraftSmithingLayout.measured
         return MinecraftSmithingLayout(
@@ -1130,11 +1130,11 @@ struct MinecraftSmithingLayout {
 struct MinecraftSmithingPlanCompiler {
     let layout: MinecraftSmithingLayout
 
-    /// DIAGNOSTIC (diag/smithing-vanilla-baseline): the control. A vanilla netherite upgrade
-    /// template, a vanilla diamond sword and a vanilla netherite ingot go into the three cells.
-    /// The answer is a game-side item count after the craft, so a full hotbar or a missing
-    /// tooltip cannot hide the result.
-    func applyVanillaBaseline() -> [MinecraftStep] {
+    /// DIAGNOSTIC (diag/smithing-generated-base): a vanilla netherite upgrade template, a
+    /// generated base blade and a vanilla netherite ingot go into the three cells. The answer is
+    /// a game-side item count of the generated sword, so a full hotbar or a missing tooltip
+    /// cannot hide the result.
+    func applyThreeInputs(countCommand: String, itemLabel: String) -> [MinecraftStep] {
         [
             .tap("Open the smithing table for the vanilla baseline", layout.smithingTableBlock),
             MinecraftStep(name: "Wait for the smithing table interface", action: .wait(seconds: 4)),
@@ -1143,8 +1143,8 @@ struct MinecraftSmithingPlanCompiler {
             tap("Place the netherite upgrade template", layout.templateSlot, missing: "smithing template slot"),
             filledCell("Confirm the template cell holds the netherite upgrade template", layout.templateSlot, missing: "smithing template slot"),
             .tap("Pick the diamond sword", layout.swordBaseHotbarSlot),
-            tap("Place the diamond sword in the base slot", layout.baseSlot, missing: "smithing base slot"),
-            filledCell("Confirm the base cell holds the diamond sword", layout.baseSlot, missing: "smithing base slot"),
+            tap("Place the base item in the base slot", layout.baseSlot, missing: "smithing base slot"),
+            filledCell("Confirm the base cell holds the base item", layout.baseSlot, missing: "smithing base slot"),
             .tap("Pick the netherite ingot", layout.ingotHotbarSlot),
             tap("Place the netherite ingot in the material slot", layout.additionSlot, missing: "smithing material slot"),
             filledCell("Confirm the material cell holds the netherite ingot", layout.additionSlot, missing: "smithing material slot"),
@@ -1177,8 +1177,8 @@ struct MinecraftSmithingPlanCompiler {
             ),
             .tap("Close the smithing table", layout.closeButton),
             MinecraftStep(name: "Wait for the world HUD after smithing", action: .wait(seconds: 2)),
-            MinecraftStep(name: "Count the netherite sword in the inventory", action: .chatCommand("/clear @s minecraft:netherite_sword 0 0")),
-            MinecraftStep(name: "Confirm exactly one netherite sword", action: .assertText("has 1 items that match the criteria"))
+            MinecraftStep(name: "Count the \(itemLabel) in the inventory", action: .chatCommand(countCommand)),
+            MinecraftStep(name: "Confirm exactly one \(itemLabel)", action: .assertText("has 1 items that match the criteria"))
         ]
     }
 
@@ -1369,37 +1369,41 @@ struct MinecraftSmithingPlanCompiler {
     }
 }
 
-// DIAGNOSTIC BRANCH ONLY (diag/smithing-vanilla-baseline): the control. All three inputs are
-// vanilla -- netherite upgrade template, diamond sword, netherite ingot -- and no generated
-// item or recipe is fed in. The run answers one question: does vanilla smithing work in this
-// world at all?
-//   PASS -> the table yields a netherite sword, so the world and the harness can run the
-//           vanilla upgrade and the probe's earlier negative was about the recipe pair.
+// DIAGNOSTIC BRANCH ONLY (diag/smithing-generated-base): the vanilla template plus a generated
+// base blade plus a vanilla netherite ingot. Run 46810408444's Content Log shows the set's old
+// transform recipe never loaded, because a generated item is not a valid transform material.
+// This probe gives the pair a generated base and a valid vanilla material.
+//   PASS -> the generated recipe loads and crafts, so a generated base blade can ship and be
+//           upgraded with the vanilla template and ingot.
 //   FAIL at a cell check -> the input was refused; the step name names the cell.
-//   FAIL at "Confirm exactly one netherite sword" -> no netherite sword was crafted; the
-//           chat reply reports what the inventory held.
-// Run with: gh workflow run e2e.yml --ref diag/smithing-vanilla-baseline -f suite=focused -f scenario=smithing
+//   FAIL at "Confirm exactly one generated sword" -> the recipe did not craft; read the
+//           Content Log and the chat reply.
+// Run with: gh workflow run e2e.yml --ref diag/smithing-generated-base -f suite=focused -f scenario=smithing
 enum MinecraftSmithingScenarioFactory {
-    static func vanillaBaseline(layout: MinecraftSmithingLayout) -> MinecraftE2EScenario {
+    static func generatedBase(layout: MinecraftSmithingLayout) -> MinecraftE2EScenario {
         let setup = [
             MinecraftStep(name: "Close the staged crafting interface", action: .tap(x: MinecraftCalibratedLayout().closeCraftingTable.x, y: MinecraftCalibratedLayout().closeCraftingTable.y)),
             MinecraftStep(name: "Wait for the creative HUD", action: .wait(seconds: 2)),
             MinecraftStep(name: "Replace the staged crafting table with a smithing table", action: .chatCommand("/setblock 98 80 95 air")),
             MinecraftStep(name: "Place the smithing table", action: .chatCommand("/setblock 98 80 95 smithing_table")),
             MinecraftStep(name: "Give the netherite upgrade template into hotbar slot 1", action: .chatCommand("/give @s minecraft:netherite_upgrade_smithing_template")),
-            MinecraftStep(name: "Give the diamond sword into hotbar slot 2", action: .chatCommand("/give @s minecraft:diamond_sword")),
+            MinecraftStep(name: "Give the generated base blade into hotbar slot 2", action: .chatCommand("/give @s craftberry:redstone_fueltest_base_blade")),
             MinecraftStep(name: "Give the netherite ingot into hotbar slot 3", action: .chatCommand("/give @s minecraft:netherite_ingot"))
         ]
 
         return MinecraftE2EScenario(
             launchArgument: "--ui-testing-redstone-smithing-set",
+            additionalLaunchArguments: ["--ui-testing-stable-fuel-identifier"],
             prompt: "Generate a redstone smithing set crafted from redstone",
             projectName: "Redstone",
             expectedCraftedItemName: "Redstone Ingot",
             behaviorPackName: "Redstone Behavior",
             resourcePackName: "Redstone Resources",
             craftingPlan: MinecraftCraftingPlan(recipes: [], finalHotbarTap: nil),
-            postCraftingSteps: setup + MinecraftSmithingPlanCompiler(layout: layout).applyVanillaBaseline()
+            postCraftingSteps: setup + MinecraftSmithingPlanCompiler(layout: layout).applyThreeInputs(
+                countCommand: "/clear @s craftberry:redstone_fueltest_sword 0 0",
+                itemLabel: "generated sword"
+            )
         )
     }
 }

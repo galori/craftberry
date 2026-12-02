@@ -1459,21 +1459,25 @@ extension AddOnProject {
         let stem = BedrockIdentifier.make(displayName: material, suffix: identity.contentSuffix).pathComponent
         let ingotID = ContentID("\(stem)_ingot")
         let swordID = ContentID("\(stem)_sword")
+        let baseBladeID = ContentID("\(stem)_base_blade")
         let ingot = ItemDefinition(id: ingotID, displayName: "\(material) Ingot", menuCategory: .items, menuGroup: nil, traits: ItemTraits(), visualResourceID: ingotID)
+        let baseBlade = ItemDefinition(id: baseBladeID, displayName: "\(material) Base Blade", menuCategory: .equipment, menuGroup: "minecraft:itemGroup.name.sword", traits: ItemTraits(durability: DurabilityTrait(maximum: durability), handEquipped: true, maximumStackSize: 1), visualResourceID: baseBladeID)
         let sword = ItemDefinition(id: swordID, displayName: "\(material) Sword", menuCategory: .equipment, menuGroup: "minecraft:itemGroup.name.sword", traits: ItemTraits(combat: CombatTrait(attackBonus: attackBonus), durability: DurabilityTrait(maximum: durability), handEquipped: true, maximumStackSize: 1), visualResourceID: swordID)
         let ingotRecipe = ShapelessRecipeDefinition(id: ContentID("\(stem)_ingot_recipe"), tags: ["crafting_table"], ingredients: Array(repeating: .vanilla(sourceItem), count: sourceCount), result: RecipeResult(item: .generated(ingotID), count: 1), unlock: [.vanilla(sourceItem)])
-        // shortcut: Bedrock's built-in recipe owns the vanilla pair (netherite upgrade template
-        // + diamond sword) and its material cell accepts only minecraft:netherite_ingot, so this
-        // transform never matches. Runs 46123470566, 46128451816 and 46219257241 each had the
-        // template and base placed while the generated ingot went back to the hotbar. Give the
-        // recipe a pair the game does not already know (a generated base or template) before
-        // expecting it to craft.
+        // DIAGNOSTIC (diag/smithing-generated-base): the previous recipe fed the vanilla pair
+        // (netherite upgrade template + diamond sword) and a generated ingot. Run 46810408444's
+        // Content Log shows the engine rejected it: "addition item must have the
+        // 'minecraft:transform_materials' tag". The generated ingot can never be a vanilla
+        // transform material, so that recipe never loaded.
+        // shortcut: this probe gives the pair a generated base blade and uses the vanilla
+        // netherite ingot as the material, which does carry the tag. Upgrade to a generated
+        // material once the generator can emit the transform_materials tag on generated items.
         let smithingTransformRecipe = SmithingTransformRecipeDefinition(
             id: ContentID("\(stem)_sword_smithing_recipe"),
             tags: ["smithing_table"],
             template: .vanilla("minecraft:netherite_upgrade_smithing_template"),
-            base: .vanilla("minecraft:diamond_sword"),
-            addition: .generated(ingotID),
+            base: .generated(baseBladeID),
+            addition: .vanilla("minecraft:netherite_ingot"),
             result: RecipeResult(item: .generated(swordID), count: 1)
         )
         let smithingTrimRecipe = SmithingTrimRecipeDefinition(
@@ -1485,6 +1489,7 @@ extension AddOnProject {
         )
         let visuals = [
             VisualResource(id: ingotID, kind: .ingotPixelArt, color: color),
+            VisualResource(id: baseBladeID, kind: .swordPixelArt, color: .silver),
             VisualResource(id: swordID, kind: .swordPixelArt, color: color)
         ]
         return AddOnProject(
@@ -1496,7 +1501,7 @@ extension AddOnProject {
             buildVersion: VersionTriplet(major: 1, minor: 0, patch: 0),
             targetProfileID: profile.id,
             originalPrompt: originalPrompt,
-            content: [.item(ingot), .item(sword), .shapelessRecipe(ingotRecipe), .smithingTransformRecipe(smithingTransformRecipe), .smithingTrimRecipe(smithingTrimRecipe)] + visuals.map(AddOnContentNode.visualResource)
+            content: [.item(ingot), .item(baseBlade), .item(sword), .shapelessRecipe(ingotRecipe), .smithingTransformRecipe(smithingTransformRecipe), .smithingTrimRecipe(smithingTrimRecipe)] + visuals.map(AddOnContentNode.visualResource)
         )
     }
 
