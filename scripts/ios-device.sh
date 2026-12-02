@@ -314,8 +314,8 @@ minecraft_e2e_on_device() {
             prepared_world_name="Redstone (Creative)"
             ;;
         smithing)
-            test_selector="CraftberryUITests/MinecraftDeviceE2EUITests/testCraftberryRedstoneSmithingSetUpgradesSwordAndAppliesArmorTrim"
-            result_name="MinecraftRedstoneSmithingGameplayE2EUITests"
+            test_selector="CraftberryUITests/MinecraftDeviceE2EUITests/testCraftberryRedstoneSmithingVanillaBaseline"
+            result_name="MinecraftRedstoneSmithingBaselineE2EUITests"
             prepared_world_name="Redstone (Creative)"
             ;;
         furnace)

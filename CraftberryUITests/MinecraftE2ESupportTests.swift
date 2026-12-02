@@ -507,83 +507,68 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertEqual(recipe.afterPickupVerification, .text("Ingot"))
     }
 
-    func testSmithingProbeOffersVanillaNetheriteToTheMaterialCell() throws {
-        let scenario = MinecraftSmithingScenarioFactory.redstoneSmithingSet(layout: testSmithingLayout)
+    func testSmithingVanillaBaselinePlacesThreeVanillaInputsAndCountsTheSword() throws {
+        let scenario = MinecraftSmithingScenarioFactory.vanillaBaseline(layout: testSmithingLayout)
         let commands = scenario.postCraftingSteps.compactMap { step -> String? in
             guard case .chatCommand(let command) = step.action else { return nil }
             return command
         }
 
         XCTAssertEqual(scenario.expectedCraftedItemName, "Redstone Ingot")
-        XCTAssertEqual(scenario.craftingPlan.recipes.map(\.outputName), ["Redstone Ingot"])
+        XCTAssertTrue(scenario.craftingPlan.recipes.isEmpty)
         XCTAssertEqual(commands, [
             "/setblock 98 80 95 air",
             "/setblock 98 80 95 smithing_table",
-            "/clear @s minecraft:redstone",
-            "/give @s minecraft:netherite_ingot",
-            "/give @s minecraft:stick",
+            "/give @s minecraft:netherite_upgrade_smithing_template",
             "/give @s minecraft:diamond_sword",
-            "/give @s minecraft:dirt",
-            "/give @s minecraft:iron_chestplate",
-            "/give @s minecraft:torch",
-            "/give @s minecraft:ward_armor_trim_smithing_template",
-            "/give @s minecraft:netherite_upgrade_smithing_template"
+            "/give @s minecraft:netherite_ingot",
+            "/clear @s minecraft:netherite_sword 0 0"
         ])
 
         let names = scenario.postCraftingSteps.map(\.name)
         let confirmStation = try XCTUnwrap(names.firstIndex(of: "Confirm smithing table interface"))
-        let confirmSword = try XCTUnwrap(names.firstIndex(of: "Confirm Redstone Sword in smithing result slot"))
-        let confirmNetheriteTooltip = try XCTUnwrap(names.firstIndex(of: "Confirm selected Netherite Sword tooltip"))
-        XCTAssertLessThan(confirmStation, confirmSword)
-        XCTAssertLessThan(confirmSword, confirmNetheriteTooltip)
+        let confirmResult = try XCTUnwrap(names.firstIndex(of: "Confirm the smithing result slot shows an item"))
+        let countSword = try XCTUnwrap(names.firstIndex(of: "Confirm exactly one netherite sword"))
+        XCTAssertLessThan(confirmStation, confirmResult)
+        XCTAssertLessThan(confirmResult, countSword)
 
         XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .assertText("Upgrade Gear|Smithing Table") })
-        // The probe's answer is the tooltip: a vanilla netherite sword here means the
-        // built-in upgrade recipe owned the pair.
-        XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .assertText("Netherite Sword") })
-        // The probe runs the sword upgrade alone; the armor trim is not part of the question.
-        XCTAssertFalse(names.contains("Collect Iron Chestplate from the smithing result slot"))
+        // The answer is a game-side count, not a tooltip: the whole inventory is searched.
+        XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .assertText("has 1 items that match the criteria") })
         let layout = testSmithingLayout
         let templateSlot = try XCTUnwrap(layout.templateSlot)
         let baseSlot = try XCTUnwrap(layout.baseSlot)
         let additionSlot = try XCTUnwrap(layout.additionSlot)
         let resultSlot = try XCTUnwrap(layout.resultSlot)
-        assertTap(named: "Place the netherite probe ingot in the smithing material slot", in: scenario.postCraftingSteps, x: additionSlot.x, y: additionSlot.y)
-        assertTap(named: "Place the template for Redstone Sword", in: scenario.postCraftingSteps, x: templateSlot.x, y: templateSlot.y)
-        assertTap(named: "Place the base item for Redstone Sword", in: scenario.postCraftingSteps, x: baseSlot.x, y: baseSlot.y)
-        assertTap(named: "Collect Redstone Sword from the smithing result slot", in: scenario.postCraftingSteps, x: resultSlot.x, y: resultSlot.y)
+        assertTap(named: "Place the netherite upgrade template", in: scenario.postCraftingSteps, x: templateSlot.x, y: templateSlot.y)
+        assertTap(named: "Place the diamond sword in the base slot", in: scenario.postCraftingSteps, x: baseSlot.x, y: baseSlot.y)
+        assertTap(named: "Place the netherite ingot in the material slot", in: scenario.postCraftingSteps, x: additionSlot.x, y: additionSlot.y)
         // The material cell rejects an item offered before the template, so the flow must
         // fill template, base, then material (runs 46123470566 and 46128451816).
         let swordNames = scenario.postCraftingSteps.map(\.name)
-        let placeTemplate = try XCTUnwrap(swordNames.firstIndex(of: "Place the template for Redstone Sword"))
-        let placeBase = try XCTUnwrap(swordNames.firstIndex(of: "Place the base item for Redstone Sword"))
-        let placeMaterial = try XCTUnwrap(swordNames.firstIndex(of: "Place the netherite probe ingot in the smithing material slot"))
+        let placeTemplate = try XCTUnwrap(swordNames.firstIndex(of: "Place the netherite upgrade template"))
+        let placeBase = try XCTUnwrap(swordNames.firstIndex(of: "Place the diamond sword in the base slot"))
+        let placeMaterial = try XCTUnwrap(swordNames.firstIndex(of: "Place the netherite ingot in the material slot"))
         XCTAssertLessThan(placeTemplate, placeBase)
         XCTAssertLessThan(placeBase, placeMaterial)
         // A cell that returns its item must fail by name at that cell, not at the result slot.
         for check in [
-            "Confirm the smithing template cell holds the template for Redstone Sword",
-            "Confirm the smithing base cell holds the base item for Redstone Sword",
-            "Confirm the smithing material cell holds the netherite probe ingot for Redstone Sword"
+            "Confirm the template cell holds the netherite upgrade template",
+            "Confirm the base cell holds the diamond sword",
+            "Confirm the material cell holds the netherite ingot"
         ] {
             XCTAssertTrue(swordNames.contains(check), "Missing smithing cell check: \(check)")
         }
-        let swordResult = try XCTUnwrap(scenario.postCraftingSteps.first { $0.name == "Confirm Redstone Sword in smithing result slot" })
-        XCTAssertEqual(swordResult.action, .assertPixels(.itemContrastCluster(
+        let resultStep = try XCTUnwrap(scenario.postCraftingSteps.first { $0.name == "Confirm the smithing result slot shows an item" })
+        XCTAssertEqual(resultStep.action, .assertPixels(.itemContrastCluster(
             xRange: (resultSlot.x - 0.018)...(resultSlot.x + 0.018),
             yRange: (resultSlot.y - 0.034)...(resultSlot.y + 0.034),
-            minimumCount: 20
-        )))
-        let swordHUD = try XCTUnwrap(scenario.postCraftingSteps.first { $0.name == "Confirm an item is visible in the sword hotbar slot" })
-        XCTAssertEqual(swordHUD.action, .assertPixels(.itemContrastCluster(
-            xRange: (layout.swordResultHUDSlot.x - 0.02)...(layout.swordResultHUDSlot.x + 0.02),
-            yRange: (layout.swordResultHUDSlot.y - 0.05)...(layout.swordResultHUDSlot.y + 0.05),
             minimumCount: 20
         )))
         XCTAssertFalse(scenario.postCraftingSteps.contains { step in
             if case .calibrationRequired = step.action { return true }
             return false
-        }, "The probe's sword upgrade must run without a calibration stop.")
+        }, "The vanilla baseline must run without a calibration stop.")
     }
 
     func testDefaultSmithingLayoutUsesMeasuredPanelCells() throws {
@@ -603,7 +588,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
                       "Bedrock stacks the inputs template, equipment, material: landscape y must run template < base < addition.")
         XCTAssertEqual(result.x, 0.6987, accuracy: 0.002)
         XCTAssertEqual(result.y, 0.3992, accuracy: 0.002)
-        assertTap(named: "Place the netherite probe ingot in the smithing material slot", in: steps, x: addition.x, y: addition.y)
+        assertTap(named: "Place the netherite ingot in the material slot", in: steps, x: addition.x, y: addition.y)
     }
 
     private var testSmithingLayout: MinecraftSmithingLayout {
@@ -617,10 +602,10 @@ final class MinecraftE2ESupportTests: XCTestCase {
             additionSlot: MinecraftCoordinate(x: 0.60, y: 0.34),
             resultSlot: MinecraftCoordinate(x: 0.78, y: 0.34),
             closeButton: calibrated.closeCraftingTable,
-            ingotHotbarSlot: calibrated.hotbarSlot(1),
-            swordBaseHotbarSlot: calibrated.hotbarSlot(4),
-            swordResultHUDSlot: calibrated.hudHotbarSlot(4),
-            swordTemplateHotbarSlot: calibrated.hotbarSlot(9),
+            ingotHotbarSlot: calibrated.hotbarSlot(3),
+            swordBaseHotbarSlot: calibrated.hotbarSlot(2),
+            swordResultHUDSlot: calibrated.hudHotbarSlot(1),
+            swordTemplateHotbarSlot: calibrated.hotbarSlot(1),
             trimBaseHotbarSlot: calibrated.hotbarSlot(6),
             trimResultHUDSlot: calibrated.hudHotbarSlot(6),
             trimTemplateHotbarSlot: calibrated.hotbarSlot(8)
