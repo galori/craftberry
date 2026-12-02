@@ -1822,9 +1822,7 @@ extension AddOnProject {
         // "Block couldn't be found in the registry", so the state selector, the seed's block placer and
         // the harvest loot all resolve against nothing. The block provides its own item form.
         let cropBlock = BlockDefinition(id: cropID, displayName: "\(material) Crop", destroyTime: 0.5, mapColor: "#5CDBD5", terrainResourceID: stageResourceIDs[0], lootDropID: produceID, growthStages: stageResourceIDs.count, seedItemID: seedID, growthStageResourceIDs: stageResourceIDs)
-        // PROBE, remove with the probe commit: one run asks whether a shapeless recipe that yields
-        // more than one item is what the game refuses here. 4 is what this recipe ships with.
-        let seedRecipe = ShapelessRecipeDefinition(id: ContentID("\(stem)_seed_recipe"), tags: ["crafting_table"], ingredients: Array(repeating: .vanilla(sourceItem), count: sourceCount), result: RecipeResult(item: .generated(seedID), count: 1), unlock: [.vanilla(sourceItem)])
+        let seedRecipe = ShapelessRecipeDefinition(id: ContentID("\(stem)_seed_recipe"), tags: ["crafting_table"], ingredients: Array(repeating: .vanilla(sourceItem), count: sourceCount), result: RecipeResult(item: .generated(seedID), count: 4), unlock: [.vanilla(sourceItem)])
         let visuals = [
             VisualResource(id: seedID, kind: .seedPixelArt, color: color),
             VisualResource(id: produceID, kind: .foodPixelArt, color: color),
@@ -1833,6 +1831,42 @@ extension AddOnProject {
             VisualResource(id: id, kind: .cropTerrain, color: color, growthStage: stage, growthStageCount: stageResourceIDs.count)
         }
         return AddOnProject(id: identity.projectID, namespace: identity.namespace, displayName: material, shortDescription: shortDescription, packUUIDs: packUUIDs, buildVersion: VersionTriplet(major: 1, minor: 0, patch: 0), targetProfileID: profile.id, originalPrompt: originalPrompt, content: [.item(seed), .item(produce), .block(cropBlock), .shapelessRecipe(seedRecipe)] + visuals.map(AddOnContentNode.visualResource))
+    }
+
+    /// PROBE, remove with the probe commit: the crop seed's shapeless recipe written as a shaped one.
+    ///
+    /// One device run asks whether "the crop seed never crafts" is about shapeless recipes or about
+    /// this recipe never loading at all. Pattern `II / II` is the consumable set's count-4 shaped
+    /// recipe shape, and it matches the four grid cells the crop scenario fills.
+    public func replacingSeedRecipeWithShaped(sourceItem: String) -> AddOnProject {
+        let mapped = content.map { node -> AddOnContentNode in
+            guard case .shapelessRecipe(let recipe) = node,
+                  recipe.id.rawValue.hasSuffix("_seed_recipe"),
+                  case .generated = recipe.result.item
+            else { return node }
+            return .shapedRecipe(
+                ShapedRecipeDefinition(
+                    id: recipe.id,
+                    tags: recipe.tags,
+                    pattern: ["II", "II"],
+                    ingredients: ["I": .vanilla(sourceItem)],
+                    result: recipe.result,
+                    unlock: recipe.unlock
+                )
+            )
+        }
+        return AddOnProject(
+            schemaVersion: schemaVersion,
+            id: id,
+            namespace: namespace,
+            displayName: displayName,
+            shortDescription: shortDescription,
+            packUUIDs: packUUIDs,
+            buildVersion: buildVersion,
+            targetProfileID: targetProfileID,
+            originalPrompt: originalPrompt,
+            content: mapped
+        )
     }
 
     public static func materialEntitySet(
