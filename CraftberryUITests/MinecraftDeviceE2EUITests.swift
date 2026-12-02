@@ -1142,8 +1142,12 @@ struct MinecraftSmithingPlanCompiler {
             .tap("Pick the netherite upgrade template", layout.swordTemplateHotbarSlot),
             tap("Place the netherite upgrade template", layout.templateSlot, missing: "smithing template slot"),
             filledCell("Confirm the template cell holds the netherite upgrade template", layout.templateSlot, missing: "smithing template slot"),
-            .tap("Pick the diamond sword", layout.swordBaseHotbarSlot),
+            .tap("Pick the base item", layout.swordBaseHotbarSlot),
             tap("Place the base item in the base slot", layout.baseSlot, missing: "smithing base slot"),
+            // The cell contents are not queryable, and the chat button is hidden while the table
+            // is open, so the filled-cell check stays. Its region is sound: a filled base cell
+            // measured 3317 contrasting pixels with the diamond sword in run 46810408444, and 0
+            // here when the cell refused the untagged generated blade.
             filledCell("Confirm the base cell holds the base item", layout.baseSlot, missing: "smithing base slot"),
             .tap("Pick the netherite ingot", layout.ingotHotbarSlot),
             tap("Place the netherite ingot in the material slot", layout.additionSlot, missing: "smithing material slot"),

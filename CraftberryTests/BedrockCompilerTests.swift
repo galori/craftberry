@@ -249,6 +249,14 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_sword_smithing_recipe.json" })
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_trim_recipe.json" })
 
+        // The smithing table refuses an untagged base and returns it to the hotbar, so the item
+        // used as a transform base must join the vanilla transformable_items tag.
+        let baseBlade = try json(named: "items/azure_a1b2c3_base_blade.json", in: behavior)
+        let baseBladeBody = try XCTUnwrap(baseBlade["minecraft:item"] as? [String: Any])
+        let baseBladeComponents = try XCTUnwrap(baseBladeBody["components"] as? [String: Any])
+        let baseBladeTags = try XCTUnwrap(baseBladeComponents["minecraft:tags"] as? [String: Any])
+        XCTAssertEqual(baseBladeTags["tags"] as? [String], ["minecraft:transformable_items"])
+
         // Pinned to vanilla smithing samples: transform has template/base/addition/result; trim has template/base/addition with tags.
         let transform = try json(named: "recipes/azure_a1b2c3_sword_smithing_recipe.json", in: behavior)
         let transformRecipe = try XCTUnwrap(transform["minecraft:recipe_smithing_transform"] as? [String: Any])
