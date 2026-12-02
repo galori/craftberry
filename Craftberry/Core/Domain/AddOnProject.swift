@@ -1459,15 +1459,23 @@ extension AddOnProject {
         let stem = BedrockIdentifier.make(displayName: material, suffix: identity.contentSuffix).pathComponent
         let ingotID = ContentID("\(stem)_ingot")
         let swordID = ContentID("\(stem)_sword")
+        let baseBladeID = ContentID("\(stem)_base_blade")
         let ingot = ItemDefinition(id: ingotID, displayName: "\(material) Ingot", menuCategory: .items, menuGroup: nil, traits: ItemTraits(), visualResourceID: ingotID)
+        let baseBlade = ItemDefinition(id: baseBladeID, displayName: "\(material) Base Blade", menuCategory: .equipment, menuGroup: "minecraft:itemGroup.name.sword", traits: ItemTraits(durability: DurabilityTrait(maximum: durability), handEquipped: true, maximumStackSize: 1), visualResourceID: baseBladeID)
         let sword = ItemDefinition(id: swordID, displayName: "\(material) Sword", menuCategory: .equipment, menuGroup: "minecraft:itemGroup.name.sword", traits: ItemTraits(combat: CombatTrait(attackBonus: attackBonus), durability: DurabilityTrait(maximum: durability), handEquipped: true, maximumStackSize: 1), visualResourceID: swordID)
         let ingotRecipe = ShapelessRecipeDefinition(id: ContentID("\(stem)_ingot_recipe"), tags: ["crafting_table"], ingredients: Array(repeating: .vanilla(sourceItem), count: sourceCount), result: RecipeResult(item: .generated(ingotID), count: 1), unlock: [.vanilla(sourceItem)])
+        // The transform pair is a generated base blade plus a vanilla material. A generated item
+        // cannot be the material: the engine requires minecraft:transform_materials on it and
+        // only vanilla items carry that tag (run 46810408444: "addition item must have the
+        // 'minecraft:transform_materials' tag", and the whole recipe never loaded). A generated
+        // base is accepted once the compiler tags it minecraft:transformable_items (run
+        // 46822739846 was refused untagged; run 46832237195 passed with the tag).
         let smithingTransformRecipe = SmithingTransformRecipeDefinition(
             id: ContentID("\(stem)_sword_smithing_recipe"),
             tags: ["smithing_table"],
             template: .vanilla("minecraft:netherite_upgrade_smithing_template"),
-            base: .vanilla("minecraft:diamond_sword"),
-            addition: .generated(ingotID),
+            base: .generated(baseBladeID),
+            addition: .vanilla("minecraft:netherite_ingot"),
             result: RecipeResult(item: .generated(swordID), count: 1)
         )
         let smithingTrimRecipe = SmithingTrimRecipeDefinition(
@@ -1475,10 +1483,14 @@ extension AddOnProject {
             tags: ["smithing_table"],
             template: .vanilla("minecraft:ward_armor_trim_smithing_template"),
             base: .tag("minecraft:trimmable_armors"),
-            addition: .generated(ingotID)
+            // The trim's material cell accepts only Bedrock's fixed list of vanilla trim
+            // materials, redstone among them. A generated ingot is never on that list and the
+            // recipe fails to load (run 46973433432), so the set trims with vanilla redstone.
+            addition: .vanilla("minecraft:redstone")
         )
         let visuals = [
             VisualResource(id: ingotID, kind: .ingotPixelArt, color: color),
+            VisualResource(id: baseBladeID, kind: .swordPixelArt, color: .silver),
             VisualResource(id: swordID, kind: .swordPixelArt, color: color)
         ]
         return AddOnProject(
@@ -1490,7 +1502,7 @@ extension AddOnProject {
             buildVersion: VersionTriplet(major: 1, minor: 0, patch: 0),
             targetProfileID: profile.id,
             originalPrompt: originalPrompt,
-            content: [.item(ingot), .item(sword), .shapelessRecipe(ingotRecipe), .smithingTransformRecipe(smithingTransformRecipe), .smithingTrimRecipe(smithingTrimRecipe)] + visuals.map(AddOnContentNode.visualResource)
+            content: [.item(ingot), .item(baseBlade), .item(sword), .shapelessRecipe(ingotRecipe), .smithingTransformRecipe(smithingTransformRecipe), .smithingTrimRecipe(smithingTrimRecipe)] + visuals.map(AddOnContentNode.visualResource)
         )
     }
 

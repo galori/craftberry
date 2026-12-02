@@ -595,6 +595,45 @@ final class AddOnProjectTests: XCTestCase {
         XCTAssertFalse(report.isSuccessful)
     }
 
+    func testProjectValidationRejectsAGeneratedSmithingTrimMaterial() throws {
+        let project = try AddOnProject.materialSmithingSet(originalPrompt: "smithing", identity: testIdentity())
+        let trim = try XCTUnwrap(project.smithingTrimRecipes.first)
+        let ingotID = try XCTUnwrap(project.items.first(where: { $0.id.rawValue.hasSuffix("_ingot") })?.id)
+        let generatedAddition = SmithingTrimRecipeDefinition(
+            id: trim.id,
+            tags: trim.tags,
+            template: trim.template,
+            base: trim.base,
+            addition: .generated(ingotID)
+        )
+        let invalidProject = AddOnProject(
+            id: project.id,
+            namespace: project.namespace,
+            displayName: project.displayName,
+            packUUIDs: project.packUUIDs,
+            buildVersion: project.buildVersion,
+            targetProfileID: project.targetProfileID,
+            originalPrompt: project.originalPrompt,
+            content: project.content.map { if case .smithingTrimRecipe = $0 { return .smithingTrimRecipe(generatedAddition) }; return $0 }
+        )
+
+        let report = AddOnProjectValidator.validate(invalidProject, profile: .current)
+
+        XCTAssertEqual(report.errors.map(\.code), ["smithing_trim_material_must_be_vanilla"])
+        XCTAssertEqual(report.errors.first?.path, "content.recipes.\(trim.id.rawValue).addition")
+        XCTAssertEqual(
+            report.errors.first?.message,
+            "Armor trim materials must be a vanilla trim material; a generated item cannot be used."
+        )
+    }
+
+    func testProjectValidationAcceptsAVanillaSmithingTrimMaterial() throws {
+        let project = try AddOnProject.materialSmithingSet(originalPrompt: "smithing", identity: testIdentity())
+
+        XCTAssertEqual(project.smithingTrimRecipes.first?.addition, .vanilla("minecraft:redstone"))
+        XCTAssertTrue(AddOnProjectValidator.validate(project, profile: .current).isSuccessful)
+    }
+
     func testProjectValidationRejectsDanglingGeneratedRecipeResult() throws {
         let project = try makeSwordProject()
         let recipe = try XCTUnwrap(project.recipes.first)
@@ -1010,7 +1049,7 @@ final class AddOnProjectTests: XCTestCase {
                 tags: ["minecraft:smithing_trim"],
                 template: .generated(itemID),
                 base: .generated(itemID),
-                addition: .generated(itemID)
+                addition: .vanilla("minecraft:redstone")
             )),
             .smithingTransformRecipe(SmithingTransformRecipeDefinition(
                 id: badID(6),
