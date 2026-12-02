@@ -240,6 +240,7 @@ private struct UITestingLLMClient: LLMClient {
         let usesRedstoneBrewingSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-brewing-set")
         let usesRedstoneStructureSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-structure-set")
         let usesRedstoneOreSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-ore-set")
+        let usesCropGrowth = ProcessInfo.processInfo.arguments.contains("--ui-testing-crop-growth")
         let usesRedstoneCropSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-crop-set")
         let usesRedstoneBossSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-boss-set")
         let usesRedstoneMechanicSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-mechanic-set")
@@ -374,6 +375,16 @@ private struct UITestingLLMClient: LLMClient {
                 originalPrompt: prompt,
                 identity: identity
             )
+        } else if usesCropGrowth {
+            project = try AddOnProject.materialCropSet(
+                materialName: "Crop Growth",
+                color: .green,
+                sourceItem: "minecraft:diamond",
+                sourceCount: 4,
+                shortDescription: "A plantable crop with eight visible growth stages and mature harvest drops.",
+                originalPrompt: prompt,
+                identity: identity
+            )
         } else if usesRedstoneCropSet {
             project = try AddOnProject.materialCropSet(
                 materialName: "Redstone",
@@ -497,6 +508,11 @@ private struct UITestingLLMClient: LLMClient {
                 identity: identity
             )
         }
+        // The pinned crop identity keeps its pack UUIDs and its content ids, and its manifest version
+        // must stay 1.0.0. Run 46574294532 shipped 1.0.29933421 and Minecraft silently ignored the pack
+        // — no Content Log lines, no block, item or recipe — while e903973's 1.0.0 parsed it (Blocks,
+        // Scripting and Texture lines). Stale pinned packs are prevented by the pre-run pinned-UUID
+        // sweep in scripts/minecraft-cleanup.sh, not by a version bump, so do not re-add one here.
         return ProjectGeneration(outcome: .ready, message: "Ready", project: project, allowance: uiTestingAllowance)
     }
 
