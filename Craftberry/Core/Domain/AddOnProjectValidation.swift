@@ -258,6 +258,28 @@ public enum AddOnProjectValidator {
                 issues.append(CompilationIssue(severity: .error, code: "invalid_mechanic_amplifier", path: "\(mechanicPath).action.amplifier", message: "Mechanic effect amplifier must be between 0 and 4."))
             }
         }
+        appendDuplicateIssues(
+            values: project.scriptedDrinks.map(\.id),
+            code: "duplicate_scripted_drink_id",
+            path: "content.scriptedDrinks",
+            noun: "scripted drink",
+            to: &issues
+        )
+        for drink in project.scriptedDrinks {
+            let drinkPath = "content.scriptedDrinks.\(drink.id.rawValue)"
+            if !itemIDs.contains(drink.itemID) {
+                issues.append(CompilationIssue(severity: .error, code: "missing_scripted_drink_item", path: "\(drinkPath).itemID", message: "Scripted drink references missing item \(drink.itemID.rawValue)."))
+            }
+            if !MechanicAction.durationSeconds.contains(drink.action.durationSeconds) {
+                issues.append(CompilationIssue(severity: .error, code: "invalid_scripted_drink_duration", path: "\(drinkPath).action.durationSeconds", message: "Scripted drink effect duration must be between 5 and 60 seconds."))
+            }
+            if !MechanicAction.amplifiers.contains(drink.action.amplifier) {
+                issues.append(CompilationIssue(severity: .error, code: "invalid_scripted_drink_amplifier", path: "\(drinkPath).action.amplifier", message: "Scripted drink effect amplifier must be between 0 and 4."))
+            }
+            if !ScriptedDrinkDefinition.splashRadii.contains(drink.splashRadius) {
+                issues.append(CompilationIssue(severity: .error, code: "invalid_splash_radius", path: "\(drinkPath).splashRadius", message: "Splash radius must be between 1 and 8 blocks."))
+            }
+        }
         for item in project.items {
             let itemPath = "content.items.\(item.id.rawValue)"
             if item.displayName.contains("\n") || item.displayName.contains("\r") {

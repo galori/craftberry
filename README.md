@@ -109,6 +109,14 @@ For every future content-family or material enhancement:
   `minecraft:trim_materials` does not help: the same rejection stays and
   vanilla's `smithing_armor_trim` recipe then enumerates the item and fails
   too, so the validator rejects a generated trim addition.
+- Brewed elixirs are scripted effects, not engine potions. Overriding
+  `minecraft:potion` renames every potion in the add-on, so a drink is an
+  ordinary generated item handled by `scripts/main.js`: `itemUse` removes one
+  item from the player's selected slot through `minecraft:inventory` and
+  `selectedSlotIndex`, then applies the validated effect. A splash drink also
+  spawns `minecraft:splash_spell_emitter` and affects living entities within
+  its validated radius. The script module stays on stable `@minecraft/server`
+  `2.8.0`; never emit a beta or experimental module for drinks.
 
 ## Physical iPhone workflow
 

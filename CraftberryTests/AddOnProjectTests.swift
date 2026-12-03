@@ -271,6 +271,42 @@ final class AddOnProjectTests: XCTestCase {
         XCTAssertEqual(decoded, project)
     }
 
+    func testMaterialBrewingSetBuildsScriptedDrinkAndSplashDrink() throws {
+        let project = try AddOnProject.materialBrewingSet(materialName: "Azure", originalPrompt: "brewing", identity: testIdentity())
+        XCTAssertEqual(project.scriptedDrinks.count, 2)
+        let drink = try XCTUnwrap(project.scriptedDrinks.first { $0.delivery == .drink })
+        let splash = try XCTUnwrap(project.scriptedDrinks.first { $0.delivery == .splash })
+        XCTAssertEqual(drink.action, MechanicAction(effect: .regeneration, durationSeconds: 10, amplifier: 0))
+        XCTAssertEqual(splash.action, MechanicAction(effect: .speed, durationSeconds: 10, amplifier: 0))
+        XCTAssertEqual(splash.splashRadius, 4)
+        XCTAssertTrue(project.items.contains { $0.id == drink.itemID && $0.traits.maximumStackSize == 16 })
+        XCTAssertTrue(project.items.contains { $0.id == splash.itemID && $0.displayName == "Azure Splash Elixir" })
+        XCTAssertEqual(project.brewingContainerRecipes.first?.output, .generated(splash.itemID))
+        XCTAssertTrue(AddOnProjectValidator.validate(project, profile: .current).isSuccessful)
+        let decoded = try JSONDecoder().decode(AddOnProject.self, from: JSONEncoder().encode(project))
+        XCTAssertEqual(decoded, project)
+    }
+
+    func testValidatorRejectsScriptedDrinksThatBreakTheBounds() throws {
+        let base = try AddOnProject.materialBrewingSet(originalPrompt: "brewing", identity: testIdentity())
+        let good = try XCTUnwrap(base.scriptedDrinks.first)
+        func project(replacing drinks: [ScriptedDrinkDefinition]) -> AddOnProject {
+            AddOnProject(id: base.id, namespace: base.namespace, displayName: base.displayName, packUUIDs: base.packUUIDs, buildVersion: base.buildVersion, targetProfileID: base.targetProfileID, originalPrompt: base.originalPrompt, content: base.content.filter { if case .scriptedDrink = $0 { false } else { true } } + drinks.map(AddOnContentNode.scriptedDrink))
+        }
+        func codes(_ project: AddOnProject) -> Set<String> { Set(AddOnProjectValidator.validate(project, profile: .current).errors.map(\.code)) }
+
+        let missingItem = ScriptedDrinkDefinition(id: good.id, itemID: ContentID("nope"), action: good.action, delivery: .drink)
+        XCTAssertTrue(codes(project(replacing: [missingItem])).contains("missing_scripted_drink_item"))
+        let tooLong = ScriptedDrinkDefinition(id: good.id, itemID: good.itemID, action: MechanicAction(effect: .speed, durationSeconds: 61, amplifier: 0), delivery: .drink)
+        XCTAssertTrue(codes(project(replacing: [tooLong])).contains("invalid_scripted_drink_duration"))
+        let tooStrong = ScriptedDrinkDefinition(id: good.id, itemID: good.itemID, action: MechanicAction(effect: .speed, durationSeconds: 10, amplifier: 5), delivery: .drink)
+        XCTAssertTrue(codes(project(replacing: [tooStrong])).contains("invalid_scripted_drink_amplifier"))
+        let tooWide = ScriptedDrinkDefinition(id: good.id, itemID: good.itemID, action: good.action, delivery: .splash, splashRadius: 9)
+        XCTAssertTrue(codes(project(replacing: [tooWide])).contains("invalid_splash_radius"))
+        let duplicate = ScriptedDrinkDefinition(id: good.id, itemID: good.itemID, action: good.action, delivery: .splash)
+        XCTAssertTrue(codes(project(replacing: [good, duplicate])).contains("duplicate_scripted_drink_id"))
+    }
+
     func testMaterialMechanicSetRejectsOutOfRangeEffectBounds() {
         for seconds in [4, 61] {
             XCTAssertThrowsError(try AddOnProject.materialMechanicSet(durationSeconds: seconds, originalPrompt: "charm")) {
