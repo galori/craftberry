@@ -455,6 +455,11 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertEqual(place.fallbackX, place.x, accuracy: 0.001)
         XCTAssertEqual(place.fallbackY, place.y, accuracy: 0.001)
         guard case .redCluster = place.expectation else { return XCTFail("The place must assert the reagent box filled.") }
+        let names = steps.map(\.name)
+        guard let fade = names.firstIndex(of: "Wait for the pickup tooltip to fade"),
+              let placeIndex = names.firstIndex(of: "Place redstone ingot in the reagent slot"),
+              fade < placeIndex
+        else { return XCTFail("A tooltip fade wait must precede the reagent place tap.") }
         assertTap(named: "Place blaze powder in the fuel slot", in: steps, x: 0.5885, y: 0.3419)
     }
 

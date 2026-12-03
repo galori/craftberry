@@ -1434,12 +1434,17 @@ enum MinecraftBrewingScriptedPlan {
     /// absence check false-fails a successful lift and its own retry undoes it. The
     /// place half is safe to verify (a filled box stays filled, so no tap fires twice)
     /// and retries a swallowed place tap; a swallowed pickup leaves the box empty and
-    /// fails loudly there instead of cascading to the elixir count.
+    /// fails loudly there instead of cascading to the elixir count. The pickup tap raises
+    /// a tooltip that swallows taps landing inside its life: run 47096309792 shows it up
+    /// 1 s after the pickup and gone 5 s later, while both place taps inside that window
+    /// read matched=0. So the place taps wait out the fade first (4 s on top of the 1 s
+    /// settle); the verify's own retry then lands a second tap 2.5 s later still.
     private static func verifiedReagentTransfer() -> [MinecraftStep] {
         let place = Layout.reagentSlot
         return [
             screenHotbarStep(1, item: "redstone ingot"),
             MinecraftStep(name: "Wait after selecting redstone ingot for the reagent slot", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Wait for the pickup tooltip to fade", action: .wait(seconds: 4)),
             MinecraftStep(
                 name: "Place redstone ingot in the reagent slot",
                 action: .tapUntilPixels(
