@@ -438,19 +438,13 @@ final class MinecraftE2ESupportTests: XCTestCase {
             guard case .tapUntilPixels(let x, let y, let fallbackX, let fallbackY, let expectation) = steps.first(where: { $0.name == name })?.action else { return nil }
             return (x, y, fallbackX, fallbackY, expectation)
         }
-        // Run 47037432013 left the ingot in slot 1 with coordinates that moved it in
-        // run 47015137377: the engine silently ignores some synthesized taps. Each half
-        // of the transfer is verified instead, retrying the identical tap, so a retry
-        // can never drop the ingot somewhere new.
-        guard let pickup = tapUntilPixels(named: "Select redstone ingot in brewing-screen hotbar slot 1") else {
-            XCTFail("The ingot pickup must be a verified tap-until-placed step.")
-            return
-        }
-        XCTAssertEqual(pickup.x, 0.1698, accuracy: 0.001)
-        XCTAssertEqual(pickup.y, 0.2568, accuracy: 0.001)
-        XCTAssertEqual(pickup.fallbackX, pickup.x, accuracy: 0.001)
-        XCTAssertEqual(pickup.fallbackY, pickup.y, accuracy: 0.001)
-        guard case .redAbsent = pickup.expectation else { return XCTFail("The pickup must assert the hotbar cell emptied.") }
+        // Run 47063547997 read matched=1712 on every sample across two pickup taps:
+        // either both taps were ignored, or tap 1 lifted the ingot onto the cursor
+        // (rendered at the tap point, inside the checked region) and the absence
+        // check's own retry put it back. So the pickup stays a plain tap like every
+        // smithing pick; only the place half is verified, where a filled box stays
+        // filled and no tap can fire twice.
+        assertTap(named: "Select redstone ingot in brewing-screen hotbar slot 1", in: steps, x: 0.1698, y: 0.2568)
         guard let place = tapUntilPixels(named: "Place redstone ingot in the reagent slot") else {
             XCTFail("The reagent place must be a verified tap-until-placed step.")
             return

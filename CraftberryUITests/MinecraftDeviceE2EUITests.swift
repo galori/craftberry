@@ -1423,31 +1423,19 @@ enum MinecraftBrewingScriptedPlan {
         setupAndElixirSteps() + drinkProofSteps() + splashConversionSteps() + splashProofSteps()
     }
 
-    /// Verified version of the ingot transfer into the reagent slot. The engine silently
-    /// ignores some synthesized taps (run 47037432013 left the ingot in slot 1 with
-    /// coordinates that moved it in run 47015137377), so each half asserts its own outcome
-    /// instead of tapping blind: the pickup must empty the hotbar cell and the place must
-    /// fill the reagent box. tapUntilPixels checks before tapping, so a retry only fires
-    /// while the cell is still full/empty, and a persistent miss fails here instead of
-    /// cascading into a confusing zero-elixir count. Regions mirror the smithing
-    /// noRedItem/filledCell radii around the tap coordinates.
+    /// Ingot transfer into the reagent slot: plain-tap pickup like every smithing pick,
+    /// verified-tap place. The pickup must NOT be a tapUntilPixels absence check: run
+    /// 47063547997 read matched=1712 on every sample across two taps, which fits two
+    /// stories -- taps ignored, or tap 1 lifted the ingot and tap 2 put it back. A lifted
+    /// ingot renders on the cursor at the tap point, inside the checked region, so an
+    /// absence check false-fails a successful lift and its own retry undoes it. The
+    /// place half is safe to verify (a filled box stays filled, so no tap fires twice)
+    /// and retries a swallowed place tap; a swallowed pickup leaves the box empty and
+    /// fails loudly there instead of cascading to the elixir count.
     private static func verifiedReagentTransfer() -> [MinecraftStep] {
-        guard let pickup = Layout.screenHotbar[1] else {
-            return [screenHotbarStep(1, item: "redstone ingot")]
-        }
         let place = Layout.reagentSlot
         return [
-            MinecraftStep(
-                name: "Select redstone ingot in brewing-screen hotbar slot 1",
-                action: .tapUntilPixels(
-                    x: pickup.x, y: pickup.y, fallbackX: pickup.x, fallbackY: pickup.y,
-                    expectation: .redAbsent(
-                        xRange: (pickup.x - 0.018)...(pickup.x + 0.018),
-                        yRange: (pickup.y - 0.034)...(pickup.y + 0.034),
-                        maximumCount: 2
-                    )
-                )
-            ),
+            screenHotbarStep(1, item: "redstone ingot"),
             MinecraftStep(name: "Wait after selecting redstone ingot for the reagent slot", action: .wait(seconds: 1)),
             MinecraftStep(
                 name: "Place redstone ingot in the reagent slot",
