@@ -1475,8 +1475,8 @@ enum MinecraftBrewingScriptedPlan {
         let elixirName = MinecraftBrewingScriptedFixture.elixirName
         return [
             MinecraftStep(name: "Clear leftover redstone before the brewing gives", action: .chatCommand("/clear @s redstone")),
-            // The fixture world carries its own ingots, so clear them and give exactly one:
-            // slot 1 is free after the clear, so the give lands where the reagent transfer taps.
+            // The fixture world carries its own ingots, so clear them and give exactly one.
+            // The dirt spacer takes slot 1 so the ingot lands in slot 2, whose taps lift.
             MinecraftStep(name: "Clear leftover generated ingots so the count starts at one", action: .chatCommand(MinecraftBrewingScriptedFixture.clearIngots)),
             // Slot 1 taps deliver but never lift (tooltip up, ingot stays put in four
             // of five runs), while slots 2 and 3 always lift, so a dirt spacer holds
