@@ -1398,11 +1398,14 @@ enum MinecraftBrewingScriptedPlan {
         // middle-right bottle slot (end-of-wait screenshot: reagent box empty with its
         // ghost, the ingot sitting in the middle-right box, no brewing progress, and
         // the elixir count at zero). The reagent box is the top-left box on the fuel
-        // tap's row, one column toward the bottle tap, so it keeps the fuel tap's x
-        // with a y interpolated between the fuel and bottle taps.
+        // tap's row, one column toward the bottle tap. Run 47079566320 proved that
+        // interpolation wrong: its place taps landed at buffer (603, 1490), in the
+        // pipes below-right of the box, and every sample read matched=0 with the
+        // ingot still in slot 1. The box borders measured in that run's own frames
+        // (left 432, right 587, top 1265, bottom 1414) put the center at (0.529, 0.565).
         static let standWorldTap = MinecraftCoordinate(x: 0.50, y: 0.27)
         static let fuelSlot = MinecraftCoordinate(x: 0.5885, y: 0.3419)
-        static let reagentSlot = MinecraftCoordinate(x: 0.5885, y: 0.485)
+        static let reagentSlot = MinecraftCoordinate(x: 0.529, y: 0.565)
         static let bottleSlot = MinecraftCoordinate(x: 0.6862, y: 0.5637)
         static let outputSlot = MinecraftCoordinate(x: 0.6862, y: 0.5637)
         static let closeStand = MinecraftCoordinate(x: 0.8640, y: 0.1290)
