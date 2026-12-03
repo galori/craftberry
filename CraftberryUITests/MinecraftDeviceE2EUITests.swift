@@ -1434,9 +1434,14 @@ enum MinecraftBrewingScriptedPlan {
     /// still fails loudly at the final place check. The pickup stays a plain tap: a
     /// lifted ingot renders on the cursor at the tap point (run 47096309792 read the
     /// same matched=1712 lifted as resting), so an absence check false-fails a successful
-    /// lift and its own retry puts the ingot back.
+    /// lift and its own retry puts the ingot back. Four of the last five runs tapped a
+    /// full slot 1, raised its tooltip, and lifted nothing, while slots 2 and 3 always
+    /// lift -- the one systematic difference is slot 1 wearing the selection highlight
+    /// in every failure frame. So the first tap goes to empty slot 2 to move selection
+    /// off slot 1 before the pickup: a no-op when selection was never the blocker, and
+    /// the run's screenshots adjudicate it (pickup works means selection was the cause).
     private static func verifiedReagentTransfer() -> [MinecraftStep] {
-        guard let retryPickup = Layout.screenHotbar[1] else {
+        guard let retryPickup = Layout.screenHotbar[1], let deselect = Layout.screenHotbar[2] else {
             return [screenHotbarStep(1, item: "redstone ingot")]
         }
         let place = Layout.reagentSlot
@@ -1452,6 +1457,8 @@ enum MinecraftBrewingScriptedPlan {
             )
         )
         return [
+            MinecraftStep.tap("Select empty brewing-screen hotbar slot 2 to deselect slot 1", deselect),
+            MinecraftStep(name: "Wait after deselecting brewing-screen hotbar slot 1", action: .wait(seconds: 1)),
             screenHotbarStep(1, item: "redstone ingot"),
             MinecraftStep(name: "Wait after selecting redstone ingot for the reagent slot", action: .wait(seconds: 1)),
             MinecraftStep(name: "Wait for the pickup tooltip to fade", action: .wait(seconds: 4)),

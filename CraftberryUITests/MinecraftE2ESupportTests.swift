@@ -448,6 +448,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
         // no-op when the first already landed, and a persistent miss still fails loudly
         // at the final verified place.
         assertTap(named: "Select redstone ingot in brewing-screen hotbar slot 1", in: steps, x: 0.1698, y: 0.2568)
+        assertTap(named: "Select empty brewing-screen hotbar slot 2 to deselect slot 1", in: steps, x: 0.2251, y: 0.2568)
         assertTap(named: "Place redstone ingot in the reagent slot", in: steps, x: 0.529, y: 0.565)
         assertTap(named: "Select redstone ingot in brewing-screen hotbar slot 1 (retry)", in: steps, x: 0.1698, y: 0.2568)
         guard let place = tapUntilPixels(named: "Place redstone ingot in the reagent slot (verify)") else {
@@ -464,7 +465,9 @@ final class MinecraftE2ESupportTests: XCTestCase {
               let placeIndex = names.firstIndex(of: "Place redstone ingot in the reagent slot"),
               let retryFade = names.firstIndex(of: "Wait for the retry tooltip to fade"),
               let verifyIndex = names.firstIndex(of: "Place redstone ingot in the reagent slot (verify)"),
-              fade < placeIndex, placeIndex < verifyIndex, retryFade < verifyIndex
+              let deselect = names.firstIndex(of: "Select empty brewing-screen hotbar slot 2 to deselect slot 1"),
+              let pickup = names.firstIndex(of: "Select redstone ingot in brewing-screen hotbar slot 1"),
+              fade < placeIndex, placeIndex < verifyIndex, retryFade < verifyIndex, deselect < pickup
         else { return XCTFail("A tooltip fade wait must precede each reagent place tap.") }
         assertTap(named: "Place blaze powder in the fuel slot", in: steps, x: 0.5885, y: 0.3419)
     }
