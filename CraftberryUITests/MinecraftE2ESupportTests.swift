@@ -340,7 +340,8 @@ final class MinecraftE2ESupportTests: XCTestCase {
         for expected in [
             "/clear @s redstone",
             fixture.clearIngots,
-            fixture.giveIngot,
+            // PROBE: pairs with the dust give in the scenario; reverted after the run.
+            "/give @s redstone 1",
             "/setblock 98 80 95 brewing_stand",
             "/give @s potion 1 14",
             "/give @s blaze_powder 1",
