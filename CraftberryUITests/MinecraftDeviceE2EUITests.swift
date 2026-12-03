@@ -1479,11 +1479,7 @@ enum MinecraftBrewingScriptedPlan {
             // of five runs), while slots 2 and 3 always lift, so a dirt spacer holds
             // slot 1 and every transfer taps one cell over from the old layout.
             MinecraftStep(name: "Give the player one dirt block to hold brewing-screen hotbar slot 1", action: .chatCommand("/give @s dirt 1")),
-            // PROBE: vanilla dust instead of the custom ingot. If the box fills, the
-            // engine lifts vanilla but refuses our custom item and the failure is
-            // product-level, not taps. Revert after the run; downstream asserts are
-            // expected to fail (no ingot, no elixir).
-            MinecraftStep(name: "PROBE Give vanilla redstone dust instead of the custom ingot", action: .chatCommand("/give @s redstone 1")),
+            MinecraftStep(name: "Give the player one redstone ingot for the reagent", action: .chatCommand(MinecraftBrewingScriptedFixture.giveIngot)),
             MinecraftStep(name: "Place a brewing stand at the prepared station", action: .chatCommand("/setblock 98 80 95 brewing_stand")),
             MinecraftStep(name: "Give the player one swiftness potion", action: .chatCommand("/give @s potion 1 14")),
             MinecraftStep(name: "Give the player blaze powder for stand fuel", action: .chatCommand("/give @s blaze_powder 1")),
