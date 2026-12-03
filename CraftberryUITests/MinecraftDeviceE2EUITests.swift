@@ -1431,13 +1431,16 @@ enum MinecraftBrewingScriptedPlan {
     /// box empty), so the transfer runs twice: every step of the second attempt is a
     /// no-op when the first already landed (an empty cell tapped with an empty cursor
     /// moves nothing; a filled box verifies without tapping), and a persistent miss
-    /// still fails loudly at the final place check. Slot 1 taps deliver (tooltip up)
-    /// but never lift -- four of five runs left the ingot sitting there while slots 2
-    /// and 3 always lift -- so the ingot is given into slot 2 instead (a dirt spacer
-    /// holds slot 1) and every transfer taps the proven row one cell over. The pickup
-    /// stays a plain tap: a lifted ingot renders on the cursor at the tap point (run
-    /// 47096309792 read the same matched=1712 lifted as resting), so an absence check
-    /// false-fails a successful lift and its own retry puts the ingot back.
+    /// still fails loudly at the final place check. Slot-1 taps deliver (tooltip up)
+    /// but never lift, and the vanilla-dust probe (run 47198602970) failed the same way
+    /// from slot 2 -- while the first two pickups of every run always land. So this
+    /// transfer runs FIRST, right after the screen settles, giving the ingot pickup
+    /// the same fresh-screen conditions as the always-working fuel pickup; blaze and
+    /// potion follow with their proven taps. If the ingot still does not lift first,
+    /// the slot is cursed rather than the sequence and the screenshots will show it.
+    /// The pickup stays a plain tap (never an absence check): a lifted ingot renders
+    /// on the cursor at the tap point, indistinguishable from resting (matched=1712
+    /// both ways), so an absence check false-fails a successful lift.
     private static func verifiedReagentTransfer() -> [MinecraftStep] {
         guard let retryPickup = Layout.screenHotbar[2] else {
             return [screenHotbarStep(2, item: "redstone ingot")]
@@ -1487,9 +1490,9 @@ enum MinecraftBrewingScriptedPlan {
             MinecraftStep.tap("Open the brewing stand for the elixir recipe", Layout.standWorldTap),
             MinecraftStep(name: "Wait for the elixir brewing stand screen", action: .wait(seconds: 4)),
             MinecraftStep(name: "Confirm the brewing stand screen is open", action: .assertText("Brewing Stand|Brewing"))
-        ] + transfer("blaze powder", fromHotbarSlot: 4, to: "the fuel slot", coordinate: Layout.fuelSlot)
-        + transfer("swiftness potion", fromHotbarSlot: 3, to: "the bottle slot", coordinate: Layout.bottleSlot)
-        + verifiedReagentTransfer() + [
+        ] + verifiedReagentTransfer()
+        + transfer("blaze powder", fromHotbarSlot: 4, to: "the fuel slot", coordinate: Layout.fuelSlot)
+        + transfer("swiftness potion", fromHotbarSlot: 3, to: "the bottle slot", coordinate: Layout.bottleSlot) + [
                 MinecraftStep(name: "Wait for the \(elixirName) brew to finish", action: .wait(seconds: 25)),
                 MinecraftStep(name: "Clear the dirt spacer from brewing-screen hotbar slot 1", action: .chatCommand("/clear @s dirt")),
                 MinecraftStep.tap("Collect the \(elixirName) from the bottle slot", Layout.outputSlot),
