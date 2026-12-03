@@ -35,14 +35,36 @@ jobs:
           fi
           xcodebuild -version
 
-      - name: Prepare the existing keychain for codesign
+      - name: Unlock keychain for codesign
+        env:
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
-          # No secret is stored for this workflow. The signing Mac already has
-          # the Apple Development certificate; this only grants codesign
-          # access without a UI prompt when the login keychain is unlocked.
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
-            ~/Library/Keychains/login.keychain-db 2>&1 \
-            || echo "Keychain partition list not changed (keychain may be locked). Continuing."
+          # The signing identity lives in whatever keychain actually holds it.
+          # On 2026-11-30 the login keychain was found damaged
+          # (CSSMERR_CSP_INVALID_DATA) and signing moved to a recovered copy
+          # that sits first in the search list. Run 47010859458 failed with
+          # errSecInternalComponent because this workflow prepared only
+          # login.keychain-db. Unlock every candidate keychain, the same way
+          # the E2E workflow does.
+          security list-keychains 2>&1 || true
+          if [ -z "${KEYCHAIN_PASSWORD:-}" ]; then
+            echo "::error::KEYCHAIN_PASSWORD is not set. codesign cannot open its keychain from a launchd job without it."
+            exit 1
+          fi
+          for keychain in \
+            "$HOME/Library/Keychains/craftberry-recovered.keychain-db" \
+            "$HOME/Library/Keychains/login.keychain-db"; do
+            [ -f "$keychain" ] || continue
+            if security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$keychain"; then
+              echo "Unlocked $keychain"
+              security set-key-partition-list \
+                -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" \
+                "$keychain" >/dev/null 2>&1 || \
+                echo "::warning::could not set partition list on $keychain"
+            else
+              echo "::warning::could not unlock $keychain with KEYCHAIN_PASSWORD"
+            fi
+          done
           echo "Signing identities visible to codesign:"
           security find-identity -v -p codesigning
 
