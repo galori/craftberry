@@ -442,13 +442,19 @@ final class MinecraftE2ESupportTests: XCTestCase {
         // run 47015137377: the engine silently ignores some synthesized taps. Each half
         // of the transfer is verified instead, retrying the identical tap, so a retry
         // can never drop the ingot somewhere new.
-        let pickup = try XCTUnwrap(tapUntilPixels(named: "Select redstone ingot in brewing-screen hotbar slot 1"), "The ingot pickup must be a verified tap-until-placed step.")
+        guard let pickup = tapUntilPixels(named: "Select redstone ingot in brewing-screen hotbar slot 1") else {
+            XCTFail("The ingot pickup must be a verified tap-until-placed step.")
+            return
+        }
         XCTAssertEqual(pickup.x, 0.1698, accuracy: 0.001)
         XCTAssertEqual(pickup.y, 0.2568, accuracy: 0.001)
         XCTAssertEqual(pickup.fallbackX, pickup.x, accuracy: 0.001)
         XCTAssertEqual(pickup.fallbackY, pickup.y, accuracy: 0.001)
         guard case .redAbsent = pickup.expectation else { return XCTFail("The pickup must assert the hotbar cell emptied.") }
-        let place = try XCTUnwrap(tapUntilPixels(named: "Place redstone ingot in the reagent slot"), "The reagent place must be a verified tap-until-placed step.")
+        guard let place = tapUntilPixels(named: "Place redstone ingot in the reagent slot") else {
+            XCTFail("The reagent place must be a verified tap-until-placed step.")
+            return
+        }
         XCTAssertEqual(place.x, 0.5885, accuracy: 0.001)
         XCTAssertEqual(place.y, 0.485, accuracy: 0.001)
         XCTAssertEqual(place.fallbackX, place.x, accuracy: 0.001)
