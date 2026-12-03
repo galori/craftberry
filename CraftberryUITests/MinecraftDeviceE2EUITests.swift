@@ -1366,6 +1366,8 @@ enum MinecraftBrewingScriptedFixture {
     static let countElixir = "/clear @s \(elixirIdentifier) 0 0"
     static let countSplashElixir = "/clear @s \(splashElixirIdentifier) 0 0"
     static let countIngot = "/clear @s \(ingotIdentifier) 0 0"
+    static let clearIngots = "/clear @s \(ingotIdentifier)"
+    static let giveIngot = "/give @s \(ingotIdentifier) 1"
 
     static let splashOrigin = (x: 100, y: 80, z: 95)
     static let insideCreature = (x: 102, y: 81, z: 95)
@@ -1425,6 +1427,10 @@ enum MinecraftBrewingScriptedPlan {
         let elixirName = MinecraftBrewingScriptedFixture.elixirName
         return [
             MinecraftStep(name: "Clear leftover redstone before the brewing gives", action: .chatCommand("/clear @s redstone")),
+            // The fixture world carries its own ingots, so clear them and give exactly one:
+            // slot 1 is free after the clear, so the give lands where the reagent transfer taps.
+            MinecraftStep(name: "Clear leftover generated ingots so the count starts at one", action: .chatCommand(MinecraftBrewingScriptedFixture.clearIngots)),
+            MinecraftStep(name: "Give the player one redstone ingot for the reagent", action: .chatCommand(MinecraftBrewingScriptedFixture.giveIngot)),
             MinecraftStep(name: "Place a brewing stand at the prepared station", action: .chatCommand("/setblock 98 80 95 brewing_stand")),
             MinecraftStep(name: "Give the player one swiftness potion", action: .chatCommand("/give @s potion 1 14")),
             MinecraftStep(name: "Give the player blaze powder for stand fuel", action: .chatCommand("/give @s blaze_powder 1")),
@@ -1442,9 +1448,9 @@ enum MinecraftBrewingScriptedPlan {
                 MinecraftStep(name: "Wait after moving the \(elixirName) to the hotbar", action: .wait(seconds: 1)),
                 MinecraftStep.tap("Close the brewing stand after collecting the elixir", Layout.closeStand),
                 MinecraftStep(name: "Wait after closing the elixir station", action: .wait(seconds: 2)),
-                // A nonzero count here means the reagent never left the inventory, which
-                // fails fast at a missed pickup. A placement into the wrong stand slot
-                // still reads zero here; the elixir count below catches that case.
+                // Setup gives exactly one ingot, so a nonzero count here means the reagent
+                // never left the inventory. Run 47024105854 answered "has 9 items" because
+                // the fixture world's leftover ingots were never cleared.
                 MinecraftStep(name: "Count the redstone ingot after the brew", action: .chatCommand(MinecraftBrewingScriptedFixture.countIngot)),
                 MinecraftStep(name: "Confirm the ingot was consumed by the brew", action: .assertText("no items to remove")),
                 MinecraftStep(name: "Confirm the collected \(elixirName)", action: .chatCommand(MinecraftBrewingScriptedFixture.countElixir)),

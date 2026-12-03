@@ -339,6 +339,8 @@ final class MinecraftE2ESupportTests: XCTestCase {
 
         for expected in [
             "/clear @s redstone",
+            fixture.clearIngots,
+            fixture.giveIngot,
             "/setblock 98 80 95 brewing_stand",
             "/give @s potion 1 14",
             "/give @s blaze_powder 1",
