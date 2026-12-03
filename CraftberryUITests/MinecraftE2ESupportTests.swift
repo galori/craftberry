@@ -433,8 +433,28 @@ final class MinecraftE2ESupportTests: XCTestCase {
         // the fuel tap's y, so it lands in the fuel tap's display column one box-row
         // down, in the middle-right bottle slot, and the brew never starts. The
         // reagent box sits on the fuel tap's row toward the bottle tap's column.
-        assertTap(named: "Place redstone ingot in the reagent slot", in: MinecraftE2EScenario.redstoneBrewingSet.postCraftingSteps, x: 0.5885, y: 0.485)
-        assertTap(named: "Place blaze powder in the fuel slot", in: MinecraftE2EScenario.redstoneBrewingSet.postCraftingSteps, x: 0.5885, y: 0.3419)
+        let steps = MinecraftE2EScenario.redstoneBrewingSet.postCraftingSteps
+        func tapUntilPixels(named name: String) -> (x: CGFloat, y: CGFloat, fallbackX: CGFloat, fallbackY: CGFloat, expectation: MinecraftPixelExpectation)? {
+            guard case .tapUntilPixels(let x, let y, let fallbackX, let fallbackY, let expectation) = steps.first(where: { $0.name == name })?.action else { return nil }
+            return (x, y, fallbackX, fallbackY, expectation)
+        }
+        // Run 47037432013 left the ingot in slot 1 with coordinates that moved it in
+        // run 47015137377: the engine silently ignores some synthesized taps. Each half
+        // of the transfer is verified instead, retrying the identical tap, so a retry
+        // can never drop the ingot somewhere new.
+        let pickup = try XCTUnwrap(tapUntilPixels(named: "Select redstone ingot in brewing-screen hotbar slot 1"), "The ingot pickup must be a verified tap-until-placed step.")
+        XCTAssertEqual(pickup.x, 0.1698, accuracy: 0.001)
+        XCTAssertEqual(pickup.y, 0.2568, accuracy: 0.001)
+        XCTAssertEqual(pickup.fallbackX, pickup.x, accuracy: 0.001)
+        XCTAssertEqual(pickup.fallbackY, pickup.y, accuracy: 0.001)
+        guard case .redAbsent = pickup.expectation else { return XCTFail("The pickup must assert the hotbar cell emptied.") }
+        let place = try XCTUnwrap(tapUntilPixels(named: "Place redstone ingot in the reagent slot"), "The reagent place must be a verified tap-until-placed step.")
+        XCTAssertEqual(place.x, 0.5885, accuracy: 0.001)
+        XCTAssertEqual(place.y, 0.485, accuracy: 0.001)
+        XCTAssertEqual(place.fallbackX, place.x, accuracy: 0.001)
+        XCTAssertEqual(place.fallbackY, place.y, accuracy: 0.001)
+        guard case .redCluster = place.expectation else { return XCTFail("The place must assert the reagent box filled.") }
+        assertTap(named: "Place blaze powder in the fuel slot", in: steps, x: 0.5885, y: 0.3419)
     }
 
     func testBrewingAcceptanceRadiusBracketsTheScriptFourBlocks() {

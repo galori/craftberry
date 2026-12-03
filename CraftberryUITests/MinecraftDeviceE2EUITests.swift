@@ -1423,6 +1423,47 @@ enum MinecraftBrewingScriptedPlan {
         setupAndElixirSteps() + drinkProofSteps() + splashConversionSteps() + splashProofSteps()
     }
 
+    /// Verified version of the ingot transfer into the reagent slot. The engine silently
+    /// ignores some synthesized taps (run 47037432013 left the ingot in slot 1 with
+    /// coordinates that moved it in run 47015137377), so each half asserts its own outcome
+    /// instead of tapping blind: the pickup must empty the hotbar cell and the place must
+    /// fill the reagent box. tapUntilPixels checks before tapping, so a retry only fires
+    /// while the cell is still full/empty, and a persistent miss fails here instead of
+    /// cascading into a confusing zero-elixir count. Regions mirror the smithing
+    /// noRedItem/filledCell radii around the tap coordinates.
+    private static func verifiedReagentTransfer() -> [MinecraftStep] {
+        guard let pickup = Layout.screenHotbar[1] else {
+            return [screenHotbarStep(1, item: "redstone ingot")]
+        }
+        let place = Layout.reagentSlot
+        return [
+            MinecraftStep(
+                name: "Select redstone ingot in brewing-screen hotbar slot 1",
+                action: .tapUntilPixels(
+                    x: pickup.x, y: pickup.y, fallbackX: pickup.x, fallbackY: pickup.y,
+                    expectation: .redAbsent(
+                        xRange: (pickup.x - 0.018)...(pickup.x + 0.018),
+                        yRange: (pickup.y - 0.034)...(pickup.y + 0.034),
+                        maximumCount: 2
+                    )
+                )
+            ),
+            MinecraftStep(name: "Wait after selecting redstone ingot for the reagent slot", action: .wait(seconds: 1)),
+            MinecraftStep(
+                name: "Place redstone ingot in the reagent slot",
+                action: .tapUntilPixels(
+                    x: place.x, y: place.y, fallbackX: place.x, fallbackY: place.y,
+                    expectation: .redCluster(
+                        xRange: (place.x - 0.018)...(place.x + 0.018),
+                        yRange: (place.y - 0.034)...(place.y + 0.034),
+                        minimumCount: 20
+                    )
+                )
+            ),
+            MinecraftStep(name: "Wait after placing redstone ingot in the reagent slot", action: .wait(seconds: 1))
+        ]
+    }
+
     private static func setupAndElixirSteps() -> [MinecraftStep] {
         let elixirName = MinecraftBrewingScriptedFixture.elixirName
         return [
@@ -1439,8 +1480,8 @@ enum MinecraftBrewingScriptedPlan {
             MinecraftStep(name: "Wait for the elixir brewing stand screen", action: .wait(seconds: 4)),
             MinecraftStep(name: "Confirm the brewing stand screen is open", action: .assertText("Brewing Stand|Brewing"))
         ] + transfer("blaze powder", fromHotbarSlot: 3, to: "the fuel slot", coordinate: Layout.fuelSlot)
-            + transfer("swiftness potion", fromHotbarSlot: 2, to: "the bottle slot", coordinate: Layout.bottleSlot)
-            + transfer("redstone ingot", fromHotbarSlot: 1, to: "the reagent slot", coordinate: Layout.reagentSlot) + [
+        + transfer("swiftness potion", fromHotbarSlot: 2, to: "the bottle slot", coordinate: Layout.bottleSlot)
+        + verifiedReagentTransfer() + [
                 MinecraftStep(name: "Wait for the \(elixirName) brew to finish", action: .wait(seconds: 25)),
                 MinecraftStep.tap("Collect the \(elixirName) from the bottle slot", Layout.outputSlot),
                 MinecraftStep(name: "Wait after collecting the \(elixirName)", action: .wait(seconds: 1)),
