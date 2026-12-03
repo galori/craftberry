@@ -439,16 +439,14 @@ final class MinecraftE2ESupportTests: XCTestCase {
             guard case .tapUntilPixels(let x, let y, let fallbackX, let fallbackY, let expectation) = steps.first(where: { $0.name == name })?.action else { return nil }
             return (x, y, fallbackX, fallbackY, expectation)
         }
-        // Slot 1 taps deliver (tooltip up) but never lift -- four of five runs left
-        // the ingot sitting there while slots 2 and 3 always lift -- so a dirt spacer
-        // holds slot 1, the ingot is given into slot 2, and every transfer taps one
-        // cell over. Pixel counts cannot tell lifted from resting (run 47096309792 read
-        // the same 1712 both ways), so the transfer runs twice instead: every
-        // second-attempt step is a no-op when the first already landed, and a
-        // persistent miss still fails loudly at the final verified place.
+        // The pickup stays a single attempt: a retry tap cannot tell a successful lift
+        // from a miss (a lifted ingot renders on the cursor at the tap point,
+        // indistinguishable from resting), so a retry after a lift would drop the ingot
+        // straight back and read exactly like a miss. Without it the failure frame
+        // disambiguates for free: slot still full means the pickup never lifted,
+        // slot empty with an empty box means the place taps never landed.
         assertTap(named: "Select redstone ingot in brewing-screen hotbar slot 2", in: steps, x: 0.2251, y: 0.2568)
         assertTap(named: "Place redstone ingot in the reagent slot", in: steps, x: 0.529, y: 0.565)
-        assertTap(named: "Select redstone ingot in brewing-screen hotbar slot 2 (retry)", in: steps, x: 0.2251, y: 0.2568)
         guard let place = tapUntilPixels(named: "Place redstone ingot in the reagent slot (verify)") else {
             XCTFail("The reagent place must be a verified tap-until-placed step.")
             return
@@ -461,13 +459,12 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let names = steps.map(\.name)
         guard let fade = names.firstIndex(of: "Wait for the pickup tooltip to fade"),
               let placeIndex = names.firstIndex(of: "Place redstone ingot in the reagent slot"),
-              let retryFade = names.firstIndex(of: "Wait for the retry tooltip to fade"),
               let verifyIndex = names.firstIndex(of: "Place redstone ingot in the reagent slot (verify)"),
               let pickup = names.firstIndex(of: "Select redstone ingot in brewing-screen hotbar slot 2"),
               let dirtGive = names.firstIndex(of: "Give the player one dirt block to hold brewing-screen hotbar slot 1"),
               let dirtClear = names.firstIndex(of: "Clear the dirt spacer from brewing-screen hotbar slot 1"),
-              fade < placeIndex, placeIndex < verifyIndex, retryFade < verifyIndex, dirtGive < pickup, placeIndex < dirtClear
-        else { return XCTFail("A tooltip fade wait must precede each reagent place tap, and the dirt spacer must bracket the transfer.") }
+              fade < placeIndex, placeIndex < verifyIndex, dirtGive < pickup, placeIndex < dirtClear
+        else { return XCTFail("A tooltip fade wait must precede the reagent place tap, and the dirt spacer must bracket the transfer.") }
         assertTap(named: "Place blaze powder in the fuel slot", in: steps, x: 0.5885, y: 0.3419)
         assertTap(named: "Place swiftness potion in the bottle slot", in: steps, x: 0.6862, y: 0.5637)
         assertTap(named: "Select swiftness potion in brewing-screen hotbar slot 3", in: steps, x: 0.2804, y: 0.2568)

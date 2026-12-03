@@ -1426,25 +1426,18 @@ enum MinecraftBrewingScriptedPlan {
         setupAndElixirSteps() + drinkProofSteps() + splashConversionSteps() + splashProofSteps()
     }
 
-    /// Ingot transfer with one idempotent retry. A swallowed pickup leaves the cursor
-    /// empty and the first place a no-op (run 47112826529: slot 1 still full, tooltip up,
-    /// box empty), so the transfer runs twice: every step of the second attempt is a
-    /// no-op when the first already landed (an empty cell tapped with an empty cursor
-    /// moves nothing; a filled box verifies without tapping), and a persistent miss
-    /// still fails loudly at the final place check. Slot-1 taps deliver (tooltip up)
-    /// but never lift, and the vanilla-dust probe (run 47198602970) failed the same way
-    /// from slot 2 -- while the first two pickups of every run always land. So this
-    /// transfer runs FIRST, right after the screen settles, giving the ingot pickup
-    /// the same fresh-screen conditions as the always-working fuel pickup; blaze and
-    /// potion follow with their proven taps. If the ingot still does not lift first,
-    /// the slot is cursed rather than the sequence and the screenshots will show it.
-    /// The pickup stays a plain tap (never an absence check): a lifted ingot renders
-    /// on the cursor at the tap point, indistinguishable from resting (matched=1712
-    /// both ways), so an absence check false-fails a successful lift.
+    /// Ingot transfer, attempted once on purpose with no pickup retry. Slot taps
+    /// deliver (tooltip up) yet the ingot never leaves, so every place tap is an
+    /// empty-cursor no-op and the box stays empty. A retry tap cannot tell success
+    /// from failure -- a lifted ingot renders on the cursor at the tap point,
+    /// indistinguishable from resting (matched=1712 both ways) -- so a retry after a
+    /// successful lift would drop the ingot straight back, and a retry after a miss
+    /// looks identical. With no retry the failure frame disambiguates for free: slot
+    /// still full means the pickup never lifted; slot empty with an empty box means
+    /// the place taps never landed. The transfer runs first, right after the screen
+    /// settles, giving the ingot pickup the same fresh-screen conditions as the
+    /// always-working fuel pickup.
     private static func verifiedReagentTransfer() -> [MinecraftStep] {
-        guard let retryPickup = Layout.screenHotbar[2] else {
-            return [screenHotbarStep(2, item: "redstone ingot")]
-        }
         let place = Layout.reagentSlot
         let placeCheck = MinecraftStep(
             name: "Place redstone ingot in the reagent slot (verify)",
@@ -1463,10 +1456,7 @@ enum MinecraftBrewingScriptedPlan {
             MinecraftStep(name: "Wait for the pickup tooltip to fade", action: .wait(seconds: 4)),
             MinecraftStep.tap("Place redstone ingot in the reagent slot", place),
             MinecraftStep(name: "Wait after placing redstone ingot in the reagent slot", action: .wait(seconds: 1)),
-            MinecraftStep.tap("Select redstone ingot in brewing-screen hotbar slot 2 (retry)", retryPickup),
-            MinecraftStep(name: "Wait after reselecting redstone ingot for the reagent slot", action: .wait(seconds: 1)),
-            MinecraftStep(name: "Wait for the retry tooltip to fade", action: .wait(seconds: 4)),
-            placeCheck,
+        placeCheck,
             MinecraftStep(name: "Wait after verifying redstone ingot placement", action: .wait(seconds: 1))
         ]
     }
@@ -1476,11 +1466,9 @@ enum MinecraftBrewingScriptedPlan {
         return [
             MinecraftStep(name: "Clear leftover redstone before the brewing gives", action: .chatCommand("/clear @s redstone")),
             // The fixture world carries its own ingots, so clear them and give exactly one.
-            // The dirt spacer takes slot 1 so the ingot lands in slot 2, whose taps lift.
+            // A dirt spacer holds hotbar slot 1 so the ingot lands in slot 2.
             MinecraftStep(name: "Clear leftover generated ingots so the count starts at one", action: .chatCommand(MinecraftBrewingScriptedFixture.clearIngots)),
-            // Slot 1 taps deliver but never lift (tooltip up, ingot stays put in four
-            // of five runs), while slots 2 and 3 always lift, so a dirt spacer holds
-            // slot 1 and every transfer taps one cell over from the old layout.
+            // Slot-1 taps deliver but never lift, so the ingot goes into slot 2.
             MinecraftStep(name: "Give the player one dirt block to hold brewing-screen hotbar slot 1", action: .chatCommand("/give @s dirt 1")),
             MinecraftStep(name: "Give the player one redstone ingot for the reagent", action: .chatCommand(MinecraftBrewingScriptedFixture.giveIngot)),
             MinecraftStep(name: "Place a brewing stand at the prepared station", action: .chatCommand("/setblock 98 80 95 brewing_stand")),
