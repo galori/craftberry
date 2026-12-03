@@ -345,6 +345,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
             "/give @s gunpowder 1",
             "/effect @s clear",
             fixture.countElixir,
+            fixture.countIngot,
             fixture.countSplashElixir,
             "/give @s \(fixture.elixirIdentifier) 2",
             "/give @s \(fixture.splashElixirIdentifier) 1",
@@ -363,6 +364,8 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let names = steps.map(\.name)
         let waitForBrew = try XCTUnwrap(names.firstIndex(of: "Wait for the \(fixture.elixirName) brew to finish"))
         let collectElixir = try XCTUnwrap(names.firstIndex(of: "Collect the \(fixture.elixirName) from the bottle slot"))
+        let countIngot = try XCTUnwrap(names.firstIndex(of: "Count the redstone ingot after the brew"))
+        let confirmIngotConsumed = try XCTUnwrap(names.firstIndex(of: "Confirm the ingot was consumed by the brew"))
         let confirmCollected = try XCTUnwrap(names.firstIndex(of: "Confirm exactly one brewed \(fixture.elixirName)"))
         let useDrink = try XCTUnwrap(names.firstIndex { $0.contains("Use the drink elixir in the air") })
         let probeDrink = try XCTUnwrap(names.firstIndex(of: "Probe for the drink effect"))
@@ -384,7 +387,9 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let confirmSplashCount = try XCTUnwrap(names.firstIndex(of: "Confirm the splash charge dropped by exactly one"))
 
         XCTAssertLessThan(waitForBrew, collectElixir)
-        XCTAssertLessThan(collectElixir, confirmCollected)
+        XCTAssertLessThan(collectElixir, countIngot)
+        XCTAssertLessThan(countIngot, confirmIngotConsumed)
+        XCTAssertLessThan(confirmIngotConsumed, confirmCollected)
         XCTAssertLessThan(confirmCollected, useDrink)
         XCTAssertLessThan(useDrink, probeDrink)
         XCTAssertLessThan(probeDrink, confirmDrinkEffect)
@@ -419,6 +424,15 @@ final class MinecraftE2ESupportTests: XCTestCase {
         ] {
             XCTAssertTrue(asserts.contains(expected), "The brewing plan lost the strict assert '\(expected)'.")
         }
+    }
+
+    func testBrewingReagentTapTargetsTheTopLeftIngredientBox() {
+        // Run 47015137377 proved the old reagent tap (0.6878, 0.3414) wrong: it shares
+        // the fuel tap's y, so it lands in the fuel tap's display column one box-row
+        // down, in the middle-right bottle slot, and the brew never starts. The
+        // reagent box sits on the fuel tap's row toward the bottle tap's column.
+        assertTap(named: "Place redstone ingot in the reagent slot", in: MinecraftE2EScenario.redstoneBrewingSet.postCraftingSteps, x: 0.5885, y: 0.485)
+        assertTap(named: "Place blaze powder in the fuel slot", in: MinecraftE2EScenario.redstoneBrewingSet.postCraftingSteps, x: 0.5885, y: 0.3419)
     }
 
     func testBrewingAcceptanceRadiusBracketsTheScriptFourBlocks() {

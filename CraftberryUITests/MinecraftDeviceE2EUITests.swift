@@ -1360,10 +1360,12 @@ enum MinecraftBrewingScriptedFixture {
     static let splashElixirName = "Redstone Splash Elixir"
     static let elixirIdentifier = "craftberry:redstone_brewtest_elixir"
     static let splashElixirIdentifier = "craftberry:redstone_brewtest_splash_elixir"
+    static let ingotIdentifier = "craftberry:redstone_brewtest_ingot"
     /// `/clear ... 0 0` reports a count without removing anything, so each count is a strict
     /// number rather than a success message.
     static let countElixir = "/clear @s \(elixirIdentifier) 0 0"
     static let countSplashElixir = "/clear @s \(splashElixirIdentifier) 0 0"
+    static let countIngot = "/clear @s \(ingotIdentifier) 0 0"
 
     static let splashOrigin = (x: 100, y: 80, z: 95)
     static let insideCreature = (x: 102, y: 81, z: 95)
@@ -1388,10 +1390,17 @@ enum MinecraftBrewingScriptedFixture {
 enum MinecraftBrewingScriptedPlan {
     private enum Layout {
         // Measured on the dedicated iPhone 13 Pro by the brewing acceptance plan on
-        // behavior/brewing-verification and reused unchanged.
+        // behavior/brewing-verification and reused unchanged, except the reagent slot:
+        // run 47015137377 proved (0.6878, 0.3414) wrong. It shares the fuel tap's y,
+        // so it lands in the fuel tap's display column one box-row down, in the
+        // middle-right bottle slot (end-of-wait screenshot: reagent box empty with its
+        // ghost, the ingot sitting in the middle-right box, no brewing progress, and
+        // the elixir count at zero). The reagent box is the top-left box on the fuel
+        // tap's row, one column toward the bottle tap, so it keeps the fuel tap's x
+        // with a y interpolated between the fuel and bottle taps.
         static let standWorldTap = MinecraftCoordinate(x: 0.50, y: 0.27)
         static let fuelSlot = MinecraftCoordinate(x: 0.5885, y: 0.3419)
-        static let reagentSlot = MinecraftCoordinate(x: 0.6878, y: 0.3414)
+        static let reagentSlot = MinecraftCoordinate(x: 0.5885, y: 0.485)
         static let bottleSlot = MinecraftCoordinate(x: 0.6862, y: 0.5637)
         static let outputSlot = MinecraftCoordinate(x: 0.6862, y: 0.5637)
         static let closeStand = MinecraftCoordinate(x: 0.8640, y: 0.1290)
@@ -1433,6 +1442,11 @@ enum MinecraftBrewingScriptedPlan {
                 MinecraftStep(name: "Wait after moving the \(elixirName) to the hotbar", action: .wait(seconds: 1)),
                 MinecraftStep.tap("Close the brewing stand after collecting the elixir", Layout.closeStand),
                 MinecraftStep(name: "Wait after closing the elixir station", action: .wait(seconds: 2)),
+                // A nonzero count here means the reagent never left the inventory, which
+                // fails fast at a missed pickup. A placement into the wrong stand slot
+                // still reads zero here; the elixir count below catches that case.
+                MinecraftStep(name: "Count the redstone ingot after the brew", action: .chatCommand(MinecraftBrewingScriptedFixture.countIngot)),
+                MinecraftStep(name: "Confirm the ingot was consumed by the brew", action: .assertText("no items to remove")),
                 MinecraftStep(name: "Confirm the collected \(elixirName)", action: .chatCommand(MinecraftBrewingScriptedFixture.countElixir)),
                 MinecraftStep(name: "Confirm exactly one brewed \(elixirName)", action: .assertText("has 1 items that match the criteria"))
             ]
