@@ -1582,17 +1582,18 @@ extension AddOnProject {
         )
         // Scripted, not engine potions: each drink is an ordinary generated item whose effect is
         // applied by scripts/main.js. Regeneration shows vanilla heart particles; speed visibly
-        // moves every affected creature.
+        // moves every affected creature. Sixty seconds is the validated maximum, chosen so the
+        // device effect probe (`/effect @s clear`, a ~25 s chat round trip) still sees the effect.
         let drink = ScriptedDrinkDefinition(
             id: ContentID("\(stem)_elixir_drink"),
             itemID: elixirID,
-            action: MechanicAction(effect: .regeneration, durationSeconds: 10, amplifier: 0),
+            action: MechanicAction(effect: .regeneration, durationSeconds: 60, amplifier: 0),
             delivery: .drink
         )
         let splashDrink = ScriptedDrinkDefinition(
             id: ContentID("\(stem)_splash_elixir_drink"),
             itemID: splashElixirID,
-            action: MechanicAction(effect: .speed, durationSeconds: 10, amplifier: 0),
+            action: MechanicAction(effect: .speed, durationSeconds: 60, amplifier: 0),
             delivery: .splash,
             splashRadius: 4
         )

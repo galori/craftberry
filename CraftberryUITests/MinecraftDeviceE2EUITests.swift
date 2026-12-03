@@ -489,6 +489,7 @@ extension MinecraftE2EScenario {
 
     static let redstoneBrewingSet = MinecraftE2EScenario(
         launchArgument: "--ui-testing-redstone-brewing-set",
+        additionalLaunchArguments: ["--ui-testing-stable-brewing-identifier"],
         prompt: "Generate a redstone brewing set crafted from redstone",
         projectName: "Redstone",
         expectedCraftedItemName: "Redstone Ingot",
@@ -508,7 +509,8 @@ extension MinecraftE2EScenario {
                 )
             ],
             finalHotbarTap: nil
-        )
+        ),
+        postCraftingSteps: MinecraftBrewingScriptedPlan.make()
     )
 
     static let redstoneStructureSet = MinecraftE2EScenario(
@@ -1347,6 +1349,205 @@ enum MinecraftSmithingScenarioFactory {
             craftingPlan: MinecraftCraftingPlan(recipes: [ingotRecipe], finalHotbarTap: nil),
             postCraftingSteps: setup + MinecraftSmithingPlanCompiler(layout: layout).applyBoth()
         )
+    }
+}
+
+/// Deterministic identifiers for the scripted-brewing device proof. The scenario passes
+/// `--ui-testing-stable-brewing-identifier`, which fixes the generated content suffix to
+/// `brewtest`, so the plan can count and give the generated drinks by their own ids.
+enum MinecraftBrewingScriptedFixture {
+    static let elixirName = "Redstone Elixir"
+    static let splashElixirName = "Redstone Splash Elixir"
+    static let elixirIdentifier = "craftberry:redstone_brewtest_elixir"
+    static let splashElixirIdentifier = "craftberry:redstone_brewtest_splash_elixir"
+    /// `/clear ... 0 0` reports a count without removing anything, so each count is a strict
+    /// number rather than a success message.
+    static let countElixir = "/clear @s \(elixirIdentifier) 0 0"
+    static let countSplashElixir = "/clear @s \(splashElixirIdentifier) 0 0"
+
+    static let splashOrigin = (x: 100, y: 80, z: 95)
+    static let insideCreature = (x: 102, y: 81, z: 95)
+    static let outsideCreature = (x: 106, y: 81, z: 95)
+    static let scriptSplashRadius = 4
+
+    /// White `minecraft:splash_spell_emitter` particles rise at the player's feet. The rectangle
+    /// sits above the hotbar and left of the held item, so only the burst can lift its contrast
+    /// count. shortcut: the burst has never been sampled on this rig, so the rectangle and the
+    /// minimum count come from the scripted splash geometry, not a measured frame; calibrate them
+    /// from the logged burst samples if the first device run does not see the rise.
+    static let splashBurst = MinecraftPixelExpectation.itemContrastCluster(
+        xRange: 0.20...0.72,
+        yRange: 0.55...0.82,
+        minimumCount: 1_500
+    )
+}
+
+/// The device proof for scripted brewed drinks. The brew and collect steps reuse the calibrated
+/// brewing-stand plan from `behavior/brewing-verification`; the drink and splash use steps are
+/// added after it. The effects come from `scripts/main.js`, never from `minecraft:potion`.
+enum MinecraftBrewingScriptedPlan {
+    private enum Layout {
+        // Measured on the dedicated iPhone 13 Pro by the brewing acceptance plan on
+        // behavior/brewing-verification and reused unchanged.
+        static let standWorldTap = MinecraftCoordinate(x: 0.50, y: 0.27)
+        static let fuelSlot = MinecraftCoordinate(x: 0.5885, y: 0.3419)
+        static let reagentSlot = MinecraftCoordinate(x: 0.6878, y: 0.3414)
+        static let bottleSlot = MinecraftCoordinate(x: 0.6862, y: 0.5637)
+        static let outputSlot = MinecraftCoordinate(x: 0.6862, y: 0.5637)
+        static let closeStand = MinecraftCoordinate(x: 0.8640, y: 0.1290)
+        static let screenHotbar: [Int: MinecraftCoordinate] = [
+            1: MinecraftCoordinate(x: 0.1698, y: 0.2568),
+            2: MinecraftCoordinate(x: 0.2251, y: 0.2568),
+            3: MinecraftCoordinate(x: 0.2804, y: 0.2568),
+            4: MinecraftCoordinate(x: 0.3357, y: 0.2568),
+            5: MinecraftCoordinate(x: 0.3910, y: 0.2568),
+            6: MinecraftCoordinate(x: 0.4463, y: 0.2568),
+            7: MinecraftCoordinate(x: 0.1698, y: 0.3744),
+            8: MinecraftCoordinate(x: 0.2251, y: 0.3744),
+            9: MinecraftCoordinate(x: 0.2804, y: 0.3744)
+        ]
+    }
+
+    static func make() -> [MinecraftStep] {
+        setupAndElixirSteps() + drinkProofSteps() + splashConversionSteps() + splashProofSteps()
+    }
+
+    private static func setupAndElixirSteps() -> [MinecraftStep] {
+        let elixirName = MinecraftBrewingScriptedFixture.elixirName
+        return [
+            MinecraftStep(name: "Clear leftover redstone before the brewing gives", action: .chatCommand("/clear @s redstone")),
+            MinecraftStep(name: "Place a brewing stand at the prepared station", action: .chatCommand("/setblock 98 80 95 brewing_stand")),
+            MinecraftStep(name: "Give the player one swiftness potion", action: .chatCommand("/give @s potion 1 14")),
+            MinecraftStep(name: "Give the player blaze powder for stand fuel", action: .chatCommand("/give @s blaze_powder 1")),
+            MinecraftStep(name: "Give the player gunpowder for the splash conversion", action: .chatCommand("/give @s gunpowder 1")),
+            MinecraftStep.tap("Open the brewing stand for the elixir recipe", Layout.standWorldTap),
+            MinecraftStep(name: "Wait for the elixir brewing stand screen", action: .wait(seconds: 4)),
+            MinecraftStep(name: "Confirm the brewing stand screen is open", action: .assertText("Brewing Stand|Brewing"))
+        ] + transfer("blaze powder", fromHotbarSlot: 3, to: "the fuel slot", coordinate: Layout.fuelSlot)
+            + transfer("swiftness potion", fromHotbarSlot: 2, to: "the bottle slot", coordinate: Layout.bottleSlot)
+            + transfer("redstone ingot", fromHotbarSlot: 1, to: "the reagent slot", coordinate: Layout.reagentSlot) + [
+                MinecraftStep(name: "Wait for the \(elixirName) brew to finish", action: .wait(seconds: 25)),
+                MinecraftStep.tap("Collect the \(elixirName) from the bottle slot", Layout.outputSlot),
+                MinecraftStep(name: "Wait after collecting the \(elixirName)", action: .wait(seconds: 1)),
+                screenHotbarStep(1, item: "the \(elixirName)"),
+                MinecraftStep(name: "Wait after moving the \(elixirName) to the hotbar", action: .wait(seconds: 1)),
+                MinecraftStep.tap("Close the brewing stand after collecting the elixir", Layout.closeStand),
+                MinecraftStep(name: "Wait after closing the elixir station", action: .wait(seconds: 2)),
+                MinecraftStep(name: "Confirm the collected \(elixirName)", action: .chatCommand(MinecraftBrewingScriptedFixture.countElixir)),
+                MinecraftStep(name: "Confirm exactly one brewed \(elixirName)", action: .assertText("has 1 items that match the criteria"))
+            ]
+    }
+
+    private static func drinkProofSteps() -> [MinecraftStep] {
+        let fixture = MinecraftBrewingScriptedFixture.self
+        return [
+            MinecraftStep(name: "Confirm no effect is active before the drink", action: .chatCommand("/effect @s clear")),
+            MinecraftStep(name: "Confirm the player starts without effects", action: .assertText("do not have any")),
+            MinecraftStep(name: "Clear the canopy above the station so the elixir is used in air", action: .chatCommand("/fill 90 81 85 110 95 105 air")),
+            MinecraftStep(name: "Look straight up so the elixir is used in air", action: .chatCommand("/tp @s 100 80 95 0 -90")),
+            hudHotbarStep(1, item: fixture.elixirName),
+            MinecraftStep(name: "Use the drink elixir in the air", action: .pressAndHold(x: 0.5, y: 0.4, seconds: 2)),
+            MinecraftStep(name: "Wait for the script to apply the drink effect", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Probe for the drink effect", action: .chatCommand("/effect @s clear")),
+            MinecraftStep(name: "Confirm the drink applied an effect to the player", action: .assertText("Took all effects")),
+            MinecraftStep(name: "Count the elixir after the first use", action: .chatCommand(fixture.countElixir)),
+            MinecraftStep(name: "Confirm the used elixir was consumed", action: .assertText("no items to remove")),
+            MinecraftStep(name: "Give a fresh stack of two elixirs for the exact-one check", action: .chatCommand("/give @s \(fixture.elixirIdentifier) 2")),
+            MinecraftStep(name: "Count the fresh elixir stack", action: .chatCommand(fixture.countElixir)),
+            MinecraftStep(name: "Confirm two elixirs before the exact-one check", action: .assertText("has 2 items that match the criteria")),
+            hudHotbarStep(1, item: fixture.elixirName),
+            MinecraftStep(name: "Use one elixir from the stack of two", action: .pressAndHold(x: 0.5, y: 0.4, seconds: 2)),
+            MinecraftStep(name: "Wait after using one elixir", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Count the elixir stack after one use", action: .chatCommand(fixture.countElixir)),
+            MinecraftStep(name: "Confirm the elixir stack dropped by exactly one", action: .assertText("has 1 items that match the criteria"))
+        ]
+    }
+
+    private static func splashConversionSteps() -> [MinecraftStep] {
+        let fixture = MinecraftBrewingScriptedFixture.self
+        return [
+            MinecraftStep(name: "Return to the brewing station view for the splash conversion", action: .chatCommand("/tp @s 100 80 95 90 45")),
+            MinecraftStep.tap("Reopen the brewing stand for the splash conversion", Layout.standWorldTap),
+            MinecraftStep(name: "Wait for the splash-conversion brewing stand screen", action: .wait(seconds: 4)),
+            MinecraftStep(name: "Confirm the splash-conversion stand screen is open", action: .assertText("Brewing Stand|Brewing"))
+        ] + transfer(fixture.elixirName, fromHotbarSlot: 1, to: "the bottle slot", coordinate: Layout.bottleSlot)
+            + transfer("gunpowder", fromHotbarSlot: 4, to: "the reagent slot", coordinate: Layout.reagentSlot) + [
+                MinecraftStep(name: "Wait for the splash conversion to finish", action: .wait(seconds: 25)),
+                MinecraftStep.tap("Collect the \(fixture.splashElixirName) from the bottle slot", Layout.outputSlot),
+                MinecraftStep(name: "Wait after collecting the \(fixture.splashElixirName)", action: .wait(seconds: 1)),
+                screenHotbarStep(1, item: "the \(fixture.splashElixirName)"),
+                MinecraftStep(name: "Wait after moving the \(fixture.splashElixirName) to the hotbar", action: .wait(seconds: 1)),
+                MinecraftStep.tap("Close the brewing stand after collecting the splash elixir", Layout.closeStand),
+                MinecraftStep(name: "Wait after closing the splash station", action: .wait(seconds: 2)),
+                MinecraftStep(name: "Confirm the collected \(fixture.splashElixirName)", action: .chatCommand(fixture.countSplashElixir)),
+                MinecraftStep(name: "Confirm the generated splash elixir loads and was collected", action: .assertText("has 1 items that match the criteria"))
+            ]
+    }
+
+    private static func splashProofSteps() -> [MinecraftStep] {
+        let fixture = MinecraftBrewingScriptedFixture.self
+        let origin = fixture.splashOrigin
+        let inside = fixture.insideCreature
+        let outside = fixture.outsideCreature
+        return [
+            MinecraftStep(name: "Clear stray chickens before the splash test", action: .chatCommand("/kill @e[type=chicken]")),
+            MinecraftStep(name: "Face open air beside the station for the splash test", action: .chatCommand("/tp @s \(origin.x) \(origin.y) \(origin.z) 0 0")),
+            MinecraftStep(name: "Build the inside-radius creature pen", action: .chatCommand("/fill 101 80 94 103 82 96 barrier hollow")),
+            MinecraftStep(name: "Summon a living creature inside the four-block radius", action: .chatCommand("/summon chicken \(inside.x) \(inside.y) \(inside.z)")),
+            MinecraftStep(name: "Build the outside-radius creature pen", action: .chatCommand("/fill 105 80 94 107 82 96 barrier hollow")),
+            MinecraftStep(name: "Summon a living creature outside the four-block radius", action: .chatCommand("/summon chicken \(outside.x) \(outside.y) \(outside.z)")),
+            MinecraftStep(name: "Confirm the outside creature exists", action: .chatCommand("/testfor @e[type=chicken,x=\(outside.x),y=\(outside.y),z=\(outside.z),r=2]")),
+            MinecraftStep(name: "Confirm the outside creature is present", action: .assertText("Found")),
+            MinecraftStep(name: "Give a second splash elixir so one consumption is measurable", action: .chatCommand("/give @s \(fixture.splashElixirIdentifier) 1")),
+            MinecraftStep(name: "Count the splash elixirs before use", action: .chatCommand(fixture.countSplashElixir)),
+            MinecraftStep(name: "Confirm two splash elixirs before the exact-one check", action: .assertText("has 2 items that match the criteria")),
+            hudHotbarStep(1, item: fixture.splashElixirName),
+            MinecraftStep(name: "Wait for the splash elixir tooltip to fade before the pixel baseline", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Record the splash particle baseline", action: .recordPixelBaseline(id: "splash-elixir-burst", expectation: fixture.splashBurst)),
+            MinecraftStep(name: "Use the splash elixir beside the creatures", action: .pressAndHold(x: 0.5, y: 0.4, seconds: 0.5)),
+            MinecraftStep(
+                name: "Confirm the splash particle burst",
+                action: .assertPixelBurst(
+                    id: "splash-elixir-burst",
+                    expectation: fixture.splashBurst,
+                    minimumIncrease: 1_500,
+                    sampleInterval: 0.2,
+                    sampleDuration: 2.0
+                )
+            ),
+            MinecraftStep(name: "Probe the creature inside the four-block radius", action: .chatCommand("/effect @e[type=chicken,x=\(inside.x),y=\(inside.y),z=\(inside.z),r=2] clear")),
+            MinecraftStep(name: "Confirm the inside creature received the splash effect", action: .assertText("Took all effects")),
+            MinecraftStep(name: "Probe the creature outside the four-block radius", action: .chatCommand("/effect @e[type=chicken,x=\(outside.x),y=\(outside.y),z=\(outside.z),r=2] clear")),
+            MinecraftStep(name: "Confirm the outside creature received no splash effect", action: .assertText("Couldn't take any effects")),
+            MinecraftStep(name: "Count the splash elixirs after use", action: .chatCommand(fixture.countSplashElixir)),
+            MinecraftStep(name: "Confirm the splash charge dropped by exactly one", action: .assertText("has 1 items that match the criteria"))
+        ]
+    }
+
+    private static func transfer(
+        _ item: String,
+        fromHotbarSlot slot: Int,
+        to destination: String,
+        coordinate: MinecraftCoordinate
+    ) -> [MinecraftStep] {
+        [
+            screenHotbarStep(slot, item: item),
+            MinecraftStep(name: "Wait after selecting \(item) for \(destination)", action: .wait(seconds: 1)),
+            MinecraftStep.tap("Place \(item) in \(destination)", coordinate),
+            MinecraftStep(name: "Wait after placing \(item) in \(destination)", action: .wait(seconds: 1))
+        ]
+    }
+
+    private static func screenHotbarStep(_ slot: Int, item: String) -> MinecraftStep {
+        guard let coordinate = Layout.screenHotbar[slot] else {
+            return MinecraftStep(name: "Select \(item) in brewing-screen hotbar slot \(slot)", action: .calibrationRequired("Calibrate the brewing-screen hotbar slot \(slot) tap."))
+        }
+        return MinecraftStep.tap("Select \(item) in brewing-screen hotbar slot \(slot)", coordinate)
+    }
+
+    private static func hudHotbarStep(_ slot: Int, item: String) -> MinecraftStep {
+        let coordinate = MinecraftCalibratedLayout().hudHotbarSlot(slot)
+        return MinecraftStep(name: "Select \(item) in HUD hotbar slot \(slot)", action: .tap(x: coordinate.x, y: coordinate.y))
     }
 }
 

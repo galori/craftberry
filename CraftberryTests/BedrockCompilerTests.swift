@@ -250,7 +250,7 @@ final class BedrockCompilerTests: XCTestCase {
           if (event.itemStack.typeId !== "craftberry:azure_a1b2c3_elixir") return;
           const player = event.source;
           consumeSelectedItem(player, event.itemStack.typeId);
-          player.addEffect("regeneration", 200, { amplifier: 0 });
+          player.addEffect("regeneration", 1200, { amplifier: 0 });
         });
 
         world.afterEvents.itemUse.subscribe((event) => {
@@ -258,11 +258,11 @@ final class BedrockCompilerTests: XCTestCase {
           const player = event.source;
           consumeSelectedItem(player, event.itemStack.typeId);
           player.dimension.spawnParticle("minecraft:splash_spell_emitter", player.location);
-          player.addEffect("speed", 200, { amplifier: 0 });
+          player.addEffect("speed", 1200, { amplifier: 0 });
           for (const entity of player.dimension.getEntities({ location: player.location, maxDistance: 4 })) {
             if (entity.id === player.id) continue;
             if (!entity.getComponent("minecraft:health")) continue;
-            entity.addEffect("speed", 200, { amplifier: 0 });
+            entity.addEffect("speed", 1200, { amplifier: 0 });
           }
         });
 

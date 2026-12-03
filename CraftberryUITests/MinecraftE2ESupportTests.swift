@@ -322,6 +322,155 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .wait(seconds: 65) })
     }
 
+    func testBrewingAcceptancePlanBrewsCollectsAndProvesScriptedDrinks() throws {
+        let scenario = MinecraftE2EScenario.redstoneBrewingSet
+        let fixture = MinecraftBrewingScriptedFixture.self
+        let steps = scenario.postCraftingSteps
+        let commands = steps.compactMap { step -> String? in
+            guard case .chatCommand(let command) = step.action else { return nil }
+            return command
+        }
+
+        XCTAssertEqual(scenario.launchArgument, "--ui-testing-redstone-brewing-set")
+        XCTAssertEqual(scenario.additionalLaunchArguments, ["--ui-testing-stable-brewing-identifier"])
+        // The existing brew-and-collect proof keeps the ingot craft; the plan only adds to it.
+        XCTAssertEqual(scenario.craftingPlan.recipes.map(\.outputName), ["Redstone Ingot"])
+        XCTAssertFalse(steps.contains { if case .calibrationRequired = $0.action { true } else { false } })
+
+        for expected in [
+            "/clear @s redstone",
+            "/setblock 98 80 95 brewing_stand",
+            "/give @s potion 1 14",
+            "/give @s blaze_powder 1",
+            "/give @s gunpowder 1",
+            "/effect @s clear",
+            fixture.countElixir,
+            fixture.countSplashElixir,
+            "/give @s \(fixture.elixirIdentifier) 2",
+            "/give @s \(fixture.splashElixirIdentifier) 1",
+            "/fill 101 80 94 103 82 96 barrier hollow",
+            "/summon chicken 102 81 95",
+            "/fill 105 80 94 107 82 96 barrier hollow",
+            "/summon chicken 106 81 95",
+            "/testfor @e[type=chicken,x=106,y=81,z=95,r=2]",
+            "/effect @e[type=chicken,x=102,y=81,z=95,r=2] clear",
+            "/effect @e[type=chicken,x=106,y=81,z=95,r=2] clear"
+        ] {
+            XCTAssertTrue(commands.contains(expected), "The brewing plan lost the command '\(expected)'.")
+        }
+        XCTAssertTrue(commands.allSatisfy { $0 == $0.lowercased() }, "The brewing plan commands must stay on the lowercase keyboard plane.")
+
+        let names = steps.map(\.name)
+        let waitForBrew = try XCTUnwrap(names.firstIndex(of: "Wait for the \(fixture.elixirName) brew to finish"))
+        let collectElixir = try XCTUnwrap(names.firstIndex(of: "Collect the \(fixture.elixirName) from the bottle slot"))
+        let confirmCollected = try XCTUnwrap(names.firstIndex(of: "Confirm exactly one brewed \(fixture.elixirName)"))
+        let useDrink = try XCTUnwrap(names.firstIndex { $0.contains("Use the drink elixir in the air") })
+        let probeDrink = try XCTUnwrap(names.firstIndex(of: "Probe for the drink effect"))
+        let confirmDrinkEffect = try XCTUnwrap(names.firstIndex(of: "Confirm the drink applied an effect to the player"))
+        let confirmConsumed = try XCTUnwrap(names.firstIndex(of: "Confirm the used elixir was consumed"))
+        let confirmStackOfTwo = try XCTUnwrap(names.firstIndex(of: "Confirm two elixirs before the exact-one check"))
+        let useFromStack = try XCTUnwrap(names.firstIndex(of: "Use one elixir from the stack of two"))
+        let confirmExactOne = try XCTUnwrap(names.firstIndex(of: "Confirm the elixir stack dropped by exactly one"))
+        let waitForSplash = try XCTUnwrap(names.firstIndex(of: "Wait for the splash conversion to finish"))
+        let collectSplash = try XCTUnwrap(names.firstIndex(of: "Collect the \(fixture.splashElixirName) from the bottle slot"))
+        let confirmSplashCollected = try XCTUnwrap(names.firstIndex(of: "Confirm the generated splash elixir loads and was collected"))
+        let baseline = try XCTUnwrap(names.firstIndex(of: "Record the splash particle baseline"))
+        let useSplash = try XCTUnwrap(names.firstIndex(of: "Use the splash elixir beside the creatures"))
+        let burst = try XCTUnwrap(names.firstIndex(of: "Confirm the splash particle burst"))
+        let insideProbe = try XCTUnwrap(names.firstIndex(of: "Probe the creature inside the four-block radius"))
+        let confirmInside = try XCTUnwrap(names.firstIndex(of: "Confirm the inside creature received the splash effect"))
+        let outsideProbe = try XCTUnwrap(names.firstIndex(of: "Probe the creature outside the four-block radius"))
+        let confirmOutside = try XCTUnwrap(names.firstIndex(of: "Confirm the outside creature received no splash effect"))
+        let confirmSplashCount = try XCTUnwrap(names.firstIndex(of: "Confirm the splash charge dropped by exactly one"))
+
+        XCTAssertLessThan(waitForBrew, collectElixir)
+        XCTAssertLessThan(collectElixir, confirmCollected)
+        XCTAssertLessThan(confirmCollected, useDrink)
+        XCTAssertLessThan(useDrink, probeDrink)
+        XCTAssertLessThan(probeDrink, confirmDrinkEffect)
+        XCTAssertLessThan(confirmDrinkEffect, confirmConsumed)
+        XCTAssertLessThan(confirmConsumed, confirmStackOfTwo)
+        XCTAssertLessThan(confirmStackOfTwo, useFromStack)
+        XCTAssertLessThan(useFromStack, confirmExactOne)
+        XCTAssertLessThan(confirmExactOne, waitForSplash)
+        XCTAssertLessThan(waitForSplash, collectSplash)
+        XCTAssertLessThan(collectSplash, confirmSplashCollected)
+        XCTAssertLessThan(confirmSplashCollected, baseline)
+        XCTAssertLessThan(baseline, useSplash)
+        XCTAssertLessThan(useSplash, burst)
+        XCTAssertLessThan(burst, insideProbe)
+        XCTAssertLessThan(insideProbe, confirmInside)
+        XCTAssertLessThan(confirmInside, outsideProbe)
+        XCTAssertLessThan(outsideProbe, confirmOutside)
+        XCTAssertLessThan(confirmOutside, confirmSplashCount)
+
+        let asserts = steps.compactMap { step -> String? in
+            guard case .assertText(let text) = step.action else { return nil }
+            return text
+        }
+        for expected in [
+            "do not have any",
+            "Took all effects",
+            "no items to remove",
+            "has 1 items that match the criteria",
+            "has 2 items that match the criteria",
+            "Couldn't take any effects",
+            "Found"
+        ] {
+            XCTAssertTrue(asserts.contains(expected), "The brewing plan lost the strict assert '\(expected)'.")
+        }
+    }
+
+    func testBrewingAcceptanceRadiusBracketsTheScriptFourBlocks() {
+        let fixture = MinecraftBrewingScriptedFixture.self
+        let origin = fixture.splashOrigin
+
+        func distance(_ point: (x: Int, y: Int, z: Int)) -> Double {
+            let dx = Double(point.x - origin.x)
+            let dy = Double(point.y - origin.y)
+            let dz = Double(point.z - origin.z)
+            return (dx * dx + dy * dy + dz * dz).squareRoot()
+        }
+
+        XCTAssertLessThanOrEqual(distance(fixture.insideCreature), Double(fixture.scriptSplashRadius))
+        XCTAssertGreaterThan(distance(fixture.outsideCreature), Double(fixture.scriptSplashRadius))
+    }
+
+    func testBrewingAcceptanceParticleRegionAvoidsTheHud() throws {
+        let fixture = MinecraftBrewingScriptedFixture.self
+        guard case .itemContrastCluster(let xRange, let yRange, let minimumCount) = fixture.splashBurst else {
+            return XCTFail("The splash burst must sample item contrast, not another pixel class.")
+        }
+        XCTAssertLessThanOrEqual(xRange.upperBound, 0.75, "The held item occupies the right edge of the screen.")
+        XCTAssertLessThanOrEqual(yRange.upperBound, 0.82, "The hotbar and its selection highlight sit below the sampled rectangle.")
+        XCTAssertGreaterThan(minimumCount, 0)
+
+        let steps = MinecraftE2EScenario.redstoneBrewingSet.postCraftingSteps
+        let baselines = steps.filter { step in
+            if case .recordPixelBaseline(let id, let expectation) = step.action {
+                return id == "splash-elixir-burst" && expectation == fixture.splashBurst
+            }
+            return false
+        }
+        let bursts = steps.filter { step in
+            if case .assertPixelBurst(let id, let expectation, _, _, _) = step.action {
+                return id == "splash-elixir-burst" && expectation == fixture.splashBurst
+            }
+            return false
+        }
+        XCTAssertEqual(baselines.count, 1)
+        XCTAssertEqual(bursts.count, 1)
+    }
+
+    func testBrewingAcceptanceSuccessAssertsCannotMatchFailureReplies() {
+        let success = "Took all effects"
+        let failure = "Couldn't take any effects from Chicken as they do not have any"
+        XCTAssertFalse(failure.localizedCaseInsensitiveContains(success))
+        XCTAssertFalse("Could not clear the inventory of Player, no items to remove".localizedCaseInsensitiveContains("has 1 items that match the criteria"))
+        XCTAssertFalse("has 0 items that match the criteria".localizedCaseInsensitiveContains("has 1 items that match the criteria"))
+        XCTAssertFalse("has 2 items that match the criteria".localizedCaseInsensitiveContains("has 1 items that match the criteria"))
+    }
+
     func testEnchantTableOpenRetriesAcrossTheTableBody() {
         let steps = MinecraftE2EScenario.redstoneEnchantableSwordSet.postCraftingSteps
         // A single tap point misses the table's narrow upper body on some runs, so the
