@@ -1431,18 +1431,16 @@ enum MinecraftBrewingScriptedPlan {
     /// box empty), so the transfer runs twice: every step of the second attempt is a
     /// no-op when the first already landed (an empty cell tapped with an empty cursor
     /// moves nothing; a filled box verifies without tapping), and a persistent miss
-    /// still fails loudly at the final place check. The pickup stays a plain tap: a
-    /// lifted ingot renders on the cursor at the tap point (run 47096309792 read the
-    /// same matched=1712 lifted as resting), so an absence check false-fails a successful
-    /// lift and its own retry puts the ingot back. Four of the last five runs tapped a
-    /// full slot 1, raised its tooltip, and lifted nothing, while slots 2 and 3 always
-    /// lift -- the one systematic difference is slot 1 wearing the selection highlight
-    /// in every failure frame. So the first tap goes to empty slot 2 to move selection
-    /// off slot 1 before the pickup: a no-op when selection was never the blocker, and
-    /// the run's screenshots adjudicate it (pickup works means selection was the cause).
+    /// still fails loudly at the final place check. Slot 1 taps deliver (tooltip up)
+    /// but never lift -- four of five runs left the ingot sitting there while slots 2
+    /// and 3 always lift -- so the ingot is given into slot 2 instead (a dirt spacer
+    /// holds slot 1) and every transfer taps the proven row one cell over. The pickup
+    /// stays a plain tap: a lifted ingot renders on the cursor at the tap point (run
+    /// 47096309792 read the same matched=1712 lifted as resting), so an absence check
+    /// false-fails a successful lift and its own retry puts the ingot back.
     private static func verifiedReagentTransfer() -> [MinecraftStep] {
-        guard let retryPickup = Layout.screenHotbar[1], let deselect = Layout.screenHotbar[2] else {
-            return [screenHotbarStep(1, item: "redstone ingot")]
+        guard let retryPickup = Layout.screenHotbar[2] else {
+            return [screenHotbarStep(2, item: "redstone ingot")]
         }
         let place = Layout.reagentSlot
         let placeCheck = MinecraftStep(
@@ -1457,14 +1455,12 @@ enum MinecraftBrewingScriptedPlan {
             )
         )
         return [
-            MinecraftStep.tap("Select empty brewing-screen hotbar slot 2 to deselect slot 1", deselect),
-            MinecraftStep(name: "Wait after deselecting brewing-screen hotbar slot 1", action: .wait(seconds: 1)),
-            screenHotbarStep(1, item: "redstone ingot"),
+            screenHotbarStep(2, item: "redstone ingot"),
             MinecraftStep(name: "Wait after selecting redstone ingot for the reagent slot", action: .wait(seconds: 1)),
             MinecraftStep(name: "Wait for the pickup tooltip to fade", action: .wait(seconds: 4)),
             MinecraftStep.tap("Place redstone ingot in the reagent slot", place),
             MinecraftStep(name: "Wait after placing redstone ingot in the reagent slot", action: .wait(seconds: 1)),
-            MinecraftStep.tap("Select redstone ingot in brewing-screen hotbar slot 1 (retry)", retryPickup),
+            MinecraftStep.tap("Select redstone ingot in brewing-screen hotbar slot 2 (retry)", retryPickup),
             MinecraftStep(name: "Wait after reselecting redstone ingot for the reagent slot", action: .wait(seconds: 1)),
             MinecraftStep(name: "Wait for the retry tooltip to fade", action: .wait(seconds: 4)),
             placeCheck,
@@ -1479,6 +1475,10 @@ enum MinecraftBrewingScriptedPlan {
             // The fixture world carries its own ingots, so clear them and give exactly one:
             // slot 1 is free after the clear, so the give lands where the reagent transfer taps.
             MinecraftStep(name: "Clear leftover generated ingots so the count starts at one", action: .chatCommand(MinecraftBrewingScriptedFixture.clearIngots)),
+            // Slot 1 taps deliver but never lift (tooltip up, ingot stays put in four
+            // of five runs), while slots 2 and 3 always lift, so a dirt spacer holds
+            // slot 1 and every transfer taps one cell over from the old layout.
+            MinecraftStep(name: "Give the player one dirt block to hold brewing-screen hotbar slot 1", action: .chatCommand("/give @s dirt 1")),
             MinecraftStep(name: "Give the player one redstone ingot for the reagent", action: .chatCommand(MinecraftBrewingScriptedFixture.giveIngot)),
             MinecraftStep(name: "Place a brewing stand at the prepared station", action: .chatCommand("/setblock 98 80 95 brewing_stand")),
             MinecraftStep(name: "Give the player one swiftness potion", action: .chatCommand("/give @s potion 1 14")),
@@ -1487,10 +1487,11 @@ enum MinecraftBrewingScriptedPlan {
             MinecraftStep.tap("Open the brewing stand for the elixir recipe", Layout.standWorldTap),
             MinecraftStep(name: "Wait for the elixir brewing stand screen", action: .wait(seconds: 4)),
             MinecraftStep(name: "Confirm the brewing stand screen is open", action: .assertText("Brewing Stand|Brewing"))
-        ] + transfer("blaze powder", fromHotbarSlot: 3, to: "the fuel slot", coordinate: Layout.fuelSlot)
-        + transfer("swiftness potion", fromHotbarSlot: 2, to: "the bottle slot", coordinate: Layout.bottleSlot)
+        ] + transfer("blaze powder", fromHotbarSlot: 4, to: "the fuel slot", coordinate: Layout.fuelSlot)
+        + transfer("swiftness potion", fromHotbarSlot: 3, to: "the bottle slot", coordinate: Layout.bottleSlot)
         + verifiedReagentTransfer() + [
                 MinecraftStep(name: "Wait for the \(elixirName) brew to finish", action: .wait(seconds: 25)),
+                MinecraftStep(name: "Clear the dirt spacer from brewing-screen hotbar slot 1", action: .chatCommand("/clear @s dirt")),
                 MinecraftStep.tap("Collect the \(elixirName) from the bottle slot", Layout.outputSlot),
                 MinecraftStep(name: "Wait after collecting the \(elixirName)", action: .wait(seconds: 1)),
                 screenHotbarStep(1, item: "the \(elixirName)"),
@@ -1540,7 +1541,7 @@ enum MinecraftBrewingScriptedPlan {
             MinecraftStep(name: "Wait for the splash-conversion brewing stand screen", action: .wait(seconds: 4)),
             MinecraftStep(name: "Confirm the splash-conversion stand screen is open", action: .assertText("Brewing Stand|Brewing"))
         ] + transfer(fixture.elixirName, fromHotbarSlot: 1, to: "the bottle slot", coordinate: Layout.bottleSlot)
-            + transfer("gunpowder", fromHotbarSlot: 4, to: "the reagent slot", coordinate: Layout.reagentSlot) + [
+            + transfer("gunpowder", fromHotbarSlot: 5, to: "the reagent slot", coordinate: Layout.reagentSlot) + [
                 MinecraftStep(name: "Wait for the splash conversion to finish", action: .wait(seconds: 25)),
                 MinecraftStep.tap("Collect the \(fixture.splashElixirName) from the bottle slot", Layout.outputSlot),
                 MinecraftStep(name: "Wait after collecting the \(fixture.splashElixirName)", action: .wait(seconds: 1)),
