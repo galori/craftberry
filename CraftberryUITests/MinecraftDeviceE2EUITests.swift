@@ -1426,37 +1426,42 @@ enum MinecraftBrewingScriptedPlan {
         setupAndElixirSteps() + drinkProofSteps() + splashConversionSteps() + splashProofSteps()
     }
 
-    /// Ingot transfer into the reagent slot: plain-tap pickup like every smithing pick,
-    /// verified-tap place. The pickup must NOT be a tapUntilPixels absence check: run
-    /// 47063547997 read matched=1712 on every sample across two taps, which fits two
-    /// stories -- taps ignored, or tap 1 lifted the ingot and tap 2 put it back. A lifted
-    /// ingot renders on the cursor at the tap point, inside the checked region, so an
-    /// absence check false-fails a successful lift and its own retry undoes it. The
-    /// place half is safe to verify (a filled box stays filled, so no tap fires twice)
-    /// and retries a swallowed place tap; a swallowed pickup leaves the box empty and
-    /// fails loudly there instead of cascading to the elixir count. The pickup tap raises
-    /// a tooltip that swallows taps landing inside its life: run 47096309792 shows it up
-    /// 1 s after the pickup and gone 5 s later, while both place taps inside that window
-    /// read matched=0. So the place taps wait out the fade first (4 s on top of the 1 s
-    /// settle); the verify's own retry then lands a second tap 2.5 s later still.
+    /// Ingot transfer with one idempotent retry. A swallowed pickup leaves the cursor
+    /// empty and the first place a no-op (run 47112826529: slot 1 still full, tooltip up,
+    /// box empty), so the transfer runs twice: every step of the second attempt is a
+    /// no-op when the first already landed (an empty cell tapped with an empty cursor
+    /// moves nothing; a filled box verifies without tapping), and a persistent miss
+    /// still fails loudly at the final place check. The pickup stays a plain tap: a
+    /// lifted ingot renders on the cursor at the tap point (run 47096309792 read the
+    /// same matched=1712 lifted as resting), so an absence check false-fails a successful
+    /// lift and its own retry puts the ingot back.
     private static func verifiedReagentTransfer() -> [MinecraftStep] {
+        guard let retryPickup = Layout.screenHotbar[1] else {
+            return [screenHotbarStep(1, item: "redstone ingot")]
+        }
         let place = Layout.reagentSlot
+        let placeCheck = MinecraftStep(
+            name: "Place redstone ingot in the reagent slot (verify)",
+            action: .tapUntilPixels(
+                x: place.x, y: place.y, fallbackX: place.x, fallbackY: place.y,
+                expectation: .redCluster(
+                    xRange: (place.x - 0.018)...(place.x + 0.018),
+                    yRange: (place.y - 0.034)...(place.y + 0.034),
+                    minimumCount: 20
+                )
+            )
+        )
         return [
             screenHotbarStep(1, item: "redstone ingot"),
             MinecraftStep(name: "Wait after selecting redstone ingot for the reagent slot", action: .wait(seconds: 1)),
             MinecraftStep(name: "Wait for the pickup tooltip to fade", action: .wait(seconds: 4)),
-            MinecraftStep(
-                name: "Place redstone ingot in the reagent slot",
-                action: .tapUntilPixels(
-                    x: place.x, y: place.y, fallbackX: place.x, fallbackY: place.y,
-                    expectation: .redCluster(
-                        xRange: (place.x - 0.018)...(place.x + 0.018),
-                        yRange: (place.y - 0.034)...(place.y + 0.034),
-                        minimumCount: 20
-                    )
-                )
-            ),
-            MinecraftStep(name: "Wait after placing redstone ingot in the reagent slot", action: .wait(seconds: 1))
+            MinecraftStep.tap("Place redstone ingot in the reagent slot", place),
+            MinecraftStep(name: "Wait after placing redstone ingot in the reagent slot", action: .wait(seconds: 1)),
+            MinecraftStep.tap("Select redstone ingot in brewing-screen hotbar slot 1 (retry)", retryPickup),
+            MinecraftStep(name: "Wait after reselecting redstone ingot for the reagent slot", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Wait for the retry tooltip to fade", action: .wait(seconds: 4)),
+            placeCheck,
+            MinecraftStep(name: "Wait after verifying redstone ingot placement", action: .wait(seconds: 1))
         ]
     }
 

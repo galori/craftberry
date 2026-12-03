@@ -442,11 +442,15 @@ final class MinecraftE2ESupportTests: XCTestCase {
         // Run 47063547997 read matched=1712 on every sample across two pickup taps:
         // either both taps were ignored, or tap 1 lifted the ingot onto the cursor
         // (rendered at the tap point, inside the checked region) and the absence
-        // check's own retry put it back. So the pickup stays a plain tap like every
-        // smithing pick; only the place half is verified, where a filled box stays
-        // filled and no tap can fire twice.
+        // check's own retry put it back. Pixel counts cannot tell lifted from resting
+        // (run 47096309792 read the same 1712 both ways), and the tooltip proves only
+        // delivery, so the transfer runs twice instead: every second-attempt step is a
+        // no-op when the first already landed, and a persistent miss still fails loudly
+        // at the final verified place.
         assertTap(named: "Select redstone ingot in brewing-screen hotbar slot 1", in: steps, x: 0.1698, y: 0.2568)
-        guard let place = tapUntilPixels(named: "Place redstone ingot in the reagent slot") else {
+        assertTap(named: "Place redstone ingot in the reagent slot", in: steps, x: 0.529, y: 0.565)
+        assertTap(named: "Select redstone ingot in brewing-screen hotbar slot 1 (retry)", in: steps, x: 0.1698, y: 0.2568)
+        guard let place = tapUntilPixels(named: "Place redstone ingot in the reagent slot (verify)") else {
             XCTFail("The reagent place must be a verified tap-until-placed step.")
             return
         }
@@ -458,8 +462,10 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let names = steps.map(\.name)
         guard let fade = names.firstIndex(of: "Wait for the pickup tooltip to fade"),
               let placeIndex = names.firstIndex(of: "Place redstone ingot in the reagent slot"),
-              fade < placeIndex
-        else { return XCTFail("A tooltip fade wait must precede the reagent place tap.") }
+              let retryFade = names.firstIndex(of: "Wait for the retry tooltip to fade"),
+              let verifyIndex = names.firstIndex(of: "Place redstone ingot in the reagent slot (verify)"),
+              fade < placeIndex, placeIndex < verifyIndex, retryFade < verifyIndex
+        else { return XCTFail("A tooltip fade wait must precede each reagent place tap.") }
         assertTap(named: "Place blaze powder in the fuel slot", in: steps, x: 0.5885, y: 0.3419)
     }
 
