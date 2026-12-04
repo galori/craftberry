@@ -1402,12 +1402,14 @@ enum MinecraftBrewingScriptedPlan {
         // interpolation wrong: its place taps landed at buffer (603, 1490), in the
         // pipes below-right of the box, and every sample read matched=0 with the
         // ingot still in slot 1. The box borders measured in that run's own frames
-        // (left 432, right 587, top 1265, bottom 1414) put the center at (0.529, 0.565) -- but
-        // those were portrait pixels; tap space is landscape fractions. Rotated to landscape,
-        // the box measures x 0.555-0.615, y 0.278-0.405, center (0.585, 0.34).
+        // (left 432, right 587, top 1265, bottom 1414) put the center at (0.529, 0.565).
+        // Those portrait borders were mapped with the pixel inspector's own `.left` turn
+        // (tap x = buffer y / 2532, tap y = 1 - buffer x / 1170), so they are tap space.
+        // (0.585, 0.34) was tried and rejected: it is 0.003 from the fuel tap, inside the
+        // fuel box, which the fuel tap fills (meter lit in run 47160706053).
         static let standWorldTap = MinecraftCoordinate(x: 0.50, y: 0.27)
         static let fuelSlot = MinecraftCoordinate(x: 0.5885, y: 0.3419)
-        static let reagentSlot = MinecraftCoordinate(x: 0.585, y: 0.34)
+        static let reagentSlot = MinecraftCoordinate(x: 0.529, y: 0.565)
         static let bottleSlot = MinecraftCoordinate(x: 0.6862, y: 0.5637)
         static let outputSlot = MinecraftCoordinate(x: 0.6862, y: 0.5637)
         static let closeStand = MinecraftCoordinate(x: 0.8640, y: 0.1290)
