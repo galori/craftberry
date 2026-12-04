@@ -345,6 +345,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
             "/give @s potion 1 14",
             "/give @s blaze_powder 1",
             "/give @s gunpowder 1",
+            "/setblock 98 80 95 crafting_table",
             "/effect @s clear",
             fixture.countElixir,
             fixture.countIngot,
@@ -376,8 +377,10 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let confirmStackOfTwo = try XCTUnwrap(names.firstIndex(of: "Confirm two elixirs before the exact-one check"))
         let useFromStack = try XCTUnwrap(names.firstIndex(of: "Use one elixir from the stack of two"))
         let confirmExactOne = try XCTUnwrap(names.firstIndex(of: "Confirm the elixir stack dropped by exactly one"))
-        let waitForSplash = try XCTUnwrap(names.firstIndex(of: "Wait for the splash conversion to finish"))
-        let collectSplash = try XCTUnwrap(names.firstIndex(of: "Collect the \(fixture.splashElixirName) from the bottle slot"))
+        // The splash is crafted at a crafting table; the stand refuses custom items (run 47426811017).
+        let waitForSplash = try XCTUnwrap(names.firstIndex(of: "Wait for the \(fixture.splashElixirName) crafting output"))
+        let collectSplash = try XCTUnwrap(names.firstIndex(of: "Take the \(fixture.splashElixirName) from the crafting output"))
+        XCTAssertFalse(names.contains { $0.contains("splash-conversion") || $0.contains("Splash Elixir from the bottle slot") })
         let confirmSplashCollected = try XCTUnwrap(names.firstIndex(of: "Confirm the generated splash elixir loads and was collected"))
         let baseline = try XCTUnwrap(names.firstIndex(of: "Record the splash particle baseline"))
         let useSplash = try XCTUnwrap(names.firstIndex(of: "Use the splash elixir beside the creatures"))

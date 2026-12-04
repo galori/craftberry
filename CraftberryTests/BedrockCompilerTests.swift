@@ -205,9 +205,11 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertTrue(behavior.contains { $0.path == "items/azure_a1b2c3_splash_elixir.json" })
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_ingot_recipe.json" })
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_elixir_brewing_mix_recipe.json" })
-        XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_elixir_brewing_container_recipe.json" })
+        XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_splash_elixir_recipe.json" })
+        // The stand refuses custom items in its bottle slots (run 47426811017), so no container recipe.
+        XCTAssertFalse(behavior.contains { $0.path.hasPrefix("recipes/") && $0.path.contains("brewing_container") })
 
-        // Pinned to vanilla brewing samples: brewing_mix and brewing_container share tags/input/reagent/output shape.
+        // Pinned to the vanilla brewing-mix sample shape: tags/input/reagent/output strings.
         let mix = try json(named: "recipes/azure_a1b2c3_elixir_brewing_mix_recipe.json", in: behavior)
         let mixRecipe = try XCTUnwrap(mix["minecraft:recipe_brewing_mix"] as? [String: Any])
         XCTAssertEqual(mixRecipe["tags"] as? [String], ["brewing_stand"])
@@ -220,17 +222,22 @@ final class BedrockCompilerTests: XCTestCase {
         let mixDesc = try XCTUnwrap(mixRecipe["description"] as? [String: Any])
         XCTAssertEqual(mixDesc["identifier"] as? String, "craftberry:azure_a1b2c3_elixir_brewing_mix_recipe")
 
-        let container = try json(named: "recipes/azure_a1b2c3_elixir_brewing_container_recipe.json", in: behavior)
-        let containerRecipe = try XCTUnwrap(container["minecraft:recipe_brewing_container"] as? [String: Any])
-        XCTAssertEqual(containerRecipe["tags"] as? [String], ["brewing_stand"])
-        XCTAssertEqual(containerRecipe["input"] as? String, "craftberry:azure_a1b2c3_elixir")
-        XCTAssertEqual(containerRecipe["reagent"] as? String, "minecraft:gunpowder")
-        XCTAssertEqual(containerRecipe["output"] as? String, "craftberry:azure_a1b2c3_splash_elixir")
-        let containerDesc = try XCTUnwrap(containerRecipe["description"] as? [String: Any])
-        XCTAssertEqual(containerDesc["identifier"] as? String, "craftberry:azure_a1b2c3_elixir_brewing_container_recipe")
+        let splash = try json(named: "recipes/azure_a1b2c3_splash_elixir_recipe.json", in: behavior)
+        XCTAssertNil(splash["minecraft:recipe_brewing_container"])
+        let splashRecipe = try XCTUnwrap(splash["minecraft:recipe_shapeless"] as? [String: Any])
+        XCTAssertEqual(splashRecipe["tags"] as? [String], ["crafting_table"])
+        XCTAssertEqual(
+            (splashRecipe["ingredients"] as? [[String: String]])?.compactMap { $0["item"] },
+            ["craftberry:azure_a1b2c3_elixir", "minecraft:gunpowder"]
+        )
+        let splashResult = try XCTUnwrap(splashRecipe["result"] as? [String: Any])
+        XCTAssertEqual(splashResult["item"] as? String, "craftberry:azure_a1b2c3_splash_elixir")
+        XCTAssertEqual(splashResult["count"] as? Int, 1)
+        XCTAssertEqual((splashRecipe["unlock"] as? [[String: String]])?.compactMap { $0["item"] }, ["minecraft:gunpowder"])
+        let splashDesc = try XCTUnwrap(splashRecipe["description"] as? [String: Any])
+        XCTAssertEqual(splashDesc["identifier"] as? String, "craftberry:azure_a1b2c3_splash_elixir_recipe")
 
         XCTAssertEqual(mix["format_version"] as? String, "1.20.10")
-        XCTAssertEqual(container["format_version"] as? String, "1.20.10")
 
         let textureMap = try json(named: "textures/item_texture.json", in: resources)
         let textureData = try XCTUnwrap(textureMap["texture_data"] as? [String: Any])

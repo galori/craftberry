@@ -1532,23 +1532,42 @@ enum MinecraftBrewingScriptedPlan {
 
     private static func splashConversionSteps() -> [MinecraftStep] {
         let fixture = MinecraftBrewingScriptedFixture.self
+        // The splash is crafted, not brewed: run 47426811017 showed the stand refuse the custom
+        // elixir in its bottle slot. This reuses the staging crafting table spot and taps the
+        // crafting screen already calibrated for the ingot recipe. The player's own last elixir
+        // (hotbar slot 1) and gunpowder (hotbar slot 5) go in, so exactly one splash elixir comes out
+        // and lands in the freed slot 1.
+        let craft = MinecraftCalibratedLayout()
+        let splash = fixture.splashElixirName
         return [
-            MinecraftStep(name: "Return to the brewing station view for the splash conversion", action: .chatCommand("/tp @s 100 80 95 90 45")),
-            MinecraftStep.tap("Reopen the brewing stand for the splash conversion", Layout.standWorldTap),
-            MinecraftStep(name: "Wait for the splash-conversion brewing stand screen", action: .wait(seconds: 4)),
-            MinecraftStep(name: "Confirm the splash-conversion stand screen is open", action: .assertText("Brewing Stand|Brewing"))
-        ] + transfer(fixture.elixirName, fromHotbarSlot: 1, to: "the bottle slot", coordinate: Layout.bottleSlot)
-            + transfer("gunpowder", fromHotbarSlot: 5, to: "the reagent slot", coordinate: Layout.reagentSlot) + [
-                MinecraftStep(name: "Wait for the splash conversion to finish", action: .wait(seconds: 25)),
-                MinecraftStep.tap("Collect the \(fixture.splashElixirName) from the bottle slot", Layout.outputSlot),
-                MinecraftStep(name: "Wait after collecting the \(fixture.splashElixirName)", action: .wait(seconds: 1)),
-                screenHotbarStep(1, item: "the \(fixture.splashElixirName)"),
-                MinecraftStep(name: "Wait after moving the \(fixture.splashElixirName) to the hotbar", action: .wait(seconds: 1)),
-                MinecraftStep.tap("Close the brewing stand after collecting the splash elixir", Layout.closeStand),
-                MinecraftStep(name: "Wait after closing the splash station", action: .wait(seconds: 2)),
-                MinecraftStep(name: "Confirm the collected \(fixture.splashElixirName)", action: .chatCommand(fixture.countSplashElixir)),
-                MinecraftStep(name: "Confirm the generated splash elixir loads and was collected", action: .assertText("has 1 items that match the criteria"))
-            ]
+            MinecraftStep(name: "Return to the crafting station view for the splash recipe", action: .chatCommand("/tp @s 100 80 95 90 45")),
+            MinecraftStep(name: "Replace the brewing stand with a crafting table", action: .chatCommand("/setblock 98 80 95 crafting_table")),
+            MinecraftStep(name: "Wait after placing the splash crafting table", action: .wait(seconds: 2)),
+            MinecraftStep.tap("Open the crafting table for the splash recipe", craft.reopenCraftingTable),
+            MinecraftStep(name: "Wait for the splash crafting table", action: .wait(seconds: 4)),
+            MinecraftStep(name: "Confirm the splash crafting table is open", action: .assertText("Crafting")),
+            MinecraftStep.tap("Pick the \(fixture.elixirName) from crafting-screen hotbar slot 1", craft.hotbarSlot(1)),
+            MinecraftStep(name: "Wait after picking the \(fixture.elixirName)", action: .wait(seconds: 1)),
+            MinecraftStep.tap("Place the \(fixture.elixirName) in the top left recipe slot", craft.craftingSlot(.topLeft)),
+            MinecraftStep(name: "Wait after placing the \(fixture.elixirName)", action: .wait(seconds: 1)),
+            MinecraftStep.tap("Pick gunpowder from crafting-screen hotbar slot 5", craft.hotbarSlot(5)),
+            MinecraftStep(name: "Wait after picking gunpowder", action: .wait(seconds: 1)),
+            MinecraftStep.tap("Place gunpowder in the top center recipe slot", craft.craftingSlot(.topCenter)),
+            MinecraftStep(name: "Wait after placing gunpowder", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Wait for the \(splash) crafting output", action: .wait(seconds: 4)),
+            // Repeat takes are safe: one set of ingredients makes one output, and an empty output
+            // slot ignores the tap. They outlast the output-refill lulls the ingot recipe hit live.
+            MinecraftStep.tap("Take the \(splash) from the crafting output", craft.craftingOutput),
+            MinecraftStep(name: "Wait after taking the \(splash)", action: .wait(seconds: 2)),
+            MinecraftStep.tap("Take the \(splash) from the crafting output (retry 1)", craft.craftingOutput),
+            MinecraftStep(name: "Wait after taking the \(splash) (retry 1)", action: .wait(seconds: 2)),
+            MinecraftStep.tap("Take the \(splash) from the crafting output (retry 2)", craft.craftingOutput),
+            MinecraftStep(name: "Wait after taking the \(splash) (retry 2)", action: .wait(seconds: 2)),
+            MinecraftStep.tap("Close the splash crafting table", craft.closeCraftingTable),
+            MinecraftStep(name: "Wait after closing the splash crafting table", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Confirm the collected \(splash)", action: .chatCommand(fixture.countSplashElixir)),
+            MinecraftStep(name: "Confirm the generated splash elixir loads and was collected", action: .assertText("has 1 items that match the criteria"))
+        ]
     }
 
     private static func splashProofSteps() -> [MinecraftStep] {

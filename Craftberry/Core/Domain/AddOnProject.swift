@@ -1577,12 +1577,15 @@ extension AddOnProject {
             reagent: .generated(ingotID),
             output: .generated(elixirID)
         )
-        let brewingContainerRecipe = BrewingContainerRecipeDefinition(
-            id: ContentID("\(stem)_elixir_brewing_container_recipe"),
-            tags: ["brewing_stand"],
-            input: .generated(elixirID),
-            reagent: .vanilla("minecraft:gunpowder"),
-            output: .generated(splashElixirID)
+        // The splash is crafted, not brewed: a brewing stand's bottle slots take only real potions,
+        // and run 47426811017 showed the stand refuse the custom elixir (bottle boxes empty, the
+        // elixir still in the hotbar) while gunpowder went into the reagent box.
+        let splashElixirRecipe = ShapelessRecipeDefinition(
+            id: ContentID("\(stem)_splash_elixir_recipe"),
+            tags: ["crafting_table"],
+            ingredients: [.generated(elixirID), .vanilla("minecraft:gunpowder")],
+            result: RecipeResult(item: .generated(splashElixirID), count: 1),
+            unlock: [.vanilla("minecraft:gunpowder")]
         )
         // Scripted, not engine potions: each drink is an ordinary generated item whose effect is
         // applied by scripts/main.js. Regeneration shows vanilla heart particles; speed visibly
@@ -1606,7 +1609,7 @@ extension AddOnProject {
             VisualResource(id: elixirID, kind: .elixirPixelArt, color: color),
             VisualResource(id: splashElixirID, kind: .elixirPixelArt, color: color)
         ]
-        return AddOnProject(id: identity.projectID, namespace: identity.namespace, displayName: material, shortDescription: shortDescription, packUUIDs: identity.packUUIDs, buildVersion: VersionTriplet(major: 1, minor: 0, patch: 0), targetProfileID: profile.id, originalPrompt: originalPrompt, content: [.item(ingot), .item(elixir), .item(splashElixir), .shapelessRecipe(ingotRecipe), .brewingMixRecipe(brewingMixRecipe), .brewingContainerRecipe(brewingContainerRecipe), .scriptedDrink(drink), .scriptedDrink(splashDrink)] + visuals.map(AddOnContentNode.visualResource))
+        return AddOnProject(id: identity.projectID, namespace: identity.namespace, displayName: material, shortDescription: shortDescription, packUUIDs: identity.packUUIDs, buildVersion: VersionTriplet(major: 1, minor: 0, patch: 0), targetProfileID: profile.id, originalPrompt: originalPrompt, content: [.item(ingot), .item(elixir), .item(splashElixir), .shapelessRecipe(ingotRecipe), .brewingMixRecipe(brewingMixRecipe), .shapelessRecipe(splashElixirRecipe), .scriptedDrink(drink), .scriptedDrink(splashDrink)] + visuals.map(AddOnContentNode.visualResource))
     }
 
     public static func materialOreSet(

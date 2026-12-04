@@ -281,7 +281,10 @@ final class AddOnProjectTests: XCTestCase {
         XCTAssertEqual(splash.splashRadius, 4)
         XCTAssertTrue(project.items.contains { $0.id == drink.itemID && $0.traits.maximumStackSize == 16 })
         XCTAssertTrue(project.items.contains { $0.id == splash.itemID && $0.displayName == "Azure Splash Elixir" })
-        XCTAssertEqual(project.brewingContainerRecipes.first?.output, .generated(splash.itemID))
+        // The splash is crafted from the elixir and gunpowder; the stand refuses custom items.
+        XCTAssertTrue(project.brewingContainerRecipes.isEmpty)
+        let splashRecipe = try XCTUnwrap(project.shapelessRecipes.first { $0.result.item == .generated(splash.itemID) })
+        XCTAssertEqual(splashRecipe.ingredients, [.generated(drink.itemID), .vanilla("minecraft:gunpowder")])
         XCTAssertTrue(AddOnProjectValidator.validate(project, profile: .current).isSuccessful)
         let decoded = try JSONDecoder().decode(AddOnProject.self, from: JSONEncoder().encode(project))
         XCTAssertEqual(decoded, project)
