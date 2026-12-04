@@ -1480,7 +1480,15 @@ enum MinecraftBrewingScriptedPlan {
         + transfer("blaze powder", fromHotbarSlot: 4, to: "the fuel slot", coordinate: Layout.fuelSlot)
         + transfer("swiftness potion", fromHotbarSlot: 3, to: "the bottle slot", coordinate: Layout.bottleSlot) + [
                 MinecraftStep(name: "Wait for the \(elixirName) brew to finish", action: .wait(seconds: 25)),
+                // The stand screen has no chat button: run 47240955708 failed here with
+                // "Chat and Commands screen did not open after 3 attempts". Close the stand,
+                // clear the spacer from the world view, then reopen from that same view.
+                MinecraftStep.tap("Close the brewing stand to clear the dirt spacer", Layout.closeStand),
+                MinecraftStep(name: "Wait after closing the stand for the spacer clear", action: .wait(seconds: 2)),
                 MinecraftStep(name: "Clear the dirt spacer from brewing-screen hotbar slot 1", action: .chatCommand("/clear @s dirt")),
+                MinecraftStep.tap("Reopen the brewing stand to collect the \(elixirName)", Layout.standWorldTap),
+                MinecraftStep(name: "Wait for the collect brewing stand screen", action: .wait(seconds: 4)),
+                MinecraftStep(name: "Confirm the collect stand screen is open", action: .assertText("Brewing Stand|Brewing")),
                 MinecraftStep.tap("Collect the \(elixirName) from the bottle slot", Layout.outputSlot),
                 MinecraftStep(name: "Wait after collecting the \(elixirName)", action: .wait(seconds: 1)),
                 screenHotbarStep(1, item: "the \(elixirName)"),
