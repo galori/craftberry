@@ -433,7 +433,8 @@ final class MinecraftE2ESupportTests: XCTestCase {
         // 47079566320 proved the interpolated one (0.5885, 0.485) wrong too: its taps
         // landed at buffer (603, 1490), in the pipes below-right of the box, reading
         // matched=0 on every sample. The box borders in that run's own frames put
-        // the center at (0.529, 0.565).
+        // the center at (0.529, 0.565), but that was measured on portrait pixels; in
+        // landscape tap space the box center is (0.585, 0.34).
         let steps = MinecraftE2EScenario.redstoneBrewingSet.postCraftingSteps
         func tapUntilPixels(named name: String) -> (x: CGFloat, y: CGFloat, fallbackX: CGFloat, fallbackY: CGFloat, expectation: MinecraftPixelExpectation)? {
             guard case .tapUntilPixels(let x, let y, let fallbackX, let fallbackY, let expectation) = steps.first(where: { $0.name == name })?.action else { return nil }
@@ -446,13 +447,13 @@ final class MinecraftE2ESupportTests: XCTestCase {
         // disambiguates for free: slot still full means the pickup never lifted,
         // slot empty with an empty box means the place taps never landed.
         assertTap(named: "Select redstone ingot in brewing-screen hotbar slot 2", in: steps, x: 0.2251, y: 0.2568)
-        assertTap(named: "Place redstone ingot in the reagent slot", in: steps, x: 0.529, y: 0.565)
+        assertTap(named: "Place redstone ingot in the reagent slot", in: steps, x: 0.585, y: 0.34)
         guard let place = tapUntilPixels(named: "Place redstone ingot in the reagent slot (verify)") else {
             XCTFail("The reagent place must be a verified tap-until-placed step.")
             return
         }
-        XCTAssertEqual(place.x, 0.529, accuracy: 0.001)
-        XCTAssertEqual(place.y, 0.565, accuracy: 0.001)
+        XCTAssertEqual(place.x, 0.585, accuracy: 0.001)
+        XCTAssertEqual(place.y, 0.34, accuracy: 0.001)
         XCTAssertEqual(place.fallbackX, place.x, accuracy: 0.001)
         XCTAssertEqual(place.fallbackY, place.y, accuracy: 0.001)
         guard case .redCluster = place.expectation else { return XCTFail("The place must assert the reagent box filled.") }
