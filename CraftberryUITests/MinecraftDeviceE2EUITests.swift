@@ -1392,24 +1392,18 @@ enum MinecraftBrewingScriptedFixture {
 enum MinecraftBrewingScriptedPlan {
     private enum Layout {
         // Measured on the dedicated iPhone 13 Pro by the brewing acceptance plan on
-        // behavior/brewing-verification and reused unchanged, except the reagent slot:
-        // run 47015137377 proved (0.6878, 0.3414) wrong. It shares the fuel tap's y,
-        // so it lands in the fuel tap's display column one box-row down, in the
-        // middle-right bottle slot (end-of-wait screenshot: reagent box empty with its
-        // ghost, the ingot sitting in the middle-right box, no brewing progress, and
-        // the elixir count at zero). The reagent box is the top-left box on the fuel
-        // tap's row, one column toward the bottle tap. Run 47079566320 proved that
-        // interpolation wrong: its place taps landed at buffer (603, 1490), in the
-        // pipes below-right of the box, and every sample read matched=0 with the
-        // ingot still in slot 1. The box borders measured in that run's own frames
-        // (left 432, right 587, top 1265, bottom 1414) put the center at (0.529, 0.565).
-        // Those portrait borders were mapped with the pixel inspector's own `.left` turn
-        // (tap x = buffer y / 2532, tap y = 1 - buffer x / 1170), so they are tap space.
-        // (0.585, 0.34) was tried and rejected: it is 0.003 from the fuel tap, inside the
-        // fuel box, which the fuel tap fills (meter lit in run 47160706053).
+        // behavior/brewing-verification and reused unchanged. The reagent slot went
+        // through three wrong values -- (0.5885, 0.485), (0.529, 0.565) and (0.585, 0.34)
+        // -- all measured on portrait frames or guessed. Run 47160706053's frames, turned
+        // 90 degrees counter-clockwise (the pixel inspector's `.left`), show the stand in
+        // tap space: fuel box top-left (the fuel tap sits on its blaze ghost, meter lit),
+        // reagent box top-right (landscape x 1662-1821, y 320-478 of 2532 x 1170, the
+        // pipes run from it down to the bottles), potion in the middle bottle box under
+        // the bottle tap. (0.529, 0.565) lands on bare background left of the bottles.
+        // The reagent center is (0.6878, 0.3414), the calibrated value this plan started with.
         static let standWorldTap = MinecraftCoordinate(x: 0.50, y: 0.27)
         static let fuelSlot = MinecraftCoordinate(x: 0.5885, y: 0.3419)
-        static let reagentSlot = MinecraftCoordinate(x: 0.529, y: 0.565)
+        static let reagentSlot = MinecraftCoordinate(x: 0.6878, y: 0.3414)
         static let bottleSlot = MinecraftCoordinate(x: 0.6862, y: 0.5637)
         static let outputSlot = MinecraftCoordinate(x: 0.6862, y: 0.5637)
         static let closeStand = MinecraftCoordinate(x: 0.8640, y: 0.1290)

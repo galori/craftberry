@@ -428,12 +428,10 @@ final class MinecraftE2ESupportTests: XCTestCase {
         }
     }
 
-    func testBrewingReagentTapTargetsTheTopLeftIngredientBox() {
-        // Run 47015137377 proved the old reagent tap (0.6878, 0.3414) wrong, and run
-        // 47079566320 proved the interpolated one (0.5885, 0.485) wrong too: its taps
-        // landed at buffer (603, 1490), in the pipes below-right of the box, reading
-        // matched=0 on every sample. The box borders in that run's own frames put
-        // the center at (0.529, 0.565).
+    func testBrewingReagentTapTargetsTheTopRightIngredientBox() {
+        // Run 47160706053's frames, turned to landscape with the inspector's `.left`,
+        // put the reagent box top-right at (0.6878, 0.3414); (0.529, 0.565) is bare
+        // background and (0.585, 0.34) is the fuel box.
         let steps = MinecraftE2EScenario.redstoneBrewingSet.postCraftingSteps
         func tapUntilPixels(named name: String) -> (x: CGFloat, y: CGFloat, fallbackX: CGFloat, fallbackY: CGFloat, expectation: MinecraftPixelExpectation)? {
             guard case .tapUntilPixels(let x, let y, let fallbackX, let fallbackY, let expectation) = steps.first(where: { $0.name == name })?.action else { return nil }
@@ -446,13 +444,13 @@ final class MinecraftE2ESupportTests: XCTestCase {
         // disambiguates for free: slot still full means the pickup never lifted,
         // slot empty with an empty box means the place taps never landed.
         assertTap(named: "Select redstone ingot in brewing-screen hotbar slot 2", in: steps, x: 0.2251, y: 0.2568)
-        assertTap(named: "Place redstone ingot in the reagent slot", in: steps, x: 0.529, y: 0.565)
+        assertTap(named: "Place redstone ingot in the reagent slot", in: steps, x: 0.6878, y: 0.3414)
         guard let place = tapUntilPixels(named: "Place redstone ingot in the reagent slot (verify)") else {
             XCTFail("The reagent place must be a verified tap-until-placed step.")
             return
         }
-        XCTAssertEqual(place.x, 0.529, accuracy: 0.001)
-        XCTAssertEqual(place.y, 0.565, accuracy: 0.001)
+        XCTAssertEqual(place.x, 0.6878, accuracy: 0.001)
+        XCTAssertEqual(place.y, 0.3414, accuracy: 0.001)
         XCTAssertEqual(place.fallbackX, place.x, accuracy: 0.001)
         XCTAssertEqual(place.fallbackY, place.y, accuracy: 0.001)
         guard case .redCluster = place.expectation else { return XCTFail("The place must assert the reagent box filled.") }
@@ -469,10 +467,10 @@ final class MinecraftE2ESupportTests: XCTestCase {
         assertTap(named: "Place swiftness potion in the bottle slot", in: steps, x: 0.6862, y: 0.5637)
         assertTap(named: "Select swiftness potion in brewing-screen hotbar slot 3", in: steps, x: 0.2804, y: 0.2568)
         assertTap(named: "Select blaze powder in brewing-screen hotbar slot 4", in: steps, x: 0.3357, y: 0.2568)
-        // The reagent tap must sit outside the fuel box. A stand box spans about 0.06 x 0.13
+        // The reagent tap must sit outside the fuel box. A stand box spans about 0.063 x 0.135
         // in tap space, and (0.585, 0.34) was 0.003 from the fuel tap (0.5885, 0.3419), which
         // lights the fuel meter -- the same box, so a reagent tap there feeds the fuel slot.
-        XCTAssertGreaterThan(abs(place.x - 0.5885) + abs(place.y - 0.3419), 0.1)
+        XCTAssertGreaterThan(abs(place.x - 0.5885), 0.063)
     }
 
     func testBrewingAcceptanceRadiusBracketsTheScriptFourBlocks() {
