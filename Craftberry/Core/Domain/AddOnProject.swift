@@ -1569,7 +1569,11 @@ extension AddOnProject {
         let brewingMixRecipe = BrewingMixRecipeDefinition(
             id: ContentID("\(stem)_elixir_brewing_mix_recipe"),
             tags: ["brewing_stand"],
-            input: .vanilla("minecraft:potion"),
+            // A brewing-mix input names one potion variant, as every vanilla brew_* mix does
+            // (`minecraft:potion_type:awkward` in brew_awkward_sugar.json). Bare `minecraft:potion`
+            // is the container-recipe shape; run 47295247445 showed the stand would not brew it
+            // with a Potion of Swiftness in the bottle slot.
+            input: .vanilla("minecraft:potion_type:swiftness"),
             reagent: .generated(ingotID),
             output: .generated(elixirID)
         )

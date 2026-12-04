@@ -23,8 +23,8 @@ enum GeneratedVanillaItemCatalog {
     ]
     static let brewingInputs: Set<String> = [
         "minecraft:lingering_potion", "minecraft:potion", "minecraft:potion_type:awkward",
-        "minecraft:potion_type:mundane", "minecraft:potion_type:thick", "minecraft:potion_type:water",
-        "minecraft:splash_potion"
+        "minecraft:potion_type:mundane", "minecraft:potion_type:swiftness", "minecraft:potion_type:thick",
+        "minecraft:potion_type:water", "minecraft:splash_potion"
     ]
     static let brewingReagents: Set<String> = [
         "minecraft:blaze_powder", "minecraft:dragon_breath", "minecraft:ghast_tear",

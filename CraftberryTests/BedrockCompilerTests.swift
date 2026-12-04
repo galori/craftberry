@@ -208,7 +208,10 @@ final class BedrockCompilerTests: XCTestCase {
         let mix = try json(named: "recipes/azure_a1b2c3_elixir_brewing_mix_recipe.json", in: behavior)
         let mixRecipe = try XCTUnwrap(mix["minecraft:recipe_brewing_mix"] as? [String: Any])
         XCTAssertEqual(mixRecipe["tags"] as? [String], ["brewing_stand"])
-        XCTAssertEqual(mixRecipe["input"] as? String, "minecraft:potion")
+        // A mix input must name a potion variant, like vanilla brew_awkward_sugar.json. Bare
+        // `minecraft:potion` (the container shape) never brewed on device in run 47295247445.
+        XCTAssertEqual(mixRecipe["input"] as? String, "minecraft:potion_type:swiftness")
+        XCTAssertTrue((mixRecipe["input"] as? String)?.hasPrefix("minecraft:potion_type:") == true)
         XCTAssertEqual(mixRecipe["reagent"] as? String, "craftberry:azure_a1b2c3_ingot")
         XCTAssertEqual(mixRecipe["output"] as? String, "craftberry:azure_a1b2c3_elixir")
         let mixDesc = try XCTUnwrap(mixRecipe["description"] as? [String: Any])
