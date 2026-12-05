@@ -91,6 +91,14 @@ final class MinecraftDeviceE2EUITests: XCTestCase {
         #endif
     }
 
+    func testCraftberryRedstoneBrewingSplashAffectsNearbyCreaturesInImportedCreativeWorld() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("This is a physical-device Minecraft acceptance test; it requires Minecraft installed on the dedicated iPhone.")
+        #else
+        try MinecraftE2EHarness(testCase: self).runPreconfiguredWorld(.redstoneBrewingSplash, gameMode: .creative)
+        #endif
+    }
+
     func testCraftberryRedstoneStructureSetCanCraftBlockInImportedCreativeWorld() throws {
         #if targetEnvironment(simulator)
         throw XCTSkip("This is a physical-device Minecraft acceptance test; it requires Minecraft installed on the dedicated iPhone.")
@@ -511,6 +519,19 @@ extension MinecraftE2EScenario {
             finalHotbarTap: nil
         ),
         postCraftingSteps: MinecraftBrewingScriptedPlan.make()
+    )
+
+    /// The splash proof from the same brewing pack and world, without the ingot or the brew.
+    static let redstoneBrewingSplash = MinecraftE2EScenario(
+        launchArgument: "--ui-testing-redstone-brewing-set",
+        additionalLaunchArguments: ["--ui-testing-stable-brewing-identifier"],
+        prompt: "Generate a redstone brewing set crafted from redstone",
+        projectName: "Redstone",
+        expectedCraftedItemName: "Redstone Splash Elixir",
+        behaviorPackName: "Redstone Behavior",
+        resourcePackName: "Redstone Resources",
+        craftingPlan: MinecraftCraftingPlan(recipes: [], finalHotbarTap: nil),
+        postCraftingSteps: MinecraftBrewingScriptedPlan.makeSplash()
     )
 
     static let redstoneStructureSet = MinecraftE2EScenario(
@@ -1420,8 +1441,27 @@ enum MinecraftBrewingScriptedPlan {
         ]
     }
 
+    /// The drink-and-craft half: brew, collect, drink, the one-use guard, and crafting the splash
+    /// elixir, ending once it is counted. The splash proof runs as its own scenario because one
+    /// run of both halves outlived the test runner: runs 47448926278, 47455327128 and 47462915144
+    /// each lost the runner process 30-35 minutes in, at a different step every time.
     static func make() -> [MinecraftStep] {
-        setupAndElixirSteps() + drinkProofSteps() + splashConversionSteps() + splashProofSteps()
+        setupAndElixirSteps() + drinkProofSteps() + splashConversionSteps()
+    }
+
+    /// The splash half, from the same world and pack. The player starts where the drink half
+    /// ends: the staged crafting table at the station, an empty inventory, and one splash elixir
+    /// in hotbar slot 1. The proof steps then run unchanged.
+    static func makeSplash() -> [MinecraftStep] {
+        let fixture = MinecraftBrewingScriptedFixture.self
+        let setup = [
+            MinecraftStep.tap("Close the staged crafting table", MinecraftCalibratedLayout().closeCraftingTable),
+            MinecraftStep(name: "Wait for the world HUD", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Give one splash elixir as the drink half leaves it", action: .chatCommand("/give @s \(fixture.splashElixirIdentifier) 1")),
+            MinecraftStep(name: "Count the given splash elixir", action: .chatCommand(fixture.countSplashElixir)),
+            MinecraftStep(name: "Confirm the generated splash elixir loads and was given", action: .assertText("has 1 items that match the criteria"))
+        ]
+        return setup + splashProofSteps()
     }
 
     /// Ingot transfer, attempted once on purpose with no pickup retry. Slot taps

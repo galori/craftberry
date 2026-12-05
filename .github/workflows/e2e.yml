@@ -30,6 +30,7 @@ on:
           - furnace
           - fuel
           - brewing
+          - brewing-splash
           - ore
           - crop
           - entity

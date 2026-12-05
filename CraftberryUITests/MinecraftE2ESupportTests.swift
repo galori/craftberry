@@ -324,8 +324,21 @@ final class MinecraftE2ESupportTests: XCTestCase {
 
     func testBrewingAcceptancePlanBrewsCollectsAndProvesScriptedDrinks() throws {
         let scenario = MinecraftE2EScenario.redstoneBrewingSet
+        let splashScenario = MinecraftE2EScenario.redstoneBrewingSplash
         let fixture = MinecraftBrewingScriptedFixture.self
-        let steps = scenario.postCraftingSteps
+        // The proof is split across two scenarios so neither outlives the test runner (runs
+        // 47448926278, 47455327128 and 47462915144 lost it 30-35 minutes in). Every check below
+        // reads both halves in order, so nothing was dropped by the split.
+        let drinkHalf = scenario.postCraftingSteps
+        let splashHalf = splashScenario.postCraftingSteps
+        let steps = drinkHalf + splashHalf
+        XCTAssertEqual(drinkHalf.last?.name, "Confirm the generated splash elixir loads and was collected")
+        XCTAssertFalse(drinkHalf.contains { $0.name == "Use the splash elixir beside the creatures" })
+        XCTAssertFalse(splashHalf.contains { $0.name.contains("brew") })
+        XCTAssertEqual(splashScenario.launchArgument, scenario.launchArgument)
+        XCTAssertEqual(splashScenario.additionalLaunchArguments, scenario.additionalLaunchArguments)
+        XCTAssertTrue(splashScenario.craftingPlan.recipes.isEmpty)
+        XCTAssertEqual(splashHalf.first?.name, "Close the staged crafting table")
         let commands = steps.compactMap { step -> String? in
             guard case .chatCommand(let command) = step.action else { return nil }
             return command
@@ -500,7 +513,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertLessThanOrEqual(yRange.upperBound, 0.82, "The hotbar and its selection highlight sit below the sampled rectangle.")
         XCTAssertGreaterThan(minimumCount, 0)
 
-        let steps = MinecraftE2EScenario.redstoneBrewingSet.postCraftingSteps
+        let steps = MinecraftE2EScenario.redstoneBrewingSplash.postCraftingSteps
         let baselines = steps.filter { step in
             if case .recordPixelBaseline(let id, let expectation) = step.action {
                 return id == "splash-elixir-burst" && expectation == fixture.splashBurst
