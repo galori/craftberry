@@ -1625,8 +1625,15 @@ enum MinecraftBrewingScriptedPlan {
             MinecraftStep(name: "Confirm the outside creature exists", action: .chatCommand("/testfor @e[type=chicken,x=\(outside.x),y=\(outside.y),z=\(outside.z),r=2]")),
             MinecraftStep(name: "Confirm the outside creature is present", action: .assertText("Found")),
             MinecraftStep(name: "Give a second splash elixir so one consumption is measurable", action: .chatCommand("/give @s \(fixture.splashElixirIdentifier) 1")),
-            MinecraftStep(name: "Count the splash elixirs before use", action: .chatCommand(fixture.countSplashElixir)),
-            MinecraftStep(name: "Confirm two splash elixirs before the exact-one check", action: .assertText("has 2 items that match the criteria")),
+            // Exactly two, proven with replies this phone reads reliably. Run 47471593593's screenshot
+            // shows the game replied "has 2", but OCR read this font's 2 as "&". Taking one fails on
+            // zero, "has 1" then proves exactly one remained, and the give restores the second.
+            MinecraftStep(name: "Take one splash elixir to prove there are two", action: .chatCommand("/clear @s \(fixture.splashElixirIdentifier) 0 1")),
+            MinecraftStep(name: "Confirm one splash elixir was taken", action: .assertText("removing 1 items")),
+            MinecraftStep(name: "Count the splash elixirs left after taking one", action: .chatCommand(fixture.countSplashElixir)),
+            MinecraftStep(name: "Confirm exactly one splash elixir remained", action: .assertText("has 1 items")),
+            MinecraftStep(name: "Give the taken splash elixir back", action: .chatCommand("/give @s \(fixture.splashElixirIdentifier) 1 0")),
+            MinecraftStep(name: "Confirm two splash elixirs before the exact-one check", action: .assertText("You have been given")),
             hudHotbarStep(1, item: fixture.splashElixirName),
             MinecraftStep(name: "Wait for the splash elixir tooltip to fade before the pixel baseline", action: .wait(seconds: 2)),
             MinecraftStep(name: "Record the splash particle baseline", action: .recordPixelBaseline(id: "splash-elixir-burst", expectation: fixture.splashBurst)),

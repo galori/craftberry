@@ -444,6 +444,45 @@ final class MinecraftE2ESupportTests: XCTestCase {
         }
     }
 
+    /// Run 47471593593: the game replied "has 2" (its screenshot shows the 2) but OCR read the 2 as
+    /// "&". The splash half proves "exactly two" with replies that read reliably instead: take one
+    /// (fails on zero), count "has 1" (exactly one remained), then give it back.
+    func testSplashHalfProvesExactlyTwoWithoutReadingTheDigitTwo() throws {
+        let fixture = MinecraftBrewingScriptedFixture.self
+        let steps = MinecraftE2EScenario.redstoneBrewingSplash.postCraftingSteps
+        let start = try XCTUnwrap(steps.firstIndex { $0.name == "Take one splash elixir to prove there are two" })
+        let expected: [(String, MinecraftStep.Action)] = [
+            ("Take one splash elixir to prove there are two", .chatCommand("/clear @s craftberry:redstone_brewtest_splash_elixir 0 1")),
+            ("Confirm one splash elixir was taken", .assertText("removing 1 items")),
+            ("Count the splash elixirs left after taking one", .chatCommand("/clear @s craftberry:redstone_brewtest_splash_elixir 0 0")),
+            ("Confirm exactly one splash elixir remained", .assertText("has 1 items")),
+            ("Give the taken splash elixir back", .chatCommand("/give @s craftberry:redstone_brewtest_splash_elixir 1 0")),
+            ("Confirm two splash elixirs before the exact-one check", .assertText("You have been given"))
+        ]
+        XCTAssertGreaterThanOrEqual(steps.count, start + expected.count)
+        for (offset, step) in expected.enumerated() {
+            XCTAssertEqual(steps[start + offset].name, step.0)
+            XCTAssertEqual(steps[start + offset].action, step.1)
+        }
+        XCTAssertEqual(fixture.splashElixirIdentifier, "craftberry:redstone_brewtest_splash_elixir")
+        XCTAssertEqual(steps[start - 1].action, .chatCommand("/give @s \(fixture.splashElixirIdentifier) 1"))
+        XCTAssertFalse(steps.contains { $0.action == .assertText("has 2 items that match the criteria") })
+        XCTAssertFalse(steps.contains { if case .chatCommand(let text) = $0.action { text.contains("{") } else { false } })
+        // Everything after is unchanged: the use, the burst, both creature checks and the final count.
+        let names = steps.map(\.name)
+        let restore = start + expected.count - 1
+        for later in [
+            "Use the splash elixir beside the creatures",
+            "Confirm the splash particle burst",
+            "Confirm the inside creature received the splash effect",
+            "Confirm the outside creature received no splash effect",
+            "Confirm the splash charge dropped by exactly one"
+        ] {
+            XCTAssertGreaterThan(try XCTUnwrap(names.firstIndex(of: later)), restore)
+        }
+        XCTAssertEqual(steps.last?.action, .assertText("has 1 items that match the criteria"))
+    }
+
     func testBrewingReagentTapTargetsTheTopRightIngredientBox() {
         // Run 47160706053's frames, turned to landscape with the inspector's `.left`,
         // put the reagent box top-right at (0.6878, 0.3414); (0.529, 0.565) is bare
