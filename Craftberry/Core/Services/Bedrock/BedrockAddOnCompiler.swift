@@ -901,8 +901,12 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
             \(effectLine)
               for (const entity of player.dimension.getEntities({ location: player.location, maxDistance: \(drink.splashRadius) })) {
                 if (entity.id === player.id) continue;
-                if (!entity.getComponent("minecraft:health")) continue;
-                entity.addEffect("\(action.effect.rawValue)", \(action.durationSeconds * 20), { amplifier: \(action.amplifier) });
+                if (!entity.matches({ families: ["mob"] })) continue;
+                try {
+                  entity.addEffect("\(action.effect.rawValue)", \(action.durationSeconds * 20), { amplifier: \(action.amplifier) });
+                } catch (error) {
+                  console.warn("Craftberry splash skipped " + entity.typeId + ": " + error);
+                }
               }
             });
 

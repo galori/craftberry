@@ -276,8 +276,12 @@ final class BedrockCompilerTests: XCTestCase {
           player.addEffect("speed", 1200, { amplifier: 0 });
           for (const entity of player.dimension.getEntities({ location: player.location, maxDistance: 4 })) {
             if (entity.id === player.id) continue;
-            if (!entity.getComponent("minecraft:health")) continue;
-            entity.addEffect("speed", 1200, { amplifier: 0 });
+            if (!entity.matches({ families: ["mob"] })) continue;
+            try {
+              entity.addEffect("speed", 1200, { amplifier: 0 });
+            } catch (error) {
+              console.warn("Craftberry splash skipped " + entity.typeId + ": " + error);
+            }
           }
         });
 
@@ -400,6 +404,80 @@ final class BedrockCompilerTests: XCTestCase {
             XCTAssertTrue(context.evaluateScript("slots[0] === undefined").toBool(), "\(identifier): a second use must consume the last item")
             XCTAssertEqual(context.evaluateScript("player.effects").toInt32(), 2)
         }
+    }
+
+    /// Run 47483026261: the near chicken got no splash effect although it stood 2.24 blocks away.
+    /// The pen held drops from a killed chicken, and the old loop gave the effect to anything with
+    /// a health component with no try, so one bad entity ended the loop before the chicken. The
+    /// splash must reach every mob in range whatever else lies there.
+    func testSplashReachesTheNearMobPastADroppedItemAndAFailingEntity() throws {
+        let project = try AddOnProject.materialBrewingSet(materialName: "Azure", originalPrompt: "brewing", identity: makeIdentity())
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let result = try BedrockAddOnCompiler().compile(project: project, profile: .current, outputDirectory: directory)
+        let outer = try ZipArchiveReader.readEntries(at: result.artifact.url)
+        let behavior = try pack(named: "azure_a1b2c3_ingot_behavior.mcpack", in: outer)
+        let script = String(decoding: try XCTUnwrap(behavior.first { $0.path == "scripts/main.js" }.map(\.data)), as: UTF8.self)
+        let body = script.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.hasPrefix("import ") }
+            .joined(separator: "\n")
+
+        let context = try XCTUnwrap(JSContext())
+        context.exceptionHandler = { _, exception in XCTFail("Script threw: \(exception?.toString() ?? "unknown")") }
+        context.evaluateScript("""
+        var handlers = [];
+        var warnings = [];
+        var console = { warn: function (message) { warnings.push(message); } };
+        var system = { currentTick: 0 };
+        var world = { afterEvents: { itemUse: { subscribe: function (h) { handlers.push(h); } } } };
+        function entity(id, typeId, families, location, health, throwsOnEffect) {
+          return {
+            id: id, typeId: typeId, location: location, effects: [],
+            matches: function (options) {
+              return (options.families || []).every(function (f) { return families.indexOf(f) >= 0; });
+            },
+            getComponent: function (name) { return name === "minecraft:health" && health ? {} : undefined; },
+            addEffect: function (effect) {
+              if (throwsOnEffect) { throw new Error("InvalidEntityError"); }
+              this.effects.push(effect);
+            }
+          };
+        }
+        // A dropped item: it has health, as Bedrock item entities do, and refuses effects.
+        var item = entity("item-1", "minecraft:item", [], { x: 102, y: 81, z: 95 }, true, true);
+        // A mob whose effect call fails for any other reason.
+        var broken = entity("mob-broken", "minecraft:zombie", ["zombie", "mob"], { x: 101, y: 80, z: 96 }, true, true);
+        var nearChicken = entity("chicken-near", "minecraft:chicken", ["chicken", "mob"], { x: 102.5, y: 81, z: 95.5 }, true, false);
+        var farChicken = entity("chicken-far", "minecraft:chicken", ["chicken", "mob"], { x: 106.5, y: 81, z: 95.5 }, true, false);
+        var slots = [{ typeId: "craftberry:azure_a1b2c3_splash_elixir", amount: 2 }];
+        var container = {
+          getItem: function (i) { var s = slots[i]; return s ? { typeId: s.typeId, amount: s.amount } : undefined; },
+          setItem: function (i, s) { slots[i] = s; }
+        };
+        var player = entity("player-1", "minecraft:player", ["player"], { x: 100.5, y: 80, z: 95.5 }, true, false);
+        player.selectedSlotIndex = 0;
+        player.getComponent = function (name) { return name === "minecraft:inventory" ? { container: container } : {}; };
+        var everything = [player, item, broken, nearChicken, farChicken];
+        player.dimension = {
+          spawnParticle: function () {},
+          getEntities: function (options) {
+            return everything.filter(function (e) {
+              var dx = e.location.x - options.location.x, dy = e.location.y - options.location.y, dz = e.location.z - options.location.z;
+              return Math.sqrt(dx * dx + dy * dy + dz * dz) <= options.maxDistance;
+            });
+          }
+        };
+        """)
+        context.evaluateScript(body)
+        context.evaluateScript("handlers.forEach(function (h) { h({ itemStack: { typeId: \"craftberry:azure_a1b2c3_splash_elixir\" }, source: player }); });")
+
+        XCTAssertEqual(context.evaluateScript("JSON.stringify(nearChicken.effects)").toString(), "[\"speed\"]", "The near mob must get the splash effect.")
+        XCTAssertEqual(context.evaluateScript("farChicken.effects.length").toInt32(), 0, "A mob outside the radius must get nothing.")
+        XCTAssertEqual(context.evaluateScript("item.effects.length").toInt32(), 0, "A dropped item is not a mob.")
+        XCTAssertEqual(context.evaluateScript("JSON.stringify(player.effects)").toString(), "[\"speed\"]", "The player gets the effect once.")
+        XCTAssertEqual(context.evaluateScript("warnings.length").toInt32(), 1, "The failing mob is reported, not fatal.")
+        XCTAssertTrue(context.evaluateScript("warnings[0]").toString().contains("minecraft:zombie"))
+        XCTAssertEqual(context.evaluateScript("slots[0].amount").toInt32(), 1, "One use consumes one splash elixir.")
     }
     #endif
 
