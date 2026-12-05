@@ -29,6 +29,7 @@ public extension AddOnContentNode {
         case .structure(let structure): structure.id
         case .biome(let biome): biome.id
         case .mechanic(let mechanic): mechanic.id
+        case .scriptedDrink(let drink): drink.id
         }
     }
 
@@ -46,6 +47,7 @@ public extension AddOnContentNode {
              .smithingTransformRecipe, .brewingMixRecipe, .brewingContainerRecipe: "recipes"
         case .visualResource: "visualResources"
         case .mechanic: "mechanics"
+        case .scriptedDrink: "scriptedDrinks"
         }
     }
 }
@@ -89,6 +91,7 @@ public struct ChangeSummary: Equatable, Sendable {
         case .structure(let v): return "structure:\(v.id.rawValue)"
         case .biome(let v): return "biome:\(v.id.rawValue)"
         case .mechanic(let v): return "mechanic:\(v.id.rawValue)"
+        case .scriptedDrink(let v): return "scriptedDrink:\(v.id.rawValue)"
         }
     }
 

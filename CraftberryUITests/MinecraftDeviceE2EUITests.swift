@@ -91,6 +91,14 @@ final class MinecraftDeviceE2EUITests: XCTestCase {
         #endif
     }
 
+    func testCraftberryRedstoneBrewingSplashAffectsNearbyCreaturesInImportedCreativeWorld() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("This is a physical-device Minecraft acceptance test; it requires Minecraft installed on the dedicated iPhone.")
+        #else
+        try MinecraftE2EHarness(testCase: self).runPreconfiguredWorld(.redstoneBrewingSplash, gameMode: .creative)
+        #endif
+    }
+
     func testCraftberryRedstoneStructureSetCanCraftBlockInImportedCreativeWorld() throws {
         #if targetEnvironment(simulator)
         throw XCTSkip("This is a physical-device Minecraft acceptance test; it requires Minecraft installed on the dedicated iPhone.")
@@ -489,6 +497,7 @@ extension MinecraftE2EScenario {
 
     static let redstoneBrewingSet = MinecraftE2EScenario(
         launchArgument: "--ui-testing-redstone-brewing-set",
+        additionalLaunchArguments: ["--ui-testing-stable-brewing-identifier"],
         prompt: "Generate a redstone brewing set crafted from redstone",
         projectName: "Redstone",
         expectedCraftedItemName: "Redstone Ingot",
@@ -508,7 +517,21 @@ extension MinecraftE2EScenario {
                 )
             ],
             finalHotbarTap: nil
-        )
+        ),
+        postCraftingSteps: MinecraftBrewingScriptedPlan.make()
+    )
+
+    /// The splash proof from the same brewing pack and world, without the ingot or the brew.
+    static let redstoneBrewingSplash = MinecraftE2EScenario(
+        launchArgument: "--ui-testing-redstone-brewing-set",
+        additionalLaunchArguments: ["--ui-testing-stable-brewing-identifier"],
+        prompt: "Generate a redstone brewing set crafted from redstone",
+        projectName: "Redstone",
+        expectedCraftedItemName: "Redstone Splash Elixir",
+        behaviorPackName: "Redstone Behavior",
+        resourcePackName: "Redstone Resources",
+        craftingPlan: MinecraftCraftingPlan(recipes: [], finalHotbarTap: nil),
+        postCraftingSteps: MinecraftBrewingScriptedPlan.makeSplash()
     )
 
     static let redstoneStructureSet = MinecraftE2EScenario(
@@ -1347,6 +1370,301 @@ enum MinecraftSmithingScenarioFactory {
             craftingPlan: MinecraftCraftingPlan(recipes: [ingotRecipe], finalHotbarTap: nil),
             postCraftingSteps: setup + MinecraftSmithingPlanCompiler(layout: layout).applyBoth()
         )
+    }
+}
+
+/// Deterministic identifiers for the scripted-brewing device proof. The scenario passes
+/// `--ui-testing-stable-brewing-identifier`, which fixes the generated content suffix to
+/// `brewtest`, so the plan can count and give the generated drinks by their own ids.
+enum MinecraftBrewingScriptedFixture {
+    static let elixirName = "Redstone Elixir"
+    static let splashElixirName = "Redstone Splash Elixir"
+    static let elixirIdentifier = "craftberry:redstone_brewtest_elixir"
+    static let splashElixirIdentifier = "craftberry:redstone_brewtest_splash_elixir"
+    static let ingotIdentifier = "craftberry:redstone_brewtest_ingot"
+    /// `/clear ... 0 0` reports a count without removing anything, so each count is a strict
+    /// number rather than a success message.
+    static let countElixir = "/clear @s \(elixirIdentifier) 0 0"
+    static let countSplashElixir = "/clear @s \(splashElixirIdentifier) 0 0"
+    static let countIngot = "/clear @s \(ingotIdentifier) 0 0"
+    static let clearIngots = "/clear @s \(ingotIdentifier)"
+    static let giveIngot = "/give @s \(ingotIdentifier) 1"
+
+    static let splashOrigin = (x: 100, y: 80, z: 95)
+    static let insideCreature = (x: 102, y: 81, z: 95)
+    static let outsideCreature = (x: 106, y: 81, z: 95)
+    static let scriptSplashRadius = 4
+}
+
+/// The device proof for scripted brewed drinks. The brew and collect steps reuse the calibrated
+/// brewing-stand plan from `behavior/brewing-verification`; the drink and splash use steps are
+/// added after it. The effects come from `scripts/main.js`, never from `minecraft:potion`.
+enum MinecraftBrewingScriptedPlan {
+    private enum Layout {
+        // Measured on the dedicated iPhone 13 Pro by the brewing acceptance plan on
+        // behavior/brewing-verification and reused unchanged. The reagent slot went
+        // through three wrong values -- (0.5885, 0.485), (0.529, 0.565) and (0.585, 0.34)
+        // -- all measured on portrait frames or guessed. Run 47160706053's frames, turned
+        // 90 degrees counter-clockwise (the pixel inspector's `.left`), show the stand in
+        // tap space: fuel box top-left (the fuel tap sits on its blaze ghost, meter lit),
+        // reagent box top-right (landscape x 1662-1821, y 320-478 of 2532 x 1170, the
+        // pipes run from it down to the bottles), potion in the middle bottle box under
+        // the bottle tap. (0.529, 0.565) lands on bare background left of the bottles.
+        // The reagent center is (0.6878, 0.3414), the calibrated value this plan started with.
+        static let standWorldTap = MinecraftCoordinate(x: 0.50, y: 0.27)
+        static let fuelSlot = MinecraftCoordinate(x: 0.5885, y: 0.3419)
+        static let reagentSlot = MinecraftCoordinate(x: 0.6878, y: 0.3414)
+        static let bottleSlot = MinecraftCoordinate(x: 0.6862, y: 0.5637)
+        static let outputSlot = MinecraftCoordinate(x: 0.6862, y: 0.5637)
+        static let closeStand = MinecraftCoordinate(x: 0.8640, y: 0.1290)
+        static let screenHotbar: [Int: MinecraftCoordinate] = [
+            1: MinecraftCoordinate(x: 0.1698, y: 0.2568),
+            2: MinecraftCoordinate(x: 0.2251, y: 0.2568),
+            3: MinecraftCoordinate(x: 0.2804, y: 0.2568),
+            4: MinecraftCoordinate(x: 0.3357, y: 0.2568),
+            5: MinecraftCoordinate(x: 0.3910, y: 0.2568),
+            6: MinecraftCoordinate(x: 0.4463, y: 0.2568),
+            7: MinecraftCoordinate(x: 0.1698, y: 0.3744),
+            8: MinecraftCoordinate(x: 0.2251, y: 0.3744),
+            9: MinecraftCoordinate(x: 0.2804, y: 0.3744)
+        ]
+    }
+
+    /// The drink-and-craft half: brew, collect, drink, the one-use guard, and crafting the splash
+    /// elixir, ending once it is counted. The splash proof runs as its own scenario because one
+    /// run of both halves outlived the test runner: runs 47448926278, 47455327128 and 47462915144
+    /// each lost the runner process 30-35 minutes in, at a different step every time.
+    static func make() -> [MinecraftStep] {
+        setupAndElixirSteps() + drinkProofSteps() + splashConversionSteps()
+    }
+
+    /// The splash half, from the same world and pack. The player starts where the drink half
+    /// ends: the staged crafting table at the station, an empty inventory, and one splash elixir
+    /// in hotbar slot 1. The proof steps then run unchanged.
+    static func makeSplash() -> [MinecraftStep] {
+        let fixture = MinecraftBrewingScriptedFixture.self
+        let setup = [
+            MinecraftStep.tap("Close the staged crafting table", MinecraftCalibratedLayout().closeCraftingTable),
+            MinecraftStep(name: "Wait for the world HUD", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Give one splash elixir as the drink half leaves it", action: .chatCommand("/give @s \(fixture.splashElixirIdentifier) 1")),
+            MinecraftStep(name: "Count the given splash elixir", action: .chatCommand(fixture.countSplashElixir)),
+            MinecraftStep(name: "Confirm the generated splash elixir loads and was given", action: .assertText("has 1 items that match the criteria"))
+        ]
+        return setup + splashProofSteps()
+    }
+
+    /// Ingot transfer, attempted once on purpose with no pickup retry. Slot taps
+    /// deliver (tooltip up) yet the ingot never leaves, so every place tap is an
+    /// empty-cursor no-op and the box stays empty. A retry tap cannot tell success
+    /// from failure -- a lifted ingot renders on the cursor at the tap point,
+    /// indistinguishable from resting (matched=1712 both ways) -- so a retry after a
+    /// successful lift would drop the ingot straight back, and a retry after a miss
+    /// looks identical. With no retry the failure frame disambiguates for free: slot
+    /// still full means the pickup never lifted; slot empty with an empty box means
+    /// the place taps never landed. The transfer runs first, right after the screen
+    /// settles, giving the ingot pickup the same fresh-screen conditions as the
+    /// always-working fuel pickup.
+    private static func verifiedReagentTransfer() -> [MinecraftStep] {
+        let place = Layout.reagentSlot
+        let placeCheck = MinecraftStep(
+            name: "Place redstone ingot in the reagent slot (verify)",
+            action: .tapUntilPixels(
+                x: place.x, y: place.y, fallbackX: place.x, fallbackY: place.y,
+                expectation: .redCluster(
+                    xRange: (place.x - 0.018)...(place.x + 0.018),
+                    yRange: (place.y - 0.034)...(place.y + 0.034),
+                    minimumCount: 20
+                )
+            )
+        )
+        return [
+            screenHotbarStep(2, item: "redstone ingot"),
+            MinecraftStep(name: "Wait after selecting redstone ingot for the reagent slot", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Wait for the pickup tooltip to fade", action: .wait(seconds: 4)),
+            MinecraftStep.tap("Place redstone ingot in the reagent slot", place),
+            MinecraftStep(name: "Wait after placing redstone ingot in the reagent slot", action: .wait(seconds: 1)),
+        placeCheck,
+            MinecraftStep(name: "Wait after verifying redstone ingot placement", action: .wait(seconds: 1))
+        ]
+    }
+
+    private static func setupAndElixirSteps() -> [MinecraftStep] {
+        let elixirName = MinecraftBrewingScriptedFixture.elixirName
+        return [
+            MinecraftStep(name: "Clear leftover redstone before the brewing gives", action: .chatCommand("/clear @s redstone")),
+            // The fixture world carries its own ingots, so clear them and give exactly one.
+            // A dirt spacer holds hotbar slot 1 so the ingot lands in slot 2.
+            MinecraftStep(name: "Clear leftover generated ingots so the count starts at one", action: .chatCommand(MinecraftBrewingScriptedFixture.clearIngots)),
+            // Slot-1 taps deliver but never lift, so the ingot goes into slot 2.
+            MinecraftStep(name: "Give the player one dirt block to hold brewing-screen hotbar slot 1", action: .chatCommand("/give @s dirt 1")),
+            MinecraftStep(name: "Give the player one redstone ingot for the reagent", action: .chatCommand(MinecraftBrewingScriptedFixture.giveIngot)),
+            MinecraftStep(name: "Place a brewing stand at the prepared station", action: .chatCommand("/setblock 98 80 95 brewing_stand")),
+            MinecraftStep(name: "Give the player one swiftness potion", action: .chatCommand("/give @s potion 1 14")),
+            MinecraftStep(name: "Give the player blaze powder for stand fuel", action: .chatCommand("/give @s blaze_powder 1")),
+            MinecraftStep(name: "Give the player gunpowder for the splash conversion", action: .chatCommand("/give @s gunpowder 1")),
+            MinecraftStep.tap("Open the brewing stand for the elixir recipe", Layout.standWorldTap),
+            MinecraftStep(name: "Wait for the elixir brewing stand screen", action: .wait(seconds: 4)),
+            MinecraftStep(name: "Confirm the brewing stand screen is open", action: .assertText("Brewing Stand|Brewing"))
+        ] + verifiedReagentTransfer()
+        + transfer("blaze powder", fromHotbarSlot: 4, to: "the fuel slot", coordinate: Layout.fuelSlot)
+        + transfer("swiftness potion", fromHotbarSlot: 3, to: "the bottle slot", coordinate: Layout.bottleSlot) + [
+                MinecraftStep(name: "Wait for the \(elixirName) brew to finish", action: .wait(seconds: 25)),
+                // The stand screen has no chat button: run 47240955708 failed here with
+                // "Chat and Commands screen did not open after 3 attempts". Close the stand,
+                // clear the spacer from the world view, then reopen from that same view.
+                MinecraftStep.tap("Close the brewing stand to clear the dirt spacer", Layout.closeStand),
+                MinecraftStep(name: "Wait after closing the stand for the spacer clear", action: .wait(seconds: 2)),
+                MinecraftStep(name: "Clear the dirt spacer from brewing-screen hotbar slot 1", action: .chatCommand("/clear @s dirt")),
+                MinecraftStep.tap("Reopen the brewing stand to collect the \(elixirName)", Layout.standWorldTap),
+                MinecraftStep(name: "Wait for the collect brewing stand screen", action: .wait(seconds: 4)),
+                MinecraftStep(name: "Confirm the collect stand screen is open", action: .assertText("Brewing Stand|Brewing")),
+                MinecraftStep.tap("Collect the \(elixirName) from the bottle slot", Layout.outputSlot),
+                MinecraftStep(name: "Wait after collecting the \(elixirName)", action: .wait(seconds: 1)),
+                screenHotbarStep(1, item: "the \(elixirName)"),
+                MinecraftStep(name: "Wait after moving the \(elixirName) to the hotbar", action: .wait(seconds: 1)),
+                MinecraftStep.tap("Close the brewing stand after collecting the elixir", Layout.closeStand),
+                MinecraftStep(name: "Wait after closing the elixir station", action: .wait(seconds: 2)),
+                // Setup gives exactly one ingot, so a nonzero count here means the reagent
+                // never left the inventory. Run 47024105854 answered "has 9 items" because
+                // the fixture world's leftover ingots were never cleared.
+                MinecraftStep(name: "Count the redstone ingot after the brew", action: .chatCommand(MinecraftBrewingScriptedFixture.countIngot)),
+                MinecraftStep(name: "Confirm the ingot was consumed by the brew", action: .assertText("no items to remove")),
+                MinecraftStep(name: "Confirm the collected \(elixirName)", action: .chatCommand(MinecraftBrewingScriptedFixture.countElixir)),
+                MinecraftStep(name: "Confirm exactly one brewed \(elixirName)", action: .assertText("has 1 items that match the criteria"))
+            ]
+    }
+
+    private static func drinkProofSteps() -> [MinecraftStep] {
+        let fixture = MinecraftBrewingScriptedFixture.self
+        return [
+            MinecraftStep(name: "Confirm no effect is active before the drink", action: .chatCommand("/effect @s clear")),
+            MinecraftStep(name: "Confirm the player starts without effects", action: .assertText("do not have any")),
+            MinecraftStep(name: "Clear the canopy above the station so the elixir is used in air", action: .chatCommand("/fill 90 81 85 110 95 105 air")),
+            MinecraftStep(name: "Look straight up so the elixir is used in air", action: .chatCommand("/tp @s 100 80 95 0 -90")),
+            hudHotbarStep(1, item: fixture.elixirName),
+            MinecraftStep(name: "Use the drink elixir in the air", action: .pressAndHold(x: 0.5, y: 0.4, seconds: 2)),
+            MinecraftStep(name: "Wait for the script to apply the drink effect", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Probe for the drink effect", action: .chatCommand("/effect @s clear")),
+            MinecraftStep(name: "Confirm the drink applied an effect to the player", action: .assertText("Took all effects")),
+            MinecraftStep(name: "Count the elixir after the first use", action: .chatCommand(fixture.countElixir)),
+            MinecraftStep(name: "Confirm the used elixir was consumed", action: .assertText("no items to remove")),
+            MinecraftStep(name: "Give a fresh stack of two elixirs for the exact-one check", action: .chatCommand("/give @s \(fixture.elixirIdentifier) 2")),
+            MinecraftStep(name: "Count the fresh elixir stack", action: .chatCommand(fixture.countElixir)),
+            MinecraftStep(name: "Confirm two elixirs before the exact-one check", action: .assertText("has 2 items that match the criteria")),
+            hudHotbarStep(1, item: fixture.elixirName),
+            MinecraftStep(name: "Use one elixir from the stack of two", action: .pressAndHold(x: 0.5, y: 0.4, seconds: 2)),
+            MinecraftStep(name: "Wait after using one elixir", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Count the elixir stack after one use", action: .chatCommand(fixture.countElixir)),
+            MinecraftStep(name: "Confirm the elixir stack dropped by exactly one", action: .assertText("has 1 items that match the criteria"))
+        ]
+    }
+
+    private static func splashConversionSteps() -> [MinecraftStep] {
+        let fixture = MinecraftBrewingScriptedFixture.self
+        // The splash is crafted, not brewed: run 47426811017 showed the stand refuse the custom
+        // elixir in its bottle slot. This reuses the staging crafting table spot and taps the
+        // crafting screen already calibrated for the ingot recipe. The player's own last elixir
+        // (hotbar slot 1) and gunpowder (hotbar slot 5) go in, so exactly one splash elixir comes out
+        // and lands in the freed slot 1.
+        let craft = MinecraftCalibratedLayout()
+        let splash = fixture.splashElixirName
+        return [
+            MinecraftStep(name: "Return to the crafting station view for the splash recipe", action: .chatCommand("/tp @s 100 80 95 90 45")),
+            MinecraftStep(name: "Replace the brewing stand with a crafting table", action: .chatCommand("/setblock 98 80 95 crafting_table")),
+            MinecraftStep(name: "Wait after placing the splash crafting table", action: .wait(seconds: 2)),
+            MinecraftStep.tap("Open the crafting table for the splash recipe", craft.reopenCraftingTable),
+            MinecraftStep(name: "Wait for the splash crafting table", action: .wait(seconds: 4)),
+            MinecraftStep(name: "Confirm the splash crafting table is open", action: .assertText("Crafting")),
+            MinecraftStep.tap("Pick the \(fixture.elixirName) from crafting-screen hotbar slot 1", craft.hotbarSlot(1)),
+            MinecraftStep(name: "Wait after picking the \(fixture.elixirName)", action: .wait(seconds: 1)),
+            MinecraftStep.tap("Place the \(fixture.elixirName) in the top left recipe slot", craft.craftingSlot(.topLeft)),
+            MinecraftStep(name: "Wait after placing the \(fixture.elixirName)", action: .wait(seconds: 1)),
+            MinecraftStep.tap("Pick gunpowder from crafting-screen hotbar slot 5", craft.hotbarSlot(5)),
+            MinecraftStep(name: "Wait after picking gunpowder", action: .wait(seconds: 1)),
+            MinecraftStep.tap("Place gunpowder in the top center recipe slot", craft.craftingSlot(.topCenter)),
+            MinecraftStep(name: "Wait after placing gunpowder", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Wait for the \(splash) crafting output", action: .wait(seconds: 4)),
+            // Repeat takes are safe: one set of ingredients makes one output, and an empty output
+            // slot ignores the tap. They outlast the output-refill lulls the ingot recipe hit live.
+            MinecraftStep.tap("Take the \(splash) from the crafting output", craft.craftingOutput),
+            MinecraftStep(name: "Wait after taking the \(splash)", action: .wait(seconds: 2)),
+            MinecraftStep.tap("Take the \(splash) from the crafting output (retry 1)", craft.craftingOutput),
+            MinecraftStep(name: "Wait after taking the \(splash) (retry 1)", action: .wait(seconds: 2)),
+            MinecraftStep.tap("Take the \(splash) from the crafting output (retry 2)", craft.craftingOutput),
+            MinecraftStep(name: "Wait after taking the \(splash) (retry 2)", action: .wait(seconds: 2)),
+            MinecraftStep.tap("Close the splash crafting table", craft.closeCraftingTable),
+            MinecraftStep(name: "Wait after closing the splash crafting table", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Confirm the collected \(splash)", action: .chatCommand(fixture.countSplashElixir)),
+            MinecraftStep(name: "Confirm the generated splash elixir loads and was collected", action: .assertText("has 1 items that match the criteria"))
+        ]
+    }
+
+    private static func splashProofSteps() -> [MinecraftStep] {
+        let fixture = MinecraftBrewingScriptedFixture.self
+        let origin = fixture.splashOrigin
+        let inside = fixture.insideCreature
+        let outside = fixture.outsideCreature
+        return [
+            MinecraftStep(name: "Clear stray chickens before the splash test", action: .chatCommand("/kill @e[type=chicken]")),
+            MinecraftStep(name: "Face open air beside the station for the splash test", action: .chatCommand("/tp @s \(origin.x) \(origin.y) \(origin.z) 0 0")),
+            MinecraftStep(name: "Build the inside-radius creature pen", action: .chatCommand("/fill 101 80 94 103 82 96 barrier hollow")),
+            MinecraftStep(name: "Summon a living creature inside the four-block radius", action: .chatCommand("/summon chicken \(inside.x) \(inside.y) \(inside.z)")),
+            MinecraftStep(name: "Build the outside-radius creature pen", action: .chatCommand("/fill 105 80 94 107 82 96 barrier hollow")),
+            MinecraftStep(name: "Summon a living creature outside the four-block radius", action: .chatCommand("/summon chicken \(outside.x) \(outside.y) \(outside.z)")),
+            MinecraftStep(name: "Confirm the outside creature exists", action: .chatCommand("/testfor @e[type=chicken,x=\(outside.x),y=\(outside.y),z=\(outside.z),r=2]")),
+            MinecraftStep(name: "Confirm the outside creature is present", action: .assertText("Found")),
+            MinecraftStep(name: "Give a second splash elixir so one consumption is measurable", action: .chatCommand("/give @s \(fixture.splashElixirIdentifier) 1")),
+            // Exactly two, proven with replies this phone reads reliably. Run 47471593593's screenshot
+            // shows the game replied "has 2", but OCR read this font's 2 as "&". Taking one fails on
+            // zero, "has 1" then proves exactly one remained, and the give restores the second.
+            MinecraftStep(name: "Take one splash elixir to prove there are two", action: .chatCommand("/clear @s \(fixture.splashElixirIdentifier) 0 1")),
+            MinecraftStep(name: "Confirm one splash elixir was taken", action: .assertText("removing 1 items")),
+            MinecraftStep(name: "Count the splash elixirs left after taking one", action: .chatCommand(fixture.countSplashElixir)),
+            MinecraftStep(name: "Confirm exactly one splash elixir remained", action: .assertText("has 1 items")),
+            MinecraftStep(name: "Give the taken splash elixir back", action: .chatCommand("/give @s \(fixture.splashElixirIdentifier) 1 0")),
+            MinecraftStep(name: "Confirm two splash elixirs before the exact-one check", action: .assertText("You have been given")),
+            hudHotbarStep(1, item: fixture.splashElixirName),
+            MinecraftStep(name: "Wait for the splash elixir tooltip to fade before use", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Use the splash elixir beside the creatures", action: .pressAndHold(x: 0.5, y: 0.4, seconds: 0.5)),
+            // Not a pass gate. Run 47476236987's screen recording shows the blue swirls are the
+            // player's own speed-effect particles: they start ~2.3 s after the press with the effect
+            // icon, flicker 0-250k pixels frame to frame and last the effect's 60 s, so no rise-and-
+            // fall can be read from them. The effect radius is proven by the creature probes below;
+            // this step only leaves a screenshot of the particles for review.
+            MinecraftStep(name: "Splash particle evidence (not a pass gate)", action: .wait(seconds: 3)),
+            MinecraftStep(name: "Probe the creature inside the four-block radius", action: .chatCommand("/effect @e[type=chicken,x=\(inside.x),y=\(inside.y),z=\(inside.z),r=2] clear")),
+            MinecraftStep(name: "Confirm the inside creature received the splash effect", action: .assertText("Took all effects")),
+            MinecraftStep(name: "Probe the creature outside the four-block radius", action: .chatCommand("/effect @e[type=chicken,x=\(outside.x),y=\(outside.y),z=\(outside.z),r=2] clear")),
+            MinecraftStep(name: "Confirm the outside creature received no splash effect", action: .assertText("Couldn't take any effects")),
+            MinecraftStep(name: "Count the splash elixirs after use", action: .chatCommand(fixture.countSplashElixir)),
+            MinecraftStep(name: "Confirm the splash charge dropped by exactly one", action: .assertText("has 1 items that match the criteria"))
+        ]
+    }
+
+    private static func transfer(
+        _ item: String,
+        fromHotbarSlot slot: Int,
+        to destination: String,
+        coordinate: MinecraftCoordinate
+    ) -> [MinecraftStep] {
+        [
+            screenHotbarStep(slot, item: item),
+            MinecraftStep(name: "Wait after selecting \(item) for \(destination)", action: .wait(seconds: 1)),
+            MinecraftStep.tap("Place \(item) in \(destination)", coordinate),
+            MinecraftStep(name: "Wait after placing \(item) in \(destination)", action: .wait(seconds: 1))
+        ]
+    }
+
+    private static func screenHotbarStep(_ slot: Int, item: String) -> MinecraftStep {
+        guard let coordinate = Layout.screenHotbar[slot] else {
+            return MinecraftStep(name: "Select \(item) in brewing-screen hotbar slot \(slot)", action: .calibrationRequired("Calibrate the brewing-screen hotbar slot \(slot) tap."))
+        }
+        return MinecraftStep.tap("Select \(item) in brewing-screen hotbar slot \(slot)", coordinate)
+    }
+
+    private static func hudHotbarStep(_ slot: Int, item: String) -> MinecraftStep {
+        let coordinate = MinecraftCalibratedLayout().hudHotbarSlot(slot)
+        return MinecraftStep(name: "Select \(item) in HUD hotbar slot \(slot)", action: .tap(x: coordinate.x, y: coordinate.y))
     }
 }
 

@@ -251,10 +251,15 @@ private struct UITestingLLMClient: LLMClient {
         let usesBiomeSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-biome-set")
         let usesFreshPackIdentity = ProcessInfo.processInfo.arguments.contains("--ui-testing-fresh-pack-identity")
         let usesStableFuelIdentifier = ProcessInfo.processInfo.arguments.contains("--ui-testing-stable-fuel-identifier")
+        let usesStableBrewingIdentifier = ProcessInfo.processInfo.arguments.contains("--ui-testing-stable-brewing-identifier")
         let usesRevisionFlow = ProcessInfo.processInfo.arguments.contains("--ui-testing-revision-flow")
         let identity: AddOnProjectIdentity
         if usesStableFuelIdentifier {
             let generated = AddOnProjectIdentity.generate(suffixGenerator: { "fueltest" })
+            identity = generated
+        } else if usesStableBrewingIdentifier {
+            // The device plan names the generated drinks by id, so the suffix must be predictable.
+            let generated = AddOnProjectIdentity.generate(suffixGenerator: { "brewtest" })
             identity = generated
         } else if usesFreshPackIdentity {
             identity = AddOnProjectIdentity.generate()

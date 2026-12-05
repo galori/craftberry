@@ -439,9 +439,14 @@ struct MinecraftPixelInspector {
     /// view of red-hotbar UI reads hundreds of red pixels for an empty
     /// slot and would false-fail every absence (confirmed live).
     func count(_ expectation: MinecraftPixelExpectation) -> Int? {
-        let screenshot = XCUIScreen.main.screenshot().image
-        guard let image = screenshot.cgImage else { return nil }
-        guard let count = count(expectation, inPortraitBuffer: image) else { return nil }
+        // Each sample's screenshot, turned copy and bitmap are released before the next one:
+        // the burst takes ten back to back with only `Thread.sleep` between them, which never
+        // drains the autorelease pool, so without this they all stay alive until the step ends.
+        let sampled: Int? = autoreleasepool {
+            guard let image = XCUIScreen.main.screenshot().image.cgImage else { return nil }
+            return count(expectation, inPortraitBuffer: image)
+        }
+        guard let count = sampled else { return nil }
         print(
             "[MinecraftE2E] pixel region \(regionDescription(expectation)) "
                 + "sampled \(Self.liveLandscapeOrientation.rawValue) matched=\(count)"
@@ -613,9 +618,14 @@ struct MinecraftPixelInspector {
         }
     }
 
+    /// One render context for every turn. A `CIContext` is expensive and caches render resources;
+    /// a new one per sample is what run 47455327128 built ten of in four seconds before CoreImage
+    /// reported "CIRenderDestination ... requires a valid data argument" on the burst samples.
+    static let renderContext = CIContext()
+
     private func orientedImage(_ image: CGImage, orientation: CGImagePropertyOrientation) -> CGImage? {
         let ciImage = CIImage(cgImage: image).oriented(forExifOrientation: Int32(orientation.rawValue))
-        return CIContext().createCGImage(ciImage, from: ciImage.extent)
+        return Self.renderContext.createCGImage(ciImage, from: ciImage.extent)
     }
 
     /// Red sand's top face reads orange-red with almost no blue. Dirt, grass and logs fail the

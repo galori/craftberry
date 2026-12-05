@@ -58,7 +58,11 @@ final class GeneratedVanillaItemCatalogTests: XCTestCase {
         let brewing = try AddOnProject.materialBrewingSet(originalPrompt: "catalog", identity: .generate())
         let forms = Set((sword.content + furnace.content + smithing.content + brewing.content).compactMap(recipeForm))
 
-        XCTAssertEqual(forms, Set(allowlist.recipeForms))
+        // The brewing set no longer emits a container recipe: a brewing stand refuses custom items
+        // in its bottle slots (run 47426811017), so the splash elixir is crafted instead. The form
+        // stays a typed, sample-backed node for a future vanilla-potion input.
+        XCTAssertEqual(forms, Set(allowlist.recipeForms).subtracting(["minecraft:recipe_brewing_container"]))
+        XCTAssertFalse(forms.contains("minecraft:recipe_brewing_container"))
     }
 
     private func recipeForm(_ node: AddOnContentNode) -> String? {

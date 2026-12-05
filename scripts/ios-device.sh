@@ -25,7 +25,7 @@ Commands:
   list    Show connected physical iPhones.
   run     Build, install, and launch Craftberry on the selected iPhone.
   test    Run the deterministic UI smoke test on the selected iPhone.
-  minecraft-e2e [redstone|emerald|share|weapon|armor|consumable|block|smithing|furnace|fuel|brewing|ore|crop|entity|boss|tameable|effect|biome|mechanic|enchant|structure|music-record|migration] [--fresh-world|--delete-world]
+  minecraft-e2e [redstone|emerald|share|weapon|armor|consumable|block|smithing|furnace|fuel|brewing|brewing-splash|ore|crop|entity|boss|tameable|effect|biome|mechanic|enchant|structure|music-record|migration] [--fresh-world|--delete-world]
           Run a focused Craftberry-to-Minecraft scenario, defaulting to
           redstone. Redstone checks the .mcaddon import and activation path.
           Other scenarios import a prepared .mcworld with packs active and
@@ -333,6 +333,11 @@ minecraft_e2e_on_device() {
             result_name="MinecraftRedstoneBrewingSetE2EUITests"
             prepared_world_name="Redstone (Creative)"
             ;;
+        brewing-splash)
+            test_selector="CraftberryUITests/MinecraftDeviceE2EUITests/testCraftberryRedstoneBrewingSplashAffectsNearbyCreaturesInImportedCreativeWorld"
+            result_name="MinecraftRedstoneBrewingSplashE2EUITests"
+            prepared_world_name="Redstone (Creative)"
+            ;;
         ore)
             test_selector="CraftberryUITests/MinecraftDeviceE2EUITests/testCraftberryRedstoneOreSetCanCraftOreInImportedCreativeWorld"
             result_name="MinecraftRedstoneOreSetE2EUITests"
@@ -394,7 +399,7 @@ minecraft_e2e_on_device() {
             touches_minecraft="no"
             ;;
         *)
-            echo "error: unknown minecraft-e2e scenario '$scenario' (expected redstone, emerald, share, weapon, armor, consumable, block, smithing, furnace, fuel, brewing, ore, crop, entity, boss, tameable, effect, biome, mechanic, enchant, structure, music-record, or migration)." >&2
+            echo "error: unknown minecraft-e2e scenario '$scenario' (expected redstone, emerald, share, weapon, armor, consumable, block, smithing, furnace, fuel, brewing, brewing-splash, ore, crop, entity, boss, tameable, effect, biome, mechanic, enchant, structure, music-record, or migration)." >&2
             exit 1
             ;;
     esac
@@ -500,7 +505,7 @@ minecraft_e2e_all_on_device() {
             *) echo "error: unknown flag '$1' for minecraft-e2e-all (expected --fresh-world)" >&2; exit 1 ;;
         esac
     done
-    local scenarios=(redstone emerald weapon armor consumable block smithing furnace fuel brewing ore crop entity boss tameable mechanic enchant structure)
+    local scenarios=(redstone emerald weapon armor consumable block smithing furnace fuel brewing brewing-splash ore crop entity boss tameable mechanic enchant structure)
     local overall_status=0
     local first="yes"
     for scenario in "${scenarios[@]}"; do

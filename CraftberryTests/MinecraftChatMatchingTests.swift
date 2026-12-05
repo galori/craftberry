@@ -245,6 +245,28 @@ final class MinecraftChatMatchingTests: XCTestCase {
         )
     }
 
+    /// Run 47471593593: the game replied "Noor has 2 items that match the" / "criteria" (the step's
+    /// own screenshot shows the 2), but OCR read this font's 2 as "&" in the upright view. The
+    /// matcher must not turn that into a pass, and must still refuse a wrong count, so the splash
+    /// count is proven by taking one, counting "has 1" and giving it back instead of reading a 2.
+    func testAMisreadTwoAndAWrongCountDoNotMatchHasTwo() {
+        let expected = ["has 2 items that match the criteria"]
+        func screen(_ reply: String) -> [MinecraftOCRLine] {
+            [
+                line("Position: 100, 80, 95", top: 0.148),
+                line("Days played: 0", top: 0.201),
+                line(reply, top: 0.234),
+                line("criteria", top: 0.286)
+            ]
+        }
+
+        XCTAssertNil(MinecraftChatMatching.newestMatch(for: expected, in: screen("Noor has & items that match the"), baseline: []))
+        XCTAssertNil(MinecraftChatMatching.newestMatch(for: expected, in: screen("Noor has 1 items that match the"), baseline: []))
+        let match = MinecraftChatMatching.newestMatch(for: expected, in: screen("Noor has 2 items that match the"), baseline: [])
+        XCTAssertEqual(match?.text, "Noor has 2 items that match the criteria")
+        XCTAssertEqual(match?.lineCount, 2)
+    }
+
     private func line(_ text: String, top: CGFloat) -> MinecraftOCRLine {
         MinecraftOCRLine(text: text, top: top, bottom: top + 0.04)
     }

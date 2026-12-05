@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if canImport(JavaScriptCore)
+import JavaScriptCore
+#endif
 #if canImport(CraftberryCore)
 @testable import CraftberryCore
 #else
@@ -199,37 +202,284 @@ final class BedrockCompilerTests: XCTestCase {
 
         XCTAssertTrue(behavior.contains { $0.path == "items/azure_a1b2c3_ingot.json" })
         XCTAssertTrue(behavior.contains { $0.path == "items/azure_a1b2c3_elixir.json" })
+        XCTAssertTrue(behavior.contains { $0.path == "items/azure_a1b2c3_splash_elixir.json" })
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_ingot_recipe.json" })
         XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_elixir_brewing_mix_recipe.json" })
-        XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_elixir_brewing_container_recipe.json" })
+        XCTAssertTrue(behavior.contains { $0.path == "recipes/azure_a1b2c3_splash_elixir_recipe.json" })
+        // The stand refuses custom items in its bottle slots (run 47426811017), so no container recipe.
+        XCTAssertFalse(behavior.contains { $0.path.hasPrefix("recipes/") && $0.path.contains("brewing_container") })
 
-        // Pinned to vanilla brewing samples: brewing_mix and brewing_container share tags/input/reagent/output shape.
+        // Pinned to the vanilla brewing-mix sample shape: tags/input/reagent/output strings.
         let mix = try json(named: "recipes/azure_a1b2c3_elixir_brewing_mix_recipe.json", in: behavior)
         let mixRecipe = try XCTUnwrap(mix["minecraft:recipe_brewing_mix"] as? [String: Any])
         XCTAssertEqual(mixRecipe["tags"] as? [String], ["brewing_stand"])
-        XCTAssertEqual(mixRecipe["input"] as? String, "minecraft:potion")
+        // A mix input must name a potion variant, like vanilla brew_awkward_sugar.json. Bare
+        // `minecraft:potion` (the container shape) never brewed on device in run 47295247445.
+        XCTAssertEqual(mixRecipe["input"] as? String, "minecraft:potion_type:swiftness")
+        XCTAssertTrue((mixRecipe["input"] as? String)?.hasPrefix("minecraft:potion_type:") == true)
         XCTAssertEqual(mixRecipe["reagent"] as? String, "craftberry:azure_a1b2c3_ingot")
         XCTAssertEqual(mixRecipe["output"] as? String, "craftberry:azure_a1b2c3_elixir")
         let mixDesc = try XCTUnwrap(mixRecipe["description"] as? [String: Any])
         XCTAssertEqual(mixDesc["identifier"] as? String, "craftberry:azure_a1b2c3_elixir_brewing_mix_recipe")
 
-        let container = try json(named: "recipes/azure_a1b2c3_elixir_brewing_container_recipe.json", in: behavior)
-        let containerRecipe = try XCTUnwrap(container["minecraft:recipe_brewing_container"] as? [String: Any])
-        XCTAssertEqual(containerRecipe["tags"] as? [String], ["brewing_stand"])
-        XCTAssertEqual(containerRecipe["input"] as? String, "craftberry:azure_a1b2c3_elixir")
-        XCTAssertEqual(containerRecipe["reagent"] as? String, "minecraft:gunpowder")
-        XCTAssertEqual(containerRecipe["output"] as? String, "minecraft:splash_potion")
-        let containerDesc = try XCTUnwrap(containerRecipe["description"] as? [String: Any])
-        XCTAssertEqual(containerDesc["identifier"] as? String, "craftberry:azure_a1b2c3_elixir_brewing_container_recipe")
+        let splash = try json(named: "recipes/azure_a1b2c3_splash_elixir_recipe.json", in: behavior)
+        XCTAssertNil(splash["minecraft:recipe_brewing_container"])
+        let splashRecipe = try XCTUnwrap(splash["minecraft:recipe_shapeless"] as? [String: Any])
+        XCTAssertEqual(splashRecipe["tags"] as? [String], ["crafting_table"])
+        XCTAssertEqual(
+            (splashRecipe["ingredients"] as? [[String: String]])?.compactMap { $0["item"] },
+            ["craftberry:azure_a1b2c3_elixir", "minecraft:gunpowder"]
+        )
+        let splashResult = try XCTUnwrap(splashRecipe["result"] as? [String: Any])
+        XCTAssertEqual(splashResult["item"] as? String, "craftberry:azure_a1b2c3_splash_elixir")
+        XCTAssertEqual(splashResult["count"] as? Int, 1)
+        XCTAssertEqual((splashRecipe["unlock"] as? [[String: String]])?.compactMap { $0["item"] }, ["minecraft:gunpowder"])
+        let splashDesc = try XCTUnwrap(splashRecipe["description"] as? [String: Any])
+        XCTAssertEqual(splashDesc["identifier"] as? String, "craftberry:azure_a1b2c3_splash_elixir_recipe")
 
         XCTAssertEqual(mix["format_version"] as? String, "1.20.10")
-        XCTAssertEqual(container["format_version"] as? String, "1.20.10")
 
         let textureMap = try json(named: "textures/item_texture.json", in: resources)
         let textureData = try XCTUnwrap(textureMap["texture_data"] as? [String: Any])
         XCTAssertNotNil(textureData["azure_a1b2c3_ingot"])
         XCTAssertNotNil(textureData["azure_a1b2c3_elixir"])
+        XCTAssertNotNil(textureData["azure_a1b2c3_splash_elixir"])
     }
+
+    func testCompilerEmitsScriptedDrinkAndSplashDrinkInOneScript() throws {
+        let project = try AddOnProject.materialBrewingSet(materialName: "Azure", originalPrompt: "brewing", identity: makeIdentity())
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let result = try BedrockAddOnCompiler().compile(project: project, profile: .current, outputDirectory: directory)
+        let outer = try ZipArchiveReader.readEntries(at: result.artifact.url)
+        let behavior = try pack(named: "azure_a1b2c3_ingot_behavior.mcpack", in: outer)
+
+        let script = try XCTUnwrap(behavior.first { $0.path == "scripts/main.js" })
+        XCTAssertEqual(String(decoding: script.data, as: UTF8.self), """
+        // Generated by Craftberry from a reviewed template (@minecraft/server 2.8.0).
+        import { system, world } from "@minecraft/server";
+
+        world.afterEvents.itemUse.subscribe((event) => {
+          if (event.itemStack.typeId !== "craftberry:azure_a1b2c3_elixir") return;
+          const player = event.source;
+          if (isRepeatUse(player, event.itemStack.typeId)) return;
+          consumeSelectedItem(player, event.itemStack.typeId);
+          player.addEffect("regeneration", 1200, { amplifier: 0 });
+        });
+
+        world.afterEvents.itemUse.subscribe((event) => {
+          if (event.itemStack.typeId !== "craftberry:azure_a1b2c3_splash_elixir") return;
+          const player = event.source;
+          if (isRepeatUse(player, event.itemStack.typeId)) return;
+          consumeSelectedItem(player, event.itemStack.typeId);
+          player.dimension.spawnParticle("minecraft:splash_spell_emitter", player.location);
+          player.addEffect("speed", 1200, { amplifier: 0 });
+          for (const entity of player.dimension.getEntities({ location: player.location, maxDistance: 4 })) {
+            if (entity.id === player.id) continue;
+            if (!entity.matches({ families: ["mob"] })) continue;
+            try {
+              entity.addEffect("speed", 1200, { amplifier: 0 });
+            } catch (error) {
+              console.warn("Craftberry splash skipped " + entity.typeId + ": " + error);
+            }
+          }
+        });
+
+        const repeatUseWindowTicks = 20;
+        const lastUseTicks = new Map();
+        function isRepeatUse(player, itemIdentifier) {
+          const key = player.id + "|" + itemIdentifier;
+          const last = lastUseTicks.get(key);
+          lastUseTicks.set(key, system.currentTick);
+          return last !== undefined && system.currentTick - last <= repeatUseWindowTicks;
+        }
+
+        function consumeSelectedItem(player, itemIdentifier) {
+          const inventory = player.getComponent("minecraft:inventory");
+          const stack = inventory && inventory.container.getItem(player.selectedSlotIndex);
+          if (!stack || stack.typeId !== itemIdentifier) return;
+          if (stack.amount > 1) {
+            stack.amount -= 1;
+            inventory.container.setItem(player.selectedSlotIndex, stack);
+          } else {
+            inventory.container.setItem(player.selectedSlotIndex, undefined);
+          }
+        }
+
+        """)
+
+        // The stable module pin only: no beta or experimental module name reaches the manifest.
+        let manifest = try json(named: "manifest.json", in: behavior)
+        let dependencies = try XCTUnwrap(manifest["dependencies"] as? [[String: Any]])
+        XCTAssertEqual(dependencies.last?["module_name"] as? String, "@minecraft/server")
+        XCTAssertEqual(dependencies.last?["version"] as? String, "2.8.0")
+        let manifestText = String(decoding: try XCTUnwrap(behavior.first { $0.path == "manifest.json" }).data, as: UTF8.self)
+        XCTAssertFalse(manifestText.contains("beta"))
+        XCTAssertFalse(String(decoding: script.data, as: UTF8.self).contains("beta"))
+    }
+
+    func testCompilerKeepsTheCharmAndAddsDrinksInTheSameScript() throws {
+        let base = try AddOnProject.materialBrewingSet(materialName: "Azure", originalPrompt: "brewing", identity: makeIdentity())
+        let charm = MechanicDefinition(
+            id: ContentID("azure_a1b2c3_charm"),
+            itemID: ContentID("azure_a1b2c3_ingot"),
+            action: MechanicAction(effect: .haste, durationSeconds: 5, amplifier: 1)
+        )
+        let project = AddOnProject(
+            id: base.id,
+            namespace: base.namespace,
+            displayName: base.displayName,
+            packUUIDs: base.packUUIDs,
+            buildVersion: base.buildVersion,
+            targetProfileID: base.targetProfileID,
+            originalPrompt: base.originalPrompt,
+            content: base.content + [.mechanic(charm)]
+        )
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let result = try BedrockAddOnCompiler().compile(project: project, profile: .current, outputDirectory: directory)
+        let outer = try ZipArchiveReader.readEntries(at: result.artifact.url)
+        let behavior = try pack(named: "azure_a1b2c3_ingot_behavior.mcpack", in: outer)
+        let script = String(decoding: try XCTUnwrap(behavior.first { $0.path == "scripts/main.js" }.map(\.data)), as: UTF8.self)
+
+        // The charm subscription is unchanged and stays in the same file as both drinks.
+        XCTAssertTrue(script.contains("""
+        world.afterEvents.itemUse.subscribe((event) => {
+          if (event.itemStack.typeId !== "craftberry:azure_a1b2c3_ingot") return;
+          const player = event.source;
+          player.addEffect("haste", 100, { amplifier: 1 });
+        });
+        """))
+        XCTAssertEqual(script.components(separatedBy: "world.afterEvents.itemUse.subscribe").count - 1, 3)
+        XCTAssertEqual(script.components(separatedBy: "function consumeSelectedItem(player, itemIdentifier)").count - 1, 1)
+        XCTAssertTrue(script.contains("consumeSelectedItem(player, event.itemStack.typeId);\n  player.addEffect(\"regeneration\""))
+        XCTAssertTrue(script.contains("consumeSelectedItem(player, event.itemStack.typeId);\n  player.dimension.spawnParticle"))
+    }
+
+    #if canImport(JavaScriptCore)
+    /// Runs the generated script against a fake `@minecraft/server`. Holding use repeats
+    /// `itemUse` every few ticks; run 47418850529 burned a stack of two in one 2-second hold.
+    func testHoldingUseOnADrinkConsumesExactlyOneItem() throws {
+        let project = try AddOnProject.materialBrewingSet(materialName: "Azure", originalPrompt: "brewing", identity: makeIdentity())
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let result = try BedrockAddOnCompiler().compile(project: project, profile: .current, outputDirectory: directory)
+        let outer = try ZipArchiveReader.readEntries(at: result.artifact.url)
+        let behavior = try pack(named: "azure_a1b2c3_ingot_behavior.mcpack", in: outer)
+        let script = String(decoding: try XCTUnwrap(behavior.first { $0.path == "scripts/main.js" }.map(\.data)), as: UTF8.self)
+        let body = script.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.hasPrefix("import ") }
+            .joined(separator: "\n")
+
+        for identifier in ["craftberry:azure_a1b2c3_elixir", "craftberry:azure_a1b2c3_splash_elixir"] {
+            let context = try XCTUnwrap(JSContext())
+            context.exceptionHandler = { _, exception in XCTFail("Script threw: \(exception?.toString() ?? "unknown")") }
+            context.evaluateScript("""
+            var handlers = [];
+            var system = { currentTick: 0 };
+            var world = { afterEvents: { itemUse: { subscribe: function (h) { handlers.push(h); } } } };
+            var slots = [{ typeId: "\(identifier)", amount: 2 }];
+            var container = {
+              getItem: function (i) { var s = slots[i]; return s ? { typeId: s.typeId, amount: s.amount } : undefined; },
+              setItem: function (i, s) { slots[i] = s; }
+            };
+            var player = {
+              id: "player-1", selectedSlotIndex: 0, location: {}, effects: 0,
+              addEffect: function () { this.effects += 1; },
+              getComponent: function (name) { return name === "minecraft:inventory" ? { container: container } : undefined; },
+              dimension: { spawnParticle: function () {}, getEntities: function () { return []; } }
+            };
+            function use(tick) {
+              system.currentTick = tick;
+              handlers.forEach(function (h) { h({ itemStack: { typeId: "\(identifier)" }, source: player }); });
+            }
+            """)
+            context.evaluateScript(body)
+            // One 2-second hold: itemUse every 4 ticks for 40 ticks.
+            context.evaluateScript("for (var t = 0; t <= 40; t += 4) { use(t); }")
+            XCTAssertEqual(context.evaluateScript("slots[0] ? slots[0].amount : 0").toInt32(), 1, "\(identifier): one hold must consume exactly one item")
+            XCTAssertEqual(context.evaluateScript("player.effects").toInt32(), 1, "\(identifier): one hold must apply the effect once")
+            // A separate later use still works and takes the last item.
+            context.evaluateScript("use(200)")
+            XCTAssertTrue(context.evaluateScript("slots[0] === undefined").toBool(), "\(identifier): a second use must consume the last item")
+            XCTAssertEqual(context.evaluateScript("player.effects").toInt32(), 2)
+        }
+    }
+
+    /// Run 47483026261: the near chicken got no splash effect although it stood 2.24 blocks away.
+    /// The pen held drops from a killed chicken, and the old loop gave the effect to anything with
+    /// a health component with no try, so one bad entity ended the loop before the chicken. The
+    /// splash must reach every mob in range whatever else lies there.
+    func testSplashReachesTheNearMobPastADroppedItemAndAFailingEntity() throws {
+        let project = try AddOnProject.materialBrewingSet(materialName: "Azure", originalPrompt: "brewing", identity: makeIdentity())
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let result = try BedrockAddOnCompiler().compile(project: project, profile: .current, outputDirectory: directory)
+        let outer = try ZipArchiveReader.readEntries(at: result.artifact.url)
+        let behavior = try pack(named: "azure_a1b2c3_ingot_behavior.mcpack", in: outer)
+        let script = String(decoding: try XCTUnwrap(behavior.first { $0.path == "scripts/main.js" }.map(\.data)), as: UTF8.self)
+        let body = script.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.hasPrefix("import ") }
+            .joined(separator: "\n")
+
+        let context = try XCTUnwrap(JSContext())
+        context.exceptionHandler = { _, exception in XCTFail("Script threw: \(exception?.toString() ?? "unknown")") }
+        context.evaluateScript("""
+        var handlers = [];
+        var warnings = [];
+        var console = { warn: function (message) { warnings.push(message); } };
+        var system = { currentTick: 0 };
+        var world = { afterEvents: { itemUse: { subscribe: function (h) { handlers.push(h); } } } };
+        function entity(id, typeId, families, location, health, throwsOnEffect) {
+          return {
+            id: id, typeId: typeId, location: location, effects: [],
+            matches: function (options) {
+              return (options.families || []).every(function (f) { return families.indexOf(f) >= 0; });
+            },
+            getComponent: function (name) { return name === "minecraft:health" && health ? {} : undefined; },
+            addEffect: function (effect) {
+              if (throwsOnEffect) { throw new Error("InvalidEntityError"); }
+              this.effects.push(effect);
+            }
+          };
+        }
+        // A dropped item: it has health, as Bedrock item entities do, and refuses effects.
+        var item = entity("item-1", "minecraft:item", [], { x: 102, y: 81, z: 95 }, true, true);
+        // A mob whose effect call fails for any other reason.
+        var broken = entity("mob-broken", "minecraft:zombie", ["zombie", "mob"], { x: 101, y: 80, z: 96 }, true, true);
+        var nearChicken = entity("chicken-near", "minecraft:chicken", ["chicken", "mob"], { x: 102.5, y: 81, z: 95.5 }, true, false);
+        var farChicken = entity("chicken-far", "minecraft:chicken", ["chicken", "mob"], { x: 106.5, y: 81, z: 95.5 }, true, false);
+        var slots = [{ typeId: "craftberry:azure_a1b2c3_splash_elixir", amount: 2 }];
+        var container = {
+          getItem: function (i) { var s = slots[i]; return s ? { typeId: s.typeId, amount: s.amount } : undefined; },
+          setItem: function (i, s) { slots[i] = s; }
+        };
+        var player = entity("player-1", "minecraft:player", ["player"], { x: 100.5, y: 80, z: 95.5 }, true, false);
+        player.selectedSlotIndex = 0;
+        player.getComponent = function (name) { return name === "minecraft:inventory" ? { container: container } : {}; };
+        var everything = [player, item, broken, nearChicken, farChicken];
+        player.dimension = {
+          spawnParticle: function () {},
+          getEntities: function (options) {
+            return everything.filter(function (e) {
+              var dx = e.location.x - options.location.x, dy = e.location.y - options.location.y, dz = e.location.z - options.location.z;
+              return Math.sqrt(dx * dx + dy * dy + dz * dz) <= options.maxDistance;
+            });
+          }
+        };
+        """)
+        context.evaluateScript(body)
+        context.evaluateScript("handlers.forEach(function (h) { h({ itemStack: { typeId: \"craftberry:azure_a1b2c3_splash_elixir\" }, source: player }); });")
+
+        XCTAssertEqual(context.evaluateScript("JSON.stringify(nearChicken.effects)").toString(), "[\"speed\"]", "The near mob must get the splash effect.")
+        XCTAssertEqual(context.evaluateScript("farChicken.effects.length").toInt32(), 0, "A mob outside the radius must get nothing.")
+        XCTAssertEqual(context.evaluateScript("item.effects.length").toInt32(), 0, "A dropped item is not a mob.")
+        XCTAssertEqual(context.evaluateScript("JSON.stringify(player.effects)").toString(), "[\"speed\"]", "The player gets the effect once.")
+        XCTAssertEqual(context.evaluateScript("warnings.length").toInt32(), 1, "The failing mob is reported, not fatal.")
+        XCTAssertTrue(context.evaluateScript("warnings[0]").toString().contains("minecraft:zombie"))
+        XCTAssertEqual(context.evaluateScript("slots[0].amount").toInt32(), 1, "One use consumes one splash elixir.")
+    }
+    #endif
 
 
     func testCompilerEmitsMaterialSmithingSetRecipesAndTextures() throws {
@@ -1325,7 +1575,7 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertEqual((components["minecraft:overworld_height"] as? [String: Any])?["noise_type"] as? String, "lowlands")
     }
 
-    func testCompilerEmitsScriptedMechanicFromReviewedTemplate() throws {
+    func testCharmScriptIsByteIdenticalWhenNoDrinksExist() throws {
         let project = try AddOnProject.materialMechanicSet(materialName: "Azure", condition: .sneaking, effect: .jumpBoost, durationSeconds: 15, amplifier: 2, originalPrompt: "charm", identity: makeIdentity())
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
