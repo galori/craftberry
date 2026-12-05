@@ -1731,6 +1731,18 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertNil(inspector.count(expectation, inPortraitBuffer: portraitBuffer, orientation: .up))
     }
 
+    /// Run 47455327128 lost its splash burst on sample 7: each sample built a new CIContext and
+    /// CoreImage then got no buffer to render into. Every turn must share one render context, and
+    /// a burst's worth of back-to-back samples must keep reading the same count.
+    func testPixelSamplerSharesOneRenderContextAcrossBurstSamples() throws {
+        XCTAssertTrue(MinecraftPixelInspector.renderContext === MinecraftPixelInspector.renderContext)
+        let inspector = MinecraftPixelInspector()
+        let expectation = MinecraftPixelExpectation.redCluster(xRange: 0.2...0.3, yRange: 0.2...0.3, minimumCount: 4)
+        let portraitBuffer = try syntheticImage(width: 40, height: 80, redRect: CGRect(x: 28, y: 18, width: 4, height: 4))
+        let counts = (0..<20).map { _ in inspector.count(expectation, inPortraitBuffer: portraitBuffer) }
+        XCTAssertEqual(counts, Array(repeating: 16, count: 20))
+    }
+
     func testPixelBurstNeedsARiseAboveNoiseAndAFallBack() {
         // A quiet rectangle: 150 pixels of margin.
         XCTAssertEqual(MinecraftPixelBurst.requiredPeak(baselineMax: 0, minimumIncrease: 150), 150)
