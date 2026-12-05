@@ -395,9 +395,8 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let collectSplash = try XCTUnwrap(names.firstIndex(of: "Take the \(fixture.splashElixirName) from the crafting output"))
         XCTAssertFalse(names.contains { $0.contains("splash-conversion") || $0.contains("Splash Elixir from the bottle slot") })
         let confirmSplashCollected = try XCTUnwrap(names.firstIndex(of: "Confirm the generated splash elixir loads and was collected"))
-        let baseline = try XCTUnwrap(names.firstIndex(of: "Record the splash particle baseline"))
         let useSplash = try XCTUnwrap(names.firstIndex(of: "Use the splash elixir beside the creatures"))
-        let burst = try XCTUnwrap(names.firstIndex(of: "Confirm the splash particle burst"))
+        let evidence = try XCTUnwrap(names.firstIndex(of: "Splash particle evidence (not a pass gate)"))
         let insideProbe = try XCTUnwrap(names.firstIndex(of: "Probe the creature inside the four-block radius"))
         let confirmInside = try XCTUnwrap(names.firstIndex(of: "Confirm the inside creature received the splash effect"))
         let outsideProbe = try XCTUnwrap(names.firstIndex(of: "Probe the creature outside the four-block radius"))
@@ -418,10 +417,9 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertLessThan(confirmExactOne, waitForSplash)
         XCTAssertLessThan(waitForSplash, collectSplash)
         XCTAssertLessThan(collectSplash, confirmSplashCollected)
-        XCTAssertLessThan(confirmSplashCollected, baseline)
-        XCTAssertLessThan(baseline, useSplash)
-        XCTAssertLessThan(useSplash, burst)
-        XCTAssertLessThan(burst, insideProbe)
+        XCTAssertLessThan(confirmSplashCollected, useSplash)
+        XCTAssertLessThan(useSplash, evidence)
+        XCTAssertLessThan(evidence, insideProbe)
         XCTAssertLessThan(insideProbe, confirmInside)
         XCTAssertLessThan(confirmInside, outsideProbe)
         XCTAssertLessThan(outsideProbe, confirmOutside)
@@ -468,12 +466,12 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertEqual(steps[start - 1].action, .chatCommand("/give @s \(fixture.splashElixirIdentifier) 1"))
         XCTAssertFalse(steps.contains { $0.action == .assertText("has 2 items that match the criteria") })
         XCTAssertFalse(steps.contains { if case .chatCommand(let text) = $0.action { text.contains("{") } else { false } })
-        // Everything after is unchanged: the use, the burst, both creature checks and the final count.
+        // Everything after is unchanged: the use, the evidence shot, both creature checks and the final count.
         let names = steps.map(\.name)
         let restore = start + expected.count - 1
         for later in [
             "Use the splash elixir beside the creatures",
-            "Confirm the splash particle burst",
+            "Splash particle evidence (not a pass gate)",
             "Confirm the inside creature received the splash effect",
             "Confirm the outside creature received no splash effect",
             "Confirm the splash charge dropped by exactly one"
@@ -543,30 +541,43 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertGreaterThan(distance(fixture.outsideCreature), Double(fixture.scriptSplashRadius))
     }
 
-    func testBrewingAcceptanceParticleRegionAvoidsTheHud() throws {
+    /// Run 47476236987's screen recording showed the blue swirls are the player's own 60 s
+    /// speed-effect particles, flickering 0-250k pixels frame to frame, so no rise-and-fall can be
+    /// read from them. The splash half gates on the effect radius instead (near creature affected,
+    /// far creature not) and keeps a plain screenshot of the particles as review evidence.
+    func testSplashHalfGatesOnTheEffectRadiusNotOnParticlePixels() throws {
         let fixture = MinecraftBrewingScriptedFixture.self
-        guard case .itemContrastCluster(let xRange, let yRange, let minimumCount) = fixture.splashBurst else {
-            return XCTFail("The splash burst must sample item contrast, not another pixel class.")
-        }
-        XCTAssertLessThanOrEqual(xRange.upperBound, 0.75, "The held item occupies the right edge of the screen.")
-        XCTAssertLessThanOrEqual(yRange.upperBound, 0.82, "The hotbar and its selection highlight sit below the sampled rectangle.")
-        XCTAssertGreaterThan(minimumCount, 0)
-
         let steps = MinecraftE2EScenario.redstoneBrewingSplash.postCraftingSteps
-        let baselines = steps.filter { step in
-            if case .recordPixelBaseline(let id, let expectation) = step.action {
-                return id == "splash-elixir-burst" && expectation == fixture.splashBurst
+        XCTAssertFalse(steps.contains { step in
+            switch step.action {
+            case .recordPixelBaseline, .assertPixelBurst, .assertPixels, .tapUntilPixels: return true
+            default: return false
             }
-            return false
+        }, "The splash half must not gate on particle pixels.")
+
+        let names = steps.map(\.name)
+        let use = try XCTUnwrap(names.firstIndex(of: "Use the splash elixir beside the creatures"))
+        let evidence = try XCTUnwrap(names.firstIndex(of: "Splash particle evidence (not a pass gate)"))
+        XCTAssertEqual(evidence, use + 1)
+        guard case .wait = steps[evidence].action else {
+            return XCTFail("The particle evidence step must only leave a screenshot, never assert.")
         }
-        let bursts = steps.filter { step in
-            if case .assertPixelBurst(let id, let expectation, _, _, _) = step.action {
-                return id == "splash-elixir-burst" && expectation == fixture.splashBurst
-            }
-            return false
+
+        let inside = fixture.insideCreature
+        let outside = fixture.outsideCreature
+        let radiusProof: [(String, MinecraftStep.Action)] = [
+            ("Probe the creature inside the four-block radius", .chatCommand("/effect @e[type=chicken,x=\(inside.x),y=\(inside.y),z=\(inside.z),r=2] clear")),
+            ("Confirm the inside creature received the splash effect", .assertText("Took all effects")),
+            ("Probe the creature outside the four-block radius", .chatCommand("/effect @e[type=chicken,x=\(outside.x),y=\(outside.y),z=\(outside.z),r=2] clear")),
+            ("Confirm the outside creature received no splash effect", .assertText("Couldn't take any effects")),
+            ("Count the splash elixirs after use", .chatCommand(fixture.countSplashElixir)),
+            ("Confirm the splash charge dropped by exactly one", .assertText("has 1 items that match the criteria"))
+        ]
+        XCTAssertEqual(steps.count, evidence + 1 + radiusProof.count)
+        for (offset, step) in radiusProof.enumerated() {
+            XCTAssertEqual(steps[evidence + 1 + offset].name, step.0)
+            XCTAssertEqual(steps[evidence + 1 + offset].action, step.1)
         }
-        XCTAssertEqual(baselines.count, 1)
-        XCTAssertEqual(bursts.count, 1)
     }
 
     func testBrewingAcceptanceSuccessAssertsCannotMatchFailureReplies() {

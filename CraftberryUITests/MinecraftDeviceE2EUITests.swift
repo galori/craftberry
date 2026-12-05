@@ -1394,17 +1394,6 @@ enum MinecraftBrewingScriptedFixture {
     static let insideCreature = (x: 102, y: 81, z: 95)
     static let outsideCreature = (x: 106, y: 81, z: 95)
     static let scriptSplashRadius = 4
-
-    /// White `minecraft:splash_spell_emitter` particles rise at the player's feet. The rectangle
-    /// sits above the hotbar and left of the held item, so only the burst can lift its contrast
-    /// count. shortcut: the burst has never been sampled on this rig, so the rectangle and the
-    /// minimum count come from the scripted splash geometry, not a measured frame; calibrate them
-    /// from the logged burst samples if the first device run does not see the rise.
-    static let splashBurst = MinecraftPixelExpectation.itemContrastCluster(
-        xRange: 0.20...0.72,
-        yRange: 0.55...0.82,
-        minimumCount: 1_500
-    )
 }
 
 /// The device proof for scripted brewed drinks. The brew and collect steps reuse the calibrated
@@ -1635,19 +1624,14 @@ enum MinecraftBrewingScriptedPlan {
             MinecraftStep(name: "Give the taken splash elixir back", action: .chatCommand("/give @s \(fixture.splashElixirIdentifier) 1 0")),
             MinecraftStep(name: "Confirm two splash elixirs before the exact-one check", action: .assertText("You have been given")),
             hudHotbarStep(1, item: fixture.splashElixirName),
-            MinecraftStep(name: "Wait for the splash elixir tooltip to fade before the pixel baseline", action: .wait(seconds: 2)),
-            MinecraftStep(name: "Record the splash particle baseline", action: .recordPixelBaseline(id: "splash-elixir-burst", expectation: fixture.splashBurst)),
+            MinecraftStep(name: "Wait for the splash elixir tooltip to fade before use", action: .wait(seconds: 2)),
             MinecraftStep(name: "Use the splash elixir beside the creatures", action: .pressAndHold(x: 0.5, y: 0.4, seconds: 0.5)),
-            MinecraftStep(
-                name: "Confirm the splash particle burst",
-                action: .assertPixelBurst(
-                    id: "splash-elixir-burst",
-                    expectation: fixture.splashBurst,
-                    minimumIncrease: 1_500,
-                    sampleInterval: 0.2,
-                    sampleDuration: 2.0
-                )
-            ),
+            // Not a pass gate. Run 47476236987's screen recording shows the blue swirls are the
+            // player's own speed-effect particles: they start ~2.3 s after the press with the effect
+            // icon, flicker 0-250k pixels frame to frame and last the effect's 60 s, so no rise-and-
+            // fall can be read from them. The effect radius is proven by the creature probes below;
+            // this step only leaves a screenshot of the particles for review.
+            MinecraftStep(name: "Splash particle evidence (not a pass gate)", action: .wait(seconds: 3)),
             MinecraftStep(name: "Probe the creature inside the four-block radius", action: .chatCommand("/effect @e[type=chicken,x=\(inside.x),y=\(inside.y),z=\(inside.z),r=2] clear")),
             MinecraftStep(name: "Confirm the inside creature received the splash effect", action: .assertText("Took all effects")),
             MinecraftStep(name: "Probe the creature outside the four-block radius", action: .chatCommand("/effect @e[type=chicken,x=\(outside.x),y=\(outside.y),z=\(outside.z),r=2] clear")),
