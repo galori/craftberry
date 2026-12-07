@@ -43,7 +43,7 @@ struct MinecraftCalibratedLayout {
     }
 
     func creativeResult(column: Int) -> MinecraftCoordinate {
-        precondition((1...4).contains(column), "Only calibrated first-row Creative result columns may be used.")
+        precondition((1...8).contains(column), "Only calibrated first-row Creative result columns may be used.")
         return MinecraftCoordinate(x: 0.143 + (CGFloat(column - 1) * 0.055), y: 0.25)
     }
 
