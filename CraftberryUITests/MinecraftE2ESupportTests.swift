@@ -210,6 +210,8 @@ final class MinecraftE2ESupportTests: XCTestCase {
     /// timed-out baseline must not become "no old chat".
     func testStuckOCRCallTimesOutWithoutBecomingAnEmptyBaseline() throws {
         var ocr = MinecraftOCRInspector()
+        ocr.resetRecognitionState()
+        defer { ocr.resetRecognitionState() }
         ocr.recognitionTimeout = 0.05
         ocr.recognize = { _, _, _ in usleep(500_000) }
         let context = CGContext(

@@ -30,6 +30,32 @@ struct MinecraftOCRInspector {
         var error: Error?
     }
 
+    /// Accurate recognition has stopped responding partway through long runs on the test phone.
+    /// Once that happens every later accurate request fails, so the rest of the run uses fast mode.
+    private final class OCRRecognitionState: @unchecked Sendable {
+        static let shared = OCRRecognitionState()
+        private let lock = NSLock()
+        private var fast = false
+
+        var useFast: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return fast
+        }
+
+        func markFast() {
+            lock.lock()
+            fast = true
+            lock.unlock()
+        }
+
+        func reset() {
+            lock.lock()
+            fast = false
+            lock.unlock()
+        }
+    }
+
     /// Bounded so a stuck Vision call cannot spawn an unbounded number of blocked workers.
     private static let recognitionQueue: OperationQueue = {
         let queue = OperationQueue()
@@ -44,6 +70,10 @@ struct MinecraftOCRInspector {
             return ""
         }
         return recognizedText(in: image)
+    }
+
+    func resetRecognitionState() {
+        OCRRecognitionState.shared.reset()
     }
 
     /// One screenshot for a present/absent check. Overlay guards call this instead of polling:
@@ -77,10 +107,7 @@ struct MinecraftOCRInspector {
     }
 
     func worldListBufferLines(in image: CGImage) -> [MinecraftBufferLine] {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = true
-        guard performRecognition(request, image: image, orientation: .up) else { return [] }
+        guard let request = recognizedRequest(image: image, orientation: .up) else { return [] }
         return (request.results ?? []).compactMap { observation in
             guard let text = observation.topCandidates(1).first?.string else { return nil }
             let box = observation.boundingBox
@@ -344,10 +371,7 @@ struct MinecraftOCRInspector {
 
     private func recognizedTextCenter(_ expected: String, in image: CGImage) -> CGPoint? {
         for orientation in orientations {
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
-            guard performRecognition(request, image: image, orientation: orientation) else {
+            guard let request = recognizedRequest(image: image, orientation: orientation) else {
                 continue
             }
             let candidates = (request.results ?? []).compactMap { observation -> (String, CGRect)? in
@@ -393,16 +417,37 @@ struct MinecraftOCRInspector {
     }
 
     private func recognizedOCRLineStates(in image: CGImage, orientation: CGImagePropertyOrientation) -> [MinecraftOCRLine]? {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = true
-        guard performRecognition(request, image: image, orientation: orientation) else { return nil }
+        guard let request = recognizedRequest(image: image, orientation: orientation) else { return nil }
         return (request.results ?? [])
             .compactMap { observation -> MinecraftOCRLine? in
                 guard let text = observation.topCandidates(1).first?.string else { return nil }
                 return MinecraftOCRLine(text: text, boundingBox: observation.boundingBox)
             }
             .sorted { $0.top < $1.top }
+    }
+
+    /// One recognition request with the current level. Accurate mode stops responding partway
+    /// through long runs on the test phone, so the first failure falls back to fast mode for the
+    /// rest of the process. Fast mode keeps the same text checks; it is not a skipped assertion.
+    private func recognizedRequest(
+        image: CGImage,
+        orientation: CGImagePropertyOrientation
+    ) -> VNRecognizeTextRequest? {
+        let useFast = OCRRecognitionState.shared.useFast
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = useFast ? .fast : .accurate
+        request.usesLanguageCorrection = !useFast
+        if performRecognition(request, image: image, orientation: orientation) {
+            return request
+        }
+        guard !useFast else { return nil }
+
+        OCRRecognitionState.shared.markFast()
+        print("[MinecraftOCR] accurate recognition unavailable; using fast mode")
+        let fastRequest = VNRecognizeTextRequest()
+        fastRequest.recognitionLevel = .fast
+        fastRequest.usesLanguageCorrection = false
+        return performRecognition(fastRequest, image: image, orientation: orientation) ? fastRequest : nil
     }
 
     /// Runs Vision off the test's main thread with a bounded wait. A timeout cannot prove the
