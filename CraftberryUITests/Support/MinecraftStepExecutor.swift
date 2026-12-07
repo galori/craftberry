@@ -51,10 +51,15 @@ final class MinecraftStepExecutor {
     private static let baselineSampleCount = 3
     private static let baselineSampleInterval: TimeInterval = 0.15
 
-    private enum ChatCommandLayout {
+    enum ChatCommandLayout {
         static let chatButton = CGVector(dx: 0.5, dy: 0.0325)
         static let commandInput = CGVector(dx: 0.495, dy: 0.935)
-        static let submit = CGVector(dx: 0.9275, dy: 0.434)
+        // Send arrow box. After the 13 Pro's iOS update the keyboard sits 48 px higher (landscape
+        // 2532x1170), and the send plate moved up with it: run 47426811017's arrow box spans
+        // y 478-538, run 47730912272's spans y 430-490. The old y 508 landed on the keyboard, so
+        // no command was sent. y 484 sits inside both boxes, so a phone still on the old layout
+        // keeps working. x is unchanged (2348 px).
+        static let submit = CGVector(dx: 0.9275, dy: 0.4137)
         // Close (X) control of Minecraft's Content Log History dialog, top-right of the screen.
         // Calibrated from device screenshots where the dialog covered the HUD (crop e5b5865,
         // biome 10dbae4, crop ace5b0b): the X sits at buffer (1102, 2385) of 1170x2532, which maps

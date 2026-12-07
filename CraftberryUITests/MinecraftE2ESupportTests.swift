@@ -936,6 +936,26 @@ final class MinecraftE2ESupportTests: XCTestCase {
         )
     }
 
+    /// Run 47730912272: after the 13 Pro's iOS update the send arrow box moved from landscape
+    /// y 478-538 to y 430-490 of 1170, so the old submit tap (y 508) landed on the keyboard and
+    /// every command stayed unsent. The tap must sit inside both measured boxes, so a phone on
+    /// either layout still sends. x stays on the box (2251-2346 plus its right border to 2351).
+    func testChatSubmitTapLandsInsideTheOldAndNewSendArrowBoxes() {
+        let submit = MinecraftStepExecutor.ChatCommandLayout.submit
+        let y = submit.dy * 1170
+        let x = submit.dx * 2532
+        let boxes: [(name: String, top: CGFloat, bottom: CGFloat)] = [
+            ("run 47426811017 (before the iOS update)", 478, 538),
+            ("run 47730912272 (after the iOS update)", 430, 490)
+        ]
+        for box in boxes {
+            XCTAssertGreaterThanOrEqual(y, box.top, "The submit tap is above the send box of \(box.name).")
+            XCTAssertLessThanOrEqual(y, box.bottom, "The submit tap is below the send box of \(box.name).")
+        }
+        XCTAssertGreaterThanOrEqual(x, 2251)
+        XCTAssertLessThanOrEqual(x, 2351)
+    }
+
     func testCalibrationRequiredStepFailsWithAnExplicitCalibrationReason() {
         let executor = MinecraftStepExecutor()
         let step = MinecraftPhasedStep(
