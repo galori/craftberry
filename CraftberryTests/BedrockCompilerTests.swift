@@ -1467,12 +1467,11 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertEqual(brightness["max"] as? Int, 15)
         XCTAssertEqual(brightness["adjust_for_weather"] as? Bool, false)
         XCTAssertEqual((condition["minecraft:weight"] as? [String: Any])?["default"] as? Int, 10)
-        // A pet spawns alone. A herd of 2..4 here made a world hold several creatures, so the
-        // one-creature-one-drop promise was false before any test ran (run 46501274719). Pinned so
-        // the value cannot drift back to a herd.
-        let herd = try XCTUnwrap(condition["minecraft:herd"] as? [String: Any])
-        XCTAssertEqual(herd["min_size"] as? Int, 1)
-        XCTAssertEqual(herd["max_size"] as? Int, 1)
+        // A pet spawns alone. A herd block on the spawn rule makes Bedrock place an extra
+        // creature alongside the egg's own entity even at min_size=max_size=1, so the passive
+        // spawn rule must omit it. Run 46552663751 found two creatures after one tap with a
+        // 1..1 herd and a clean scoped pre-egg arena.
+        XCTAssertNil(condition["minecraft:herd"])
         let biome = try XCTUnwrap(condition["minecraft:biome_filter"] as? [String: Any])
         XCTAssertEqual(biome["test"] as? String, "has_biome_tag")
         XCTAssertEqual(biome["value"] as? String, "animal")
