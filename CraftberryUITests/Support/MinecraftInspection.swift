@@ -16,6 +16,20 @@ struct MinecraftOCRInspector {
     /// and then fails to read the result.
     let orientations: [CGImagePropertyOrientation] = [.left, .right, .up, .down]
 
+    /// Vision has hung inside a single `perform` on device runs, leaving the test waiting forever
+    /// for a reply that was already on screen. Each orientation gets this long; a timeout returns
+    /// no text for that orientation, and the caller's normal retry/failure path takes over.
+    var recognitionTimeout: TimeInterval = 2
+    /// Injectable so a regression test can prove a stuck Vision call cannot hang the test runner.
+    var recognize: (CGImage, CGImagePropertyOrientation, VNRecognizeTextRequest) throws -> Void = { image, orientation, request in
+        try VNImageRequestHandler(cgImage: image, orientation: orientation).perform([request])
+    }
+
+    private final class OCRRecognitionOutcome: @unchecked Sendable {
+        var succeeded = false
+        var error: Error?
+    }
+
     func recognizedText() -> String {
         guard let image = XCUIScreen.main.screenshot().image.cgImage else {
             XCTFail("Could not create a CGImage for Minecraft OCR")
@@ -43,12 +57,7 @@ struct MinecraftOCRInspector {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
-        do {
-            try VNImageRequestHandler(cgImage: image, orientation: .up).perform([request])
-        } catch {
-            XCTFail("Minecraft OCR failed: \(error)")
-            return []
-        }
+        guard performRecognition(request, image: image, orientation: .up) else { return [] }
         return (request.results ?? []).compactMap { observation in
             guard let text = observation.topCandidates(1).first?.string else { return nil }
             let box = observation.boundingBox
@@ -148,15 +157,24 @@ struct MinecraftOCRInspector {
     func chatTextBaseline() -> ChatBaseline? {
         for _ in 0..<3 {
             if let image = XCUIScreen.main.screenshot().image.cgImage {
-                var lines: [CGImagePropertyOrientation: [MinecraftOCRLine]] = [:]
-                for orientation in orientations {
-                    lines[orientation] = recognizedOCRLineStates(in: image, orientation: orientation)
-                }
-                return ChatBaseline(linesByOrientation: lines, capturedAt: Date())
+                return chatTextBaseline(in: image)
             }
             usleep(100_000)
         }
         return nil
+    }
+
+    /// Reads one image for the baseline. Returns nil when any orientation could not be read, so
+    /// an OCR timeout is never mistaken for a screen with no old chat to exclude.
+    func chatTextBaseline(in image: CGImage) -> ChatBaseline? {
+        var lines: [CGImagePropertyOrientation: [MinecraftOCRLine]] = [:]
+        for orientation in orientations {
+            guard let recognized = recognizedOCRLineStates(in: image, orientation: orientation) else {
+                return nil
+            }
+            lines[orientation] = recognized
+        }
+        return ChatBaseline(linesByOrientation: lines, capturedAt: Date())
     }
 
     /// What a chat assertion saw. `newestReply` is the newest text that appeared after the
@@ -204,7 +222,10 @@ struct MinecraftOCRInspector {
             let baselineExpired = Self.baselineHasExpired(baseline)
 
             for orientation in order {
-                let lines = recognizedOCRLineStates(in: image, orientation: orientation)
+                guard let lines = recognizedOCRLineStates(in: image, orientation: orientation) else {
+                    attemptText.append("\(orientationLabel(orientation)):\nOCR unavailable")
+                    continue
+                }
                 attemptText.append("\(orientationLabel(orientation)):\n" + lines.map(\.text).joined(separator: "\n"))
                 if newestReply == nil,
                    let reply = Self.newestLines(in: lines, baseline: baseline.linesByOrientation[orientation] ?? []) {
@@ -255,7 +276,9 @@ struct MinecraftOCRInspector {
             let expired = Self.baselineHasExpired(baseline)
             var found: (text: String, distance: Int)?
             for orientation in orientations {
-                let lines = recognizedOCRLineStates(in: image, orientation: orientation)
+                guard let lines = recognizedOCRLineStates(in: image, orientation: orientation) else {
+                    continue
+                }
                 let baselineLines = baseline.linesByOrientation[orientation] ?? []
                 let baselineBottom = baselineLines.map(\.bottom).max()
                 let newLines = lines.filter { line in
@@ -301,11 +324,8 @@ struct MinecraftOCRInspector {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = true
-            do {
-                try VNImageRequestHandler(cgImage: image, orientation: orientation).perform([request])
-            } catch {
-                XCTFail("Minecraft OCR failed: \(error)")
-                return nil
+            guard performRecognition(request, image: image, orientation: orientation) else {
+                continue
             }
             let candidates = (request.results ?? []).compactMap { observation -> (String, CGRect)? in
                 guard let text = observation.topCandidates(1).first?.string else { return nil }
@@ -346,25 +366,53 @@ struct MinecraftOCRInspector {
     }
 
     private func recognizedLines(in image: CGImage, orientation: CGImagePropertyOrientation) -> [String] {
-        recognizedOCRLineStates(in: image, orientation: orientation).map(\.text)
+        (recognizedOCRLineStates(in: image, orientation: orientation) ?? []).map(\.text)
     }
 
-    private func recognizedOCRLineStates(in image: CGImage, orientation: CGImagePropertyOrientation) -> [MinecraftOCRLine] {
+    private func recognizedOCRLineStates(in image: CGImage, orientation: CGImagePropertyOrientation) -> [MinecraftOCRLine]? {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
-        do {
-            try VNImageRequestHandler(cgImage: image, orientation: orientation).perform([request])
-        } catch {
-            XCTFail("Minecraft OCR failed: \(error)")
-            return []
-        }
+        guard performRecognition(request, image: image, orientation: orientation) else { return nil }
         return (request.results ?? [])
             .compactMap { observation -> MinecraftOCRLine? in
                 guard let text = observation.topCandidates(1).first?.string else { return nil }
                 return MinecraftOCRLine(text: text, boundingBox: observation.boundingBox)
             }
             .sorted { $0.top < $1.top }
+    }
+
+    /// Runs Vision off the test's main thread with a bounded wait. A timeout cannot prove the
+    /// screen was empty, so callers that need proof return nil/failure rather than treating it
+    /// as a clean read.
+    private func performRecognition(
+        _ request: VNRecognizeTextRequest,
+        image: CGImage,
+        orientation: CGImagePropertyOrientation
+    ) -> Bool {
+        let recognize = self.recognize
+        let outcome = OCRRecognitionOutcome()
+        let semaphore = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            autoreleasepool {
+                do {
+                    try recognize(image, orientation, request)
+                    outcome.succeeded = true
+                } catch {
+                    outcome.error = error
+                }
+            }
+            semaphore.signal()
+        }
+        if semaphore.wait(timeout: .now() + recognitionTimeout) == .timedOut {
+            print("[MinecraftOCR] Vision recognition timed out after \(recognitionTimeout)s (\(orientationLabel(orientation)))")
+            return false
+        }
+        if let error = outcome.error {
+            XCTFail("Minecraft OCR failed: \(error)")
+            return false
+        }
+        return outcome.succeeded
     }
 }
 

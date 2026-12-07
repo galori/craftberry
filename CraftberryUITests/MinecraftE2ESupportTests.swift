@@ -205,6 +205,25 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertEqual(position?.z, -1697)
     }
 
+    /// Repeated device runs stalled at the first screen read of a chat command, with xcodebuild
+    /// idle waiting on the phone. A Vision call must not be able to hang the test runner, and a
+    /// timed-out baseline must not become "no old chat".
+    func testStuckOCRCallTimesOutWithoutBecomingAnEmptyBaseline() throws {
+        var ocr = MinecraftOCRInspector()
+        ocr.recognitionTimeout = 0.05
+        ocr.recognize = { _, _, _ in usleep(500_000) }
+        let context = CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
+        let image = try XCTUnwrap(context?.makeImage())
+        let start = Date()
+        XCTAssertEqual(ocr.recognizedText(in: image), "")
+        XCTAssertLessThan(Date().timeIntervalSince(start), 0.9, "Four 0.05 s timeouts must stay bounded.")
+        XCTAssertNil(ocr.chatTextBaseline(in: image), "A timed-out baseline is unreadable, not empty.")
+    }
+
     /// An error reply has neither a position nor a distance, so it can never pass the landing step.
     func testAnErrorReplyHasNoPositionOrDistance() {
         let reply = "Could not find a biome of type craftberry:crimson_dunes_fueltest_biome within reasonable distance"
