@@ -1107,6 +1107,23 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertTrue(tappedOffsets.isEmpty)
     }
 
+    /// Overlay guards run before every chat command. They must take one screenshot each, not
+    /// poll an absent overlay for seconds and spend hundreds of Vision calls per scenario.
+    func testBlockingOverlayChecksReadOnceInsteadOfPolling() {
+        var timeouts: [TimeInterval] = []
+        let executor = MinecraftStepExecutor(
+            wait: { _ in },
+            recognizedText: { _, timeout in
+                timeouts.append(timeout)
+                return false
+            }
+        )
+
+        executor.dismissBlockingOverlaysIfPresent(in: XCUIApplication())
+
+        XCTAssertEqual(timeouts, [0, 0])
+    }
+
     func testTextRowTapUsesTheRecognizedRowAndConfiguredButtonColumn() {
         var tappedOffsets: [CGVector] = []
         let executor = MinecraftStepExecutor(

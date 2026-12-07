@@ -127,14 +127,17 @@ final class MinecraftStepExecutor {
         self.press = press ?? { app, offset, seconds in
             app.coordinate(withNormalizedOffset: offset).press(forDuration: seconds)
         }
+        let resolvedOCR = ocr
         let resolvedTextDetector = recognizedText ?? { expected, timeout in
-            ocr.waitForRecognizedText(expected, timeout: timeout)
+            if timeout == 0 {
+                return resolvedOCR.hasText(expected)
+            }
+            return resolvedOCR.waitForRecognizedText(expected, timeout: timeout)
         }
         self.recognizedText = resolvedTextDetector
         self.recognizedTextCenter = recognizedTextCenter ?? { expected, timeout in
             ocr.waitForRecognizedTextCenter(expected, timeout: timeout)
         }
-        let resolvedOCR = ocr
         self.chatScreenDetector = chatScreenDetector ?? { timeout in
             // The chat header shows either the classic "Chat and Commands" title or a
             // "My Position" coordinates/sharing variant (observed live on iPhone 13 Pro);
@@ -514,7 +517,7 @@ final class MinecraftStepExecutor {
     /// Seen covering the HUD at world-load on crop (e5b5865), biome (10dbae4) and crop (ace5b0b)
     /// with the world fully rendered behind it — not a loading, keyboard-focus or missed-tap problem.
     private func dismissContentLogIfPresent(in minecraft: XCUIApplication) {
-        guard recognizedText("Content Log", 2) else { return }
+        guard recognizedText("Content Log", 0) else { return }
         onIntermediateScreenshot("Content Log dialog covering the HUD - dismissing it")
         tap(minecraft, ChatCommandLayout.contentLogCloseButton)
         wait(1)
@@ -527,9 +530,9 @@ final class MinecraftStepExecutor {
     /// the only path back to the HUD; the scenario's own `/tp` and gamemode steps recover position.
     private func dismissDeathScreenIfPresent(in minecraft: XCUIApplication) {
         // Guard on the title only: "Respawn" is a common word and a false positive would tap the
-        // world mid-run, while "You Died" is unique to this screen. The check is bounded at 1s
-        // because it runs before every chat command and the title is the largest text on screen.
-        guard recognizedText("You Died", 1) else { return }
+        // world mid-run, while "You Died" is unique to this screen. The check is one screenshot:
+        // the title is large and persistent, and polling an absent overlay runs many Vision passes.
+        guard recognizedText("You Died", 0) else { return }
         onIntermediateScreenshot("Death screen covering the HUD - respawning")
         tap(minecraft, DeathScreenLayout.respawnButton)
         wait(2)

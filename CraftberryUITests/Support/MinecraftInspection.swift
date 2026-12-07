@@ -30,12 +30,35 @@ struct MinecraftOCRInspector {
         var error: Error?
     }
 
+    /// Bounded so a stuck Vision call cannot spawn an unbounded number of blocked workers.
+    private static let recognitionQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "com.craftberry.minecraft-ocr"
+        queue.maxConcurrentOperationCount = 4
+        return queue
+    }()
+
     func recognizedText() -> String {
         guard let image = XCUIScreen.main.screenshot().image.cgImage else {
             XCTFail("Could not create a CGImage for Minecraft OCR")
             return ""
         }
         return recognizedText(in: image)
+    }
+
+    /// One screenshot for a present/absent check. Overlay guards call this instead of polling:
+    /// an absent overlay must not run four full OCR sweeps for the whole timeout.
+    func hasText(_ expected: String) -> Bool {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else {
+            XCTFail("Could not create a CGImage for Minecraft OCR")
+            return false
+        }
+        return orientations.contains { orientation in
+            guard let lines = recognizedOCRLineStates(in: image, orientation: orientation) else {
+                return false
+            }
+            return lines.contains { $0.text.localizedCaseInsensitiveContains(expected) }
+        }
     }
 
     func recognizedText(in image: CGImage) -> String {
@@ -393,7 +416,10 @@ struct MinecraftOCRInspector {
         let recognize = self.recognize
         let outcome = OCRRecognitionOutcome()
         let semaphore = DispatchSemaphore(value: 0)
-        DispatchQueue.global(qos: .userInitiated).async {
+        let operation = BlockOperation()
+        operation.addExecutionBlock { [weak operation] in
+            defer { semaphore.signal() }
+            guard let operation, !operation.isCancelled else { return }
             autoreleasepool {
                 do {
                     try recognize(image, orientation, request)
@@ -402,9 +428,10 @@ struct MinecraftOCRInspector {
                     outcome.error = error
                 }
             }
-            semaphore.signal()
         }
+        Self.recognitionQueue.addOperation(operation)
         if semaphore.wait(timeout: .now() + recognitionTimeout) == .timedOut {
+            operation.cancel()
             print("[MinecraftOCR] Vision recognition timed out after \(recognitionTimeout)s (\(orientationLabel(orientation)))")
             return false
         }
