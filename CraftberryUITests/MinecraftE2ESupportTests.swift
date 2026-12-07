@@ -108,11 +108,12 @@ final class MinecraftE2ESupportTests: XCTestCase {
 
         XCTAssertEqual(scenario.launchArgument, "--ui-testing-redstone-rideable-mount-set")
         XCTAssertEqual(scenario.expectedCraftedItemName, "Redstone Spawn Egg")
-        XCTAssertEqual(scenario.craftingPlan.recipes.map(\.outputName), ["Redstone Spawn Egg"])
+        XCTAssertTrue(scenario.craftingPlan.recipes.isEmpty, "The mount scenario issues its deterministic egg by command; the shared Creative search keyboard cannot type the space in 'redstone ingot'.")
         let commands = scenario.postCraftingSteps.compactMap { step -> String? in
             guard case .chatCommand(let command) = step.action else { return nil }
             return command
         }
+        XCTAssertTrue(commands.contains("/replaceitem entity @s slot.hotbar 0 craftberry:redstone_uitest_spawn_egg 1"))
         XCTAssertTrue(commands.allSatisfy { $0 == $0.lowercased() }, "Mount scenario chat commands must stay on the calibrated lowercase keyboard plane.")
         XCTAssertTrue(commands.contains("/testfor @e[family=rideable_mount]"))
         XCTAssertTrue(commands.contains("/testfor @e[family=rideable_mount,x=98,y=81,z=95,rm=3]"))
