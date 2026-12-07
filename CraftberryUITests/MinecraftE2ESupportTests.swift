@@ -439,7 +439,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
             "do not have any",
             "Took all effects",
             "no items to remove",
-            "has 1 items that match the criteria",
+            "has 1 it",
             "has 2 items that match the criteria",
             "Couldn't take any effects",
             "Found"
@@ -459,7 +459,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
             ("Take one splash elixir to prove there are two", .chatCommand("/clear @s craftberry:redstone_brewtest_splash_elixir 0 1")),
             ("Confirm one splash elixir was taken", .assertText("removing 1 it")),
             ("Count the splash elixirs left after taking one", .chatCommand("/clear @s craftberry:redstone_brewtest_splash_elixir 0 0")),
-            ("Confirm exactly one splash elixir remained", .assertText("has 1 items")),
+            ("Confirm exactly one splash elixir remained", .assertText("has 1 it")),
             ("Give the taken splash elixir back", .chatCommand("/give @s craftberry:redstone_brewtest_splash_elixir 1 0")),
             ("Confirm two splash elixirs before the exact-one check", .assertText("You have been given"))
         ]
@@ -484,7 +484,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
         ] {
             XCTAssertGreaterThan(try XCTUnwrap(names.firstIndex(of: later)), restore)
         }
-        XCTAssertEqual(steps.last?.action, .assertText("has 1 items that match the criteria"))
+        XCTAssertEqual(steps.last?.action, .assertText("has 1 it"))
     }
 
     /// The coordinate probes took about 87 s to type, so the 60 s effect expired before the probe
@@ -603,7 +603,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
             ("Probe the creature outside the four-block radius", .chatCommand("/effect @e[type=chicken,x=\(outside.x),y=\(outside.y),z=\(outside.z),r=2] clear")),
             ("Confirm the outside creature received no splash effect", .assertText("Couldn't take any effects")),
             ("Count the splash elixirs after use", .chatCommand(fixture.countSplashElixir)),
-            ("Confirm the splash charge dropped by exactly one", .assertText("has 1 items that match the criteria"))
+            ("Confirm the splash charge dropped by exactly one", .assertText("has 1 it"))
         ]
         XCTAssertEqual(steps.count, evidence + 1 + radiusProof.count)
         for (offset, step) in radiusProof.enumerated() {
@@ -616,9 +616,9 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let success = "Took all effects"
         let failure = "Couldn't take any effects from Chicken as they do not have any"
         XCTAssertFalse(failure.localizedCaseInsensitiveContains(success))
-        XCTAssertFalse("Could not clear the inventory of Player, no items to remove".localizedCaseInsensitiveContains("has 1 items that match the criteria"))
-        XCTAssertFalse("has 0 items that match the criteria".localizedCaseInsensitiveContains("has 1 items that match the criteria"))
-        XCTAssertFalse("has 2 items that match the criteria".localizedCaseInsensitiveContains("has 1 items that match the criteria"))
+        XCTAssertFalse("Could not clear the inventory of Player, no items to remove".localizedCaseInsensitiveContains("has 1 it"))
+        XCTAssertFalse("has 0 items that match the criteria".localizedCaseInsensitiveContains("has 1 it"))
+        XCTAssertFalse("has 2 items that match the criteria".localizedCaseInsensitiveContains("has 1 it"))
     }
 
     func testEnchantTableOpenRetriesAcrossTheTableBody() {

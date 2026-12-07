@@ -1448,7 +1448,7 @@ enum MinecraftBrewingScriptedPlan {
             MinecraftStep(name: "Wait for the world HUD", action: .wait(seconds: 2)),
             MinecraftStep(name: "Give one splash elixir as the drink half leaves it", action: .chatCommand("/give @s \(fixture.splashElixirIdentifier) 1")),
             MinecraftStep(name: "Count the given splash elixir", action: .chatCommand(fixture.countSplashElixir)),
-            MinecraftStep(name: "Confirm the generated splash elixir loads and was given", action: .assertText("has 1 items that match the criteria"))
+            MinecraftStep(name: "Confirm the generated splash elixir loads and was given", action: .assertText("has 1 it"))
         ]
         return setup + splashProofSteps()
     }
@@ -1530,7 +1530,7 @@ enum MinecraftBrewingScriptedPlan {
                 MinecraftStep(name: "Count the redstone ingot after the brew", action: .chatCommand(MinecraftBrewingScriptedFixture.countIngot)),
                 MinecraftStep(name: "Confirm the ingot was consumed by the brew", action: .assertText("no items to remove")),
                 MinecraftStep(name: "Confirm the collected \(elixirName)", action: .chatCommand(MinecraftBrewingScriptedFixture.countElixir)),
-                MinecraftStep(name: "Confirm exactly one brewed \(elixirName)", action: .assertText("has 1 items that match the criteria"))
+                MinecraftStep(name: "Confirm exactly one brewed \(elixirName)", action: .assertText("has 1 it"))
             ]
     }
 
@@ -1555,7 +1555,7 @@ enum MinecraftBrewingScriptedPlan {
             MinecraftStep(name: "Use one elixir from the stack of two", action: .pressAndHold(x: 0.5, y: 0.4, seconds: 2)),
             MinecraftStep(name: "Wait after using one elixir", action: .wait(seconds: 1)),
             MinecraftStep(name: "Count the elixir stack after one use", action: .chatCommand(fixture.countElixir)),
-            MinecraftStep(name: "Confirm the elixir stack dropped by exactly one", action: .assertText("has 1 items that match the criteria"))
+            MinecraftStep(name: "Confirm the elixir stack dropped by exactly one", action: .assertText("has 1 it"))
         ]
     }
 
@@ -1595,7 +1595,7 @@ enum MinecraftBrewingScriptedPlan {
             MinecraftStep.tap("Close the splash crafting table", craft.closeCraftingTable),
             MinecraftStep(name: "Wait after closing the splash crafting table", action: .wait(seconds: 2)),
             MinecraftStep(name: "Confirm the collected \(splash)", action: .chatCommand(fixture.countSplashElixir)),
-            MinecraftStep(name: "Confirm the generated splash elixir loads and was collected", action: .assertText("has 1 items that match the criteria"))
+            MinecraftStep(name: "Confirm the generated splash elixir loads and was collected", action: .assertText("has 1 it"))
         ]
     }
 
@@ -1626,7 +1626,7 @@ enum MinecraftBrewingScriptedPlan {
             MinecraftStep(name: "Take one splash elixir to prove there are two", action: .chatCommand("/clear @s \(fixture.splashElixirIdentifier) 0 1")),
             MinecraftStep(name: "Confirm one splash elixir was taken", action: .assertText("removing 1 it")),
             MinecraftStep(name: "Count the splash elixirs left after taking one", action: .chatCommand(fixture.countSplashElixir)),
-            MinecraftStep(name: "Confirm exactly one splash elixir remained", action: .assertText("has 1 items")),
+            MinecraftStep(name: "Confirm exactly one splash elixir remained", action: .assertText("has 1 it")),
             MinecraftStep(name: "Give the taken splash elixir back", action: .chatCommand("/give @s \(fixture.splashElixirIdentifier) 1 0")),
             MinecraftStep(name: "Confirm two splash elixirs before the exact-one check", action: .assertText("You have been given")),
             hudHotbarStep(1, item: fixture.splashElixirName),
@@ -1643,7 +1643,7 @@ enum MinecraftBrewingScriptedPlan {
             MinecraftStep(name: "Probe the creature outside the four-block radius", action: .chatCommand("/effect @e[tag=far] clear")),
             MinecraftStep(name: "Confirm the outside creature received no splash effect", action: .assertText("Couldn't take any effects")),
             MinecraftStep(name: "Count the splash elixirs after use", action: .chatCommand(fixture.countSplashElixir)),
-            MinecraftStep(name: "Confirm the splash charge dropped by exactly one", action: .assertText("has 1 items that match the criteria"))
+            MinecraftStep(name: "Confirm the splash charge dropped by exactly one", action: .assertText("has 1 it"))
         ]
     }
 
