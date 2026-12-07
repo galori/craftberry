@@ -451,7 +451,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let start = try XCTUnwrap(steps.firstIndex { $0.name == "Take one splash elixir to prove there are two" })
         let expected: [(String, MinecraftStep.Action)] = [
             ("Take one splash elixir to prove there are two", .chatCommand("/clear @s craftberry:redstone_brewtest_splash_elixir 0 1")),
-            ("Confirm one splash elixir was taken", .assertText("removing 1 items")),
+            ("Confirm one splash elixir was taken", .assertText("removing 1 it")),
             ("Count the splash elixirs left after taking one", .chatCommand("/clear @s craftberry:redstone_brewtest_splash_elixir 0 0")),
             ("Confirm exactly one splash elixir remained", .assertText("has 1 items")),
             ("Give the taken splash elixir back", .chatCommand("/give @s craftberry:redstone_brewtest_splash_elixir 1 0")),

@@ -1618,7 +1618,7 @@ enum MinecraftBrewingScriptedPlan {
             // shows the game replied "has 2", but OCR read this font's 2 as "&". Taking one fails on
             // zero, "has 1" then proves exactly one remained, and the give restores the second.
             MinecraftStep(name: "Take one splash elixir to prove there are two", action: .chatCommand("/clear @s \(fixture.splashElixirIdentifier) 0 1")),
-            MinecraftStep(name: "Confirm one splash elixir was taken", action: .assertText("removing 1 items")),
+            MinecraftStep(name: "Confirm one splash elixir was taken", action: .assertText("removing 1 it")),
             MinecraftStep(name: "Count the splash elixirs left after taking one", action: .chatCommand(fixture.countSplashElixir)),
             MinecraftStep(name: "Confirm exactly one splash elixir remained", action: .assertText("has 1 items")),
             MinecraftStep(name: "Give the taken splash elixir back", action: .chatCommand("/give @s \(fixture.splashElixirIdentifier) 1 0")),
