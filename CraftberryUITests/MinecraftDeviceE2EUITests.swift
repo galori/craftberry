@@ -733,7 +733,7 @@ extension MinecraftE2EScenario {
                         .init(searchText: "egg", resultColumn: 1, destinations: [.middleCenter])
                     ],
                     beforePickupVerification: nil,
-                    afterPickupVerification: .text("Spawn"),
+                    afterPickupVerification: .text("Redstone Spawn Egg|Redstone Spaun Egg"),
                     outputDestination: firstCraftSlot,
                     shouldResetTableAfterPickup: false
                 )
