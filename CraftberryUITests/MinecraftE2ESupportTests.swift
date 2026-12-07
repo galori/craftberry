@@ -113,7 +113,7 @@ final class MinecraftE2ESupportTests: XCTestCase {
             guard case .chatCommand(let command) = step.action else { return nil }
             return command
         }
-        XCTAssertTrue(commands.contains("/replaceitem entity @s slot.hotbar 0 craftberry:redstone_uitest_spawn_egg 1"))
+        XCTAssertTrue(commands.contains("/replaceitem entity @s slot.hotbar 0 craftberry:redstone_fueltest_spawn_egg 1"))
         XCTAssertTrue(commands.allSatisfy { $0 == $0.lowercased() }, "Mount scenario chat commands must stay on the calibrated lowercase keyboard plane.")
         XCTAssertTrue(commands.contains("/testfor @e[family=rideable_mount]"))
         XCTAssertTrue(commands.contains("/testfor @e[family=rideable_mount,x=98,y=81,z=95,rm=3]"))
