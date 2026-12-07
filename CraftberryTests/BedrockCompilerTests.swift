@@ -274,27 +274,39 @@ final class BedrockCompilerTests: XCTestCase {
           consumeSelectedItem(player, event.itemStack.typeId);
           player.dimension.spawnParticle("minecraft:splash_spell_emitter", player.location);
           player.addEffect("speed", 1200, { amplifier: 0 });
-          // Query by family and measure the radius here. Earlier device runs applied the
-          // player effect but no effect to a chicken 2.24 blocks away; the affected count
-          // keeps that failure visible in the Content Log instead of silently passing.
+          // Diagnostic run for the near-chicken failure: log the script version, every nearby
+          // entity and both native family-query paths so the Content Log identifies which
+          // filter drops the chicken. Remove the per-entity trace after the fix is proven.
+          console.warn("Craftberry splash handler " + system.currentTick);
           const splashRadius = 4;
+          const allEntities = player.dimension.getEntities();
+          const familyMobs = player.dimension.getEntities({ families: ["mob"] });
+          console.warn("Craftberry splash entities=" + allEntities.length + " familyMobs=" + familyMobs.length + " player=" + JSON.stringify(player.location));
           let affected = 0;
-          for (const entity of player.dimension.getEntities({ families: ["mob"] })) {
+          for (const entity of allEntities) {
             if (entity.id === player.id) continue;
             const dx = entity.location.x - player.location.x;
             const dy = entity.location.y - player.location.y;
             const dz = entity.location.z - player.location.z;
-            if (dx * dx + dy * dy + dz * dz > splashRadius * splashRadius) continue;
+            const distanceSquared = dx * dx + dy * dy + dz * dz;
+            let familyMob = false;
+            try {
+              familyMob = entity.matches({ families: ["mob"] });
+            } catch (error) {
+              console.warn("Craftberry splash match failed " + entity.typeId + ": " + error);
+              continue;
+            }
+            console.warn("Craftberry splash candidate " + entity.typeId + " d2=" + distanceSquared + " mob=" + familyMob);
+            if (!familyMob || distanceSquared > splashRadius * splashRadius) continue;
             try {
               entity.addEffect("speed", 1200, { amplifier: 0 });
               affected += 1;
+              console.warn("Craftberry splash affected " + entity.typeId);
             } catch (error) {
               console.warn("Craftberry splash skipped " + entity.typeId + ": " + error);
             }
           }
-          if (affected === 0) {
-            console.warn("Craftberry splash found no mob within " + splashRadius + " blocks");
-          }
+          console.warn("Craftberry splash affected count " + affected);
         });
 
         const repeatUseWindowTicks = 20;
@@ -473,6 +485,7 @@ final class BedrockCompilerTests: XCTestCase {
         player.dimension = {
           spawnParticle: function () {},
           getEntities: function (options) {
+            options = options || {};
             return everything.filter(function (e) {
               return (options.families || []).every(function (f) { return e.families.indexOf(f) >= 0; });
             });
@@ -486,8 +499,12 @@ final class BedrockCompilerTests: XCTestCase {
         XCTAssertEqual(context.evaluateScript("farChicken.effects.length").toInt32(), 0, "A mob outside the radius must get nothing.")
         XCTAssertEqual(context.evaluateScript("item.effects.length").toInt32(), 0, "A dropped item is not a mob.")
         XCTAssertEqual(context.evaluateScript("JSON.stringify(player.effects)").toString(), "[\"speed\"]", "The player gets the effect once.")
-        XCTAssertEqual(context.evaluateScript("warnings.length").toInt32(), 1, "The failing mob is reported, not fatal.")
-        XCTAssertTrue(context.evaluateScript("warnings[0]").toString().contains("minecraft:zombie"))
+        XCTAssertEqual(
+            context.evaluateScript("warnings.filter(function (w) { return w.indexOf('Craftberry splash affected minecraft:chicken') >= 0; }).length").toInt32(),
+            1,
+            "Only the near chicken inside the radius is affected."
+        )
+        XCTAssertTrue(context.evaluateScript("warnings.some(function (w) { return w.indexOf('Craftberry splash skipped minecraft:zombie') >= 0; })").toBool(), "The failing mob is reported, not fatal.")
         XCTAssertEqual(context.evaluateScript("slots[0].amount").toInt32(), 1, "One use consumes one splash elixir.")
     }
     #endif
