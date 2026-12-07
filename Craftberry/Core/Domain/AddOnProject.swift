@@ -596,6 +596,33 @@ public struct MechanicDefinition: Codable, Equatable, Sendable {
     }
 }
 
+/// How a scripted brewed drink delivers its effect. A drink targets only the user; a splash
+/// targets living entities around the user. The engine's potion component is deliberately not
+/// used: overriding `minecraft:potion` renames every potion in the add-on.
+public enum ScriptedDrinkDelivery: String, Codable, Equatable, Sendable, CaseIterable {
+    case drink
+    case splash
+}
+
+public struct ScriptedDrinkDefinition: Codable, Equatable, Sendable {
+    /// Vanilla splash potions reach four blocks; keep the scripted burst in a small reviewed range.
+    public static let splashRadii = 1...8
+
+    public let id: ContentID
+    public let itemID: ContentID
+    public let action: MechanicAction
+    public let delivery: ScriptedDrinkDelivery
+    public let splashRadius: Int
+
+    public init(id: ContentID, itemID: ContentID, action: MechanicAction, delivery: ScriptedDrinkDelivery, splashRadius: Int = 4) {
+        self.id = id
+        self.itemID = itemID
+        self.action = action
+        self.delivery = delivery
+        self.splashRadius = splashRadius
+    }
+}
+
 public struct VisualResource: Codable, Equatable, Sendable {
     public let id: ContentID
     public let kind: VisualResourceKind
@@ -616,6 +643,7 @@ public enum AddOnContentNode: Codable, Equatable, Sendable {
     case structure(StructureDefinition)
     case biome(BiomeDefinition)
     case mechanic(MechanicDefinition)
+    case scriptedDrink(ScriptedDrinkDefinition)
     case entity(EntityDefinition)
     case spawnRule(SpawnDefinition)
     case entityLoot(LootDefinition)
@@ -629,7 +657,7 @@ public enum AddOnContentNode: Codable, Equatable, Sendable {
     case visualResource(VisualResource)
 
     private enum CodingKeys: String, CodingKey { case type, value }
-    private enum Kind: String, Codable { case item, block, structure, biome, mechanic, entity, spawnRule, entityLoot, shapedRecipe, shapelessRecipe, furnaceRecipe, smithingTrimRecipe, smithingTransformRecipe, brewingMixRecipe, brewingContainerRecipe, visualResource }
+    private enum Kind: String, Codable { case item, block, structure, biome, mechanic, scriptedDrink, entity, spawnRule, entityLoot, shapedRecipe, shapelessRecipe, furnaceRecipe, smithingTrimRecipe, smithingTransformRecipe, brewingMixRecipe, brewingContainerRecipe, visualResource }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -639,6 +667,7 @@ public enum AddOnContentNode: Codable, Equatable, Sendable {
         case .structure: self = .structure(try values.decode(StructureDefinition.self, forKey: .value))
         case .biome: self = .biome(try values.decode(BiomeDefinition.self, forKey: .value))
         case .mechanic: self = .mechanic(try values.decode(MechanicDefinition.self, forKey: .value))
+        case .scriptedDrink: self = .scriptedDrink(try values.decode(ScriptedDrinkDefinition.self, forKey: .value))
         case .entity: self = .entity(try values.decode(EntityDefinition.self, forKey: .value))
         case .spawnRule: self = .spawnRule(try values.decode(SpawnDefinition.self, forKey: .value))
         case .entityLoot: self = .entityLoot(try values.decode(LootDefinition.self, forKey: .value))
@@ -671,6 +700,9 @@ public enum AddOnContentNode: Codable, Equatable, Sendable {
         case .mechanic(let mechanic):
             try values.encode(Kind.mechanic, forKey: .type)
             try values.encode(mechanic, forKey: .value)
+        case .scriptedDrink(let drink):
+            try values.encode(Kind.scriptedDrink, forKey: .type)
+            try values.encode(drink, forKey: .value)
         case .entity(let entity):
             try values.encode(Kind.entity, forKey: .type)
             try values.encode(entity, forKey: .value)
@@ -830,6 +862,10 @@ public struct AddOnProject: Codable, Equatable, Sendable, Identifiable {
 
     public var mechanics: [MechanicDefinition] {
         content.compactMap { if case .mechanic(let mechanic) = $0 { mechanic } else { nil } }
+    }
+
+    public var scriptedDrinks: [ScriptedDrinkDefinition] {
+        content.compactMap { if case .scriptedDrink(let drink) = $0 { drink } else { nil } }
     }
 
     public var entities: [EntityDefinition] {
@@ -1525,28 +1561,55 @@ extension AddOnProject {
         let stem = BedrockIdentifier.make(displayName: material, suffix: identity.contentSuffix).pathComponent
         let ingotID = ContentID("\(stem)_ingot")
         let elixirID = ContentID("\(stem)_elixir")
+        let splashElixirID = ContentID("\(stem)_splash_elixir")
         let ingot = ItemDefinition(id: ingotID, displayName: "\(material) Ingot", menuCategory: .items, menuGroup: nil, traits: ItemTraits(), visualResourceID: ingotID)
         let elixir = ItemDefinition(id: elixirID, displayName: "\(material) Elixir", menuCategory: .items, menuGroup: nil, traits: ItemTraits(maximumStackSize: 16), visualResourceID: elixirID)
+        let splashElixir = ItemDefinition(id: splashElixirID, displayName: "\(material) Splash Elixir", menuCategory: .items, menuGroup: nil, traits: ItemTraits(maximumStackSize: 16), visualResourceID: splashElixirID)
         let ingotRecipe = ShapelessRecipeDefinition(id: ContentID("\(stem)_ingot_recipe"), tags: ["crafting_table"], ingredients: Array(repeating: .vanilla(sourceItem), count: sourceCount), result: RecipeResult(item: .generated(ingotID), count: 1), unlock: [.vanilla(sourceItem)])
         let brewingMixRecipe = BrewingMixRecipeDefinition(
             id: ContentID("\(stem)_elixir_brewing_mix_recipe"),
             tags: ["brewing_stand"],
-            input: .vanilla("minecraft:potion"),
+            // A brewing-mix input names one potion variant, as every vanilla brew_* mix does
+            // (`minecraft:potion_type:awkward` in brew_awkward_sugar.json). Bare `minecraft:potion`
+            // is the container-recipe shape; run 47295247445 showed the stand would not brew it
+            // with a Potion of Swiftness in the bottle slot.
+            input: .vanilla("minecraft:potion_type:swiftness"),
             reagent: .generated(ingotID),
             output: .generated(elixirID)
         )
-        let brewingContainerRecipe = BrewingContainerRecipeDefinition(
-            id: ContentID("\(stem)_elixir_brewing_container_recipe"),
-            tags: ["brewing_stand"],
-            input: .generated(elixirID),
-            reagent: .vanilla("minecraft:gunpowder"),
-            output: .vanilla("minecraft:splash_potion")
+        // The splash is crafted, not brewed: a brewing stand's bottle slots take only real potions,
+        // and run 47426811017 showed the stand refuse the custom elixir (bottle boxes empty, the
+        // elixir still in the hotbar) while gunpowder went into the reagent box.
+        let splashElixirRecipe = ShapelessRecipeDefinition(
+            id: ContentID("\(stem)_splash_elixir_recipe"),
+            tags: ["crafting_table"],
+            ingredients: [.generated(elixirID), .vanilla("minecraft:gunpowder")],
+            result: RecipeResult(item: .generated(splashElixirID), count: 1),
+            unlock: [.vanilla("minecraft:gunpowder")]
+        )
+        // Scripted, not engine potions: each drink is an ordinary generated item whose effect is
+        // applied by scripts/main.js. Regeneration shows vanilla heart particles; speed visibly
+        // moves every affected creature. Sixty seconds is the validated maximum, chosen so the
+        // device effect probe (`/effect @s clear`, a ~25 s chat round trip) still sees the effect.
+        let drink = ScriptedDrinkDefinition(
+            id: ContentID("\(stem)_elixir_drink"),
+            itemID: elixirID,
+            action: MechanicAction(effect: .regeneration, durationSeconds: 60, amplifier: 0),
+            delivery: .drink
+        )
+        let splashDrink = ScriptedDrinkDefinition(
+            id: ContentID("\(stem)_splash_elixir_drink"),
+            itemID: splashElixirID,
+            action: MechanicAction(effect: .speed, durationSeconds: 60, amplifier: 0),
+            delivery: .splash,
+            splashRadius: 4
         )
         let visuals = [
             VisualResource(id: ingotID, kind: .ingotPixelArt, color: color),
-            VisualResource(id: elixirID, kind: .elixirPixelArt, color: color)
+            VisualResource(id: elixirID, kind: .elixirPixelArt, color: color),
+            VisualResource(id: splashElixirID, kind: .elixirPixelArt, color: color)
         ]
-        return AddOnProject(id: identity.projectID, namespace: identity.namespace, displayName: material, shortDescription: shortDescription, packUUIDs: identity.packUUIDs, buildVersion: VersionTriplet(major: 1, minor: 0, patch: 0), targetProfileID: profile.id, originalPrompt: originalPrompt, content: [.item(ingot), .item(elixir), .shapelessRecipe(ingotRecipe), .brewingMixRecipe(brewingMixRecipe), .brewingContainerRecipe(brewingContainerRecipe)] + visuals.map(AddOnContentNode.visualResource))
+        return AddOnProject(id: identity.projectID, namespace: identity.namespace, displayName: material, shortDescription: shortDescription, packUUIDs: identity.packUUIDs, buildVersion: VersionTriplet(major: 1, minor: 0, patch: 0), targetProfileID: profile.id, originalPrompt: originalPrompt, content: [.item(ingot), .item(elixir), .item(splashElixir), .shapelessRecipe(ingotRecipe), .brewingMixRecipe(brewingMixRecipe), .shapelessRecipe(splashElixirRecipe), .scriptedDrink(drink), .scriptedDrink(splashDrink)] + visuals.map(AddOnContentNode.visualResource))
     }
 
     public static func materialOreSet(

@@ -32,6 +32,7 @@
     "minecraft:potion",
     "minecraft:potion_type:awkward",
     "minecraft:potion_type:mundane",
+    "minecraft:potion_type:swiftness",
     "minecraft:potion_type:thick",
     "minecraft:potion_type:water",
     "minecraft:lingering_potion",

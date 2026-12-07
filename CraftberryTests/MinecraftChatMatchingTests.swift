@@ -245,6 +245,67 @@ final class MinecraftChatMatchingTests: XCTestCase {
         )
     }
 
+    /// Run 47471593593: the game replied "Noor has 2 items that match the" / "criteria" (the step's
+    /// own screenshot shows the 2), but OCR read this font's 2 as "&" in the upright view. The
+    /// matcher must not turn that into a pass, and must still refuse a wrong count, so the splash
+    /// count is proven by taking one, counting "has 1" and giving it back instead of reading a 2.
+    func testAMisreadTwoAndAWrongCountDoNotMatchHasTwo() {
+        let expected = ["has 2 items that match the criteria"]
+        func screen(_ reply: String) -> [MinecraftOCRLine] {
+            [
+                line("Position: 100, 80, 95", top: 0.148),
+                line("Days played: 0", top: 0.201),
+                line(reply, top: 0.234),
+                line("criteria", top: 0.286)
+            ]
+        }
+
+        XCTAssertNil(MinecraftChatMatching.newestMatch(for: expected, in: screen("Noor has & items that match the"), baseline: []))
+        XCTAssertNil(MinecraftChatMatching.newestMatch(for: expected, in: screen("Noor has 1 items that match the"), baseline: []))
+        let match = MinecraftChatMatching.newestMatch(for: expected, in: screen("Noor has 2 items that match the"), baseline: [])
+        XCTAssertEqual(match?.text, "Noor has 2 items that match the criteria")
+        XCTAssertEqual(match?.lineCount, 2)
+    }
+
+    /// Run 47735303265: the game replied "removing 1 items" but OCR read "items" as "itens" or
+    /// "iters" every time. The take-one check matches "removing 1 it", which still refuses a wrong
+    /// count or an empty clear.
+    func testTakeOneCheckToleratesMisreadItemsButNotAWrongCount() {
+        let expected = ["removing 1 it"]
+        func screen(_ reply: String) -> [MinecraftOCRLine] {
+            [line("Cleared the inventory of Noor.", top: 0.234), line(reply, top: 0.286)]
+        }
+        for misread in ["removing 1 items", "removing 1 itens", "removing 1 iters"] {
+            XCTAssertNotNil(MinecraftChatMatching.newestMatch(for: expected, in: screen(misread), baseline: []), misread)
+        }
+        XCTAssertNil(MinecraftChatMatching.newestMatch(for: expected, in: screen("removing 2 items"), baseline: []))
+        XCTAssertNil(MinecraftChatMatching.newestMatch(
+            for: expected,
+            in: [line("Could not clear the inventory of Noor, no items to remove", top: 0.234)],
+            baseline: []
+        ))
+    }
+
+    /// Run 47754129118: the game replied "has 1 items that match the criteria" but OCR read
+    /// "has 1 itens". The brewing count checks match "has 1 it", which still refuses 0, 2 or 10.
+    func testCountCheckToleratesMisreadItemsButNotAWrongCount() {
+        let expected = ["has 1 it"]
+        func screen(_ reply: String) -> [MinecraftOCRLine] {
+            [line("Position: 100, 80, 95", top: 0.234), line(reply, top: 0.286)]
+        }
+        for misread in ["Noor has 1 items that match the criteria", "Noor has 1 itens that match the criteria", "Noor has 1 iters that match the"] {
+            XCTAssertNotNil(MinecraftChatMatching.newestMatch(for: expected, in: screen(misread), baseline: []), misread)
+        }
+        for wrong in ["Noor has 0 items that match the criteria", "Noor has 2 items that match the criteria", "Noor has 10 items that match the criteria"] {
+            XCTAssertNil(MinecraftChatMatching.newestMatch(for: expected, in: screen(wrong), baseline: []), wrong)
+        }
+        XCTAssertNil(MinecraftChatMatching.newestMatch(
+            for: expected,
+            in: [line("Could not clear the inventory of Noor, no items to remove", top: 0.234)],
+            baseline: []
+        ))
+    }
+
     private func line(_ text: String, top: CGFloat) -> MinecraftOCRLine {
         MinecraftOCRLine(text: text, top: top, bottom: top + 0.04)
     }
