@@ -242,6 +242,7 @@ private struct UITestingLLMClient: LLMClient {
         let usesRedstoneOreSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-ore-set")
         let usesRedstoneCropSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-crop-set")
         let usesRedstoneBossSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-boss-set")
+        let usesRedstonePassiveEntitySet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-passive-entity-set")
         let usesRedstoneMechanicSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-mechanic-set")
         let usesRedstoneEffectSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-effect-set")
         let usesRedstoneHostileEntitySet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-hostile-entity-set")
@@ -329,6 +330,17 @@ private struct UITestingLLMClient: LLMClient {
                 sourceCount: 4,
                 health: 24,
                 shortDescription: "A redstone companion tamed with bone that follows its owner.",
+                originalPrompt: prompt,
+                identity: identity
+            )
+        } else if usesRedstonePassiveEntitySet {
+            project = try AddOnProject.materialPassiveEntitySet(
+                materialName: "Redstone",
+                color: .red,
+                sourceItem: "minecraft:redstone",
+                sourceCount: 4,
+                health: 10,
+                shortDescription: "A redstone passive creature with a craftable spawn egg.",
                 originalPrompt: prompt,
                 identity: identity
             )
