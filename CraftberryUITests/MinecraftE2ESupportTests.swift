@@ -369,9 +369,11 @@ final class MinecraftE2ESupportTests: XCTestCase {
             "/summon chicken 102 81 95",
             "/fill 105 80 94 107 82 96 barrier hollow",
             "/summon chicken 106 81 95",
+            "/tag @e[type=chicken,c=1] add near",
+            "/tag @e[type=chicken,c=-1] add far",
             "/testfor @e[type=chicken,x=106,y=81,z=95,r=2]",
-            "/effect @e[type=chicken,x=102,y=81,z=95,r=2] clear",
-            "/effect @e[type=chicken,x=106,y=81,z=95,r=2] clear"
+            "/effect @e[tag=near] clear",
+            "/effect @e[tag=far] clear"
         ] {
             XCTAssertTrue(commands.contains(expected), "The brewing plan lost the command '\(expected)'.")
         }
@@ -397,6 +399,8 @@ final class MinecraftE2ESupportTests: XCTestCase {
         let confirmSplashCollected = try XCTUnwrap(names.firstIndex(of: "Confirm the generated splash elixir loads and was collected"))
         let useSplash = try XCTUnwrap(names.firstIndex(of: "Use the splash elixir beside the creatures"))
         let evidence = try XCTUnwrap(names.firstIndex(of: "Splash particle evidence (not a pass gate)"))
+        let insideTag = try XCTUnwrap(names.firstIndex(of: "Tag the inside creature for the effect probe"))
+        let outsideTag = try XCTUnwrap(names.firstIndex(of: "Tag the outside creature for the effect probe"))
         let insideProbe = try XCTUnwrap(names.firstIndex(of: "Probe the creature inside the four-block radius"))
         let confirmInside = try XCTUnwrap(names.firstIndex(of: "Confirm the inside creature received the splash effect"))
         let outsideProbe = try XCTUnwrap(names.firstIndex(of: "Probe the creature outside the four-block radius"))
@@ -418,6 +422,8 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertLessThan(waitForSplash, collectSplash)
         XCTAssertLessThan(collectSplash, confirmSplashCollected)
         XCTAssertLessThan(confirmSplashCollected, useSplash)
+        XCTAssertLessThan(insideTag, useSplash)
+        XCTAssertLessThan(outsideTag, useSplash)
         XCTAssertLessThan(useSplash, evidence)
         XCTAssertLessThan(evidence, insideProbe)
         XCTAssertLessThan(insideProbe, confirmInside)
@@ -479,6 +485,32 @@ final class MinecraftE2ESupportTests: XCTestCase {
             XCTAssertGreaterThan(try XCTUnwrap(names.firstIndex(of: later)), restore)
         }
         XCTAssertEqual(steps.last?.action, .assertText("has 1 items that match the criteria"))
+    }
+
+    /// The coordinate probes took about 87 s to type, so the 60 s effect expired before the probe
+    /// sent even though the script had applied it. Tag the near and far chicken before use, then
+    /// clear effects through the short tag selectors; near/far still proves the radius, and a
+    /// script that wrongly affects the far chicken makes its probe answer "Took all effects".
+    func testSplashEffectProbesUseTaggedTargetsSoTheEffectCannotExpireFirst() throws {
+        let steps = MinecraftE2EScenario.redstoneBrewingSplash.postCraftingSteps
+        let names = steps.map(\.name)
+        let use = try XCTUnwrap(names.firstIndex(of: "Use the splash elixir beside the creatures"))
+        for (tag, probe) in [("near", "Probe the creature inside the four-block radius"), ("far", "Probe the creature outside the four-block radius")] {
+            let tagStep = try XCTUnwrap(names.firstIndex(of: tag == "near" ? "Tag the inside creature for the effect probe" : "Tag the outside creature for the effect probe"))
+            XCTAssertLessThan(tagStep, use, "The \(tag) tag must be applied before the splash starts the effect clock.")
+            let probeStep = steps[try XCTUnwrap(names.firstIndex(of: probe))]
+            guard case .chatCommand(let command) = probeStep.action else {
+                return XCTFail("\(probe) must be a chat command.")
+            }
+            XCTAssertEqual(command, "/effect @e[tag=\(tag)] clear")
+            XCTAssertLessThan(command.count, 30, "A long probe outlives the 60 s effect.")
+        }
+        XCTAssertFalse(steps.contains { step in
+            if case .chatCommand(let command) = step.action {
+                return command.hasPrefix("/effect @e[type=chicken,x=") && command.hasSuffix(" clear")
+            }
+            return false
+        }, "Coordinate probes cannot send inside the effect window.")
     }
 
     func testBrewingReagentTapTargetsTheTopRightIngredientBox() {

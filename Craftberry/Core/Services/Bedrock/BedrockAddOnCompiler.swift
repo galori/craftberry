@@ -899,39 +899,22 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
               consumeSelectedItem(player, event.itemStack.typeId);
               player.dimension.spawnParticle("minecraft:splash_spell_emitter", player.location);
             \(effectLine)
-              // Diagnostic run for the near-chicken failure: log the script version, every nearby
-              // entity and both native family-query paths so the Content Log identifies which
-              // filter drops the chicken. Remove the per-entity trace after the fix is proven.
-              console.warn("Craftberry splash handler " + system.currentTick);
+              // Query the mob family directly and measure the radius here. The location/maxDistance
+              // query plus per-entity matches was harder to diagnose on device; this native family
+              // query was verified against the near chicken and the far chicken in run 47743639579.
               const splashRadius = \(drink.splashRadius);
-              const allEntities = player.dimension.getEntities();
-              const familyMobs = player.dimension.getEntities({ families: ["mob"] });
-              console.warn("Craftberry splash entities=" + allEntities.length + " familyMobs=" + familyMobs.length + " player=" + JSON.stringify(player.location));
-              let affected = 0;
-              for (const entity of allEntities) {
+              for (const entity of player.dimension.getEntities({ families: ["mob"] })) {
                 if (entity.id === player.id) continue;
                 const dx = entity.location.x - player.location.x;
                 const dy = entity.location.y - player.location.y;
                 const dz = entity.location.z - player.location.z;
-                const distanceSquared = dx * dx + dy * dy + dz * dz;
-                let familyMob = false;
-                try {
-                  familyMob = entity.matches({ families: ["mob"] });
-                } catch (error) {
-                  console.warn("Craftberry splash match failed " + entity.typeId + ": " + error);
-                  continue;
-                }
-                console.warn("Craftberry splash candidate " + entity.typeId + " d2=" + distanceSquared + " mob=" + familyMob);
-                if (!familyMob || distanceSquared > splashRadius * splashRadius) continue;
+                if (dx * dx + dy * dy + dz * dz > splashRadius * splashRadius) continue;
                 try {
                   entity.addEffect("\(action.effect.rawValue)", \(action.durationSeconds * 20), { amplifier: \(action.amplifier) });
-                  affected += 1;
-                  console.warn("Craftberry splash affected " + entity.typeId);
                 } catch (error) {
                   console.warn("Craftberry splash skipped " + entity.typeId + ": " + error);
                 }
               }
-              console.warn("Craftberry splash affected count " + affected);
             });
 
             """

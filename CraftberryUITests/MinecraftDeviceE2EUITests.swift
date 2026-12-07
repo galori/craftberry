@@ -1611,6 +1611,12 @@ enum MinecraftBrewingScriptedPlan {
             MinecraftStep(name: "Summon a living creature inside the four-block radius", action: .chatCommand("/summon chicken \(inside.x) \(inside.y) \(inside.z)")),
             MinecraftStep(name: "Build the outside-radius creature pen", action: .chatCommand("/fill 105 80 94 107 82 96 barrier hollow")),
             MinecraftStep(name: "Summon a living creature outside the four-block radius", action: .chatCommand("/summon chicken \(outside.x) \(outside.y) \(outside.z)")),
+            // Tag the two pens while no effect is running. Typing the coordinate probes after the
+            // splash took 87 s, longer than the effect's 60 s, so the effect expired before the
+            // probe sent. Tag probes take about half as long; c=1 and c=-1 select the nearest
+            // (inside) and farthest (outside) chicken, keeping the radius proof strict.
+            MinecraftStep(name: "Tag the inside creature for the effect probe", action: .chatCommand("/tag @e[type=chicken,c=1] add near")),
+            MinecraftStep(name: "Tag the outside creature for the effect probe", action: .chatCommand("/tag @e[type=chicken,c=-1] add far")),
             MinecraftStep(name: "Confirm the outside creature exists", action: .chatCommand("/testfor @e[type=chicken,x=\(outside.x),y=\(outside.y),z=\(outside.z),r=2]")),
             MinecraftStep(name: "Confirm the outside creature is present", action: .assertText("Found")),
             MinecraftStep(name: "Give a second splash elixir so one consumption is measurable", action: .chatCommand("/give @s \(fixture.splashElixirIdentifier) 1")),
@@ -1632,9 +1638,9 @@ enum MinecraftBrewingScriptedPlan {
             // fall can be read from them. The effect radius is proven by the creature probes below;
             // this step only leaves a screenshot of the particles for review.
             MinecraftStep(name: "Splash particle evidence (not a pass gate)", action: .wait(seconds: 3)),
-            MinecraftStep(name: "Probe the creature inside the four-block radius", action: .chatCommand("/effect @e[type=chicken,x=\(inside.x),y=\(inside.y),z=\(inside.z),r=2] clear")),
+            MinecraftStep(name: "Probe the creature inside the four-block radius", action: .chatCommand("/effect @e[tag=near] clear")),
             MinecraftStep(name: "Confirm the inside creature received the splash effect", action: .assertText("Took all effects")),
-            MinecraftStep(name: "Probe the creature outside the four-block radius", action: .chatCommand("/effect @e[type=chicken,x=\(outside.x),y=\(outside.y),z=\(outside.z),r=2] clear")),
+            MinecraftStep(name: "Probe the creature outside the four-block radius", action: .chatCommand("/effect @e[tag=far] clear")),
             MinecraftStep(name: "Confirm the outside creature received no splash effect", action: .assertText("Couldn't take any effects")),
             MinecraftStep(name: "Count the splash elixirs after use", action: .chatCommand(fixture.countSplashElixir)),
             MinecraftStep(name: "Confirm the splash charge dropped by exactly one", action: .assertText("has 1 items that match the criteria"))
