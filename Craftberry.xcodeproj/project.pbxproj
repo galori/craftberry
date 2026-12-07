@@ -19,6 +19,8 @@
 		A1000000000000000000F101 /* EntityEffect.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F101 /* EntityEffect.swift */; };
 		A1000000000000000000F102 /* EntityEffectAssets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F102 /* EntityEffectAssets.swift */; };
 		A1000000000000000000F103 /* EntityEffectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F103 /* EntityEffectTests.swift */; };
+		A1000000000000000000F110 /* RideableMount.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F110 /* RideableMount.swift */; };
+		A1000000000000000000F111 /* RideableMountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F111 /* RideableMountTests.swift */; };
 		A1B10E000000000000000001 /* BiomeProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B10E000000000000000001 /* BiomeProject.swift */; };
 		A10000000000000000000070 /* ProfileMigrationGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000070 /* ProfileMigrationGate.swift */; };
 		A10000000000000000000001 /* CraftberryApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* CraftberryApp.swift */; };
@@ -122,6 +124,8 @@
 		A2000000000000000000F101 /* EntityEffect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntityEffect.swift; sourceTree = "<group>"; };
 		A2000000000000000000F102 /* EntityEffectAssets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntityEffectAssets.swift; sourceTree = "<group>"; };
 		A2000000000000000000F103 /* EntityEffectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntityEffectTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000F110 /* RideableMount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideableMount.swift; sourceTree = "<group>"; };
+		A2000000000000000000F111 /* RideableMountTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideableMountTests.swift; sourceTree = "<group>"; };
 		A2B10E000000000000000001 /* BiomeProject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiomeProject.swift; sourceTree = "<group>"; };
 		A20000000000000000000070 /* ProfileMigrationGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileMigrationGate.swift; sourceTree = "<group>"; };
 		A20000000000000000000001 /* CraftberryApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CraftberryApp.swift; sourceTree = "<group>"; };
@@ -287,6 +291,7 @@
 				A20000000000000000000056 /* AddOnRevision.swift */,
 				A20000000000000000000068 /* MusicRecordProject.swift */,
 				A2000000000000000000F101 /* EntityEffect.swift */,
+				A2000000000000000000F110 /* RideableMount.swift */,
 				A2B10E000000000000000001 /* BiomeProject.swift */,
 			);
 			path = Core/Domain;
@@ -324,6 +329,7 @@
 				A20000000000000000000057 /* AddOnRevisionTests.swift */,
 				A20000000000000000000066 /* PrivacyTelemetryRetentionTests.swift */,
 				A2000000000000000000F103 /* EntityEffectTests.swift */,
+				A2000000000000000000F111 /* RideableMountTests.swift */,
 			);
 			path = CraftberryTests;
 			sourceTree = "<group>";
@@ -612,6 +618,7 @@
 				A1000000000000000000F102 /* EntityEffectAssets.swift in Sources */,
 				A10000000000000000000068 /* MusicRecordProject.swift in Sources */,
 				A1000000000000000000F101 /* EntityEffect.swift in Sources */,
+				A1000000000000000000F110 /* RideableMount.swift in Sources */,
 				A1B10E000000000000000001 /* BiomeProject.swift in Sources */,
 				A10000000000000000000070 /* ProfileMigrationGate.swift in Sources */,
 			);
@@ -632,6 +639,7 @@
 				A10000000000000000000057 /* AddOnRevisionTests.swift in Sources */,
 				A10000000000000000000066 /* PrivacyTelemetryRetentionTests.swift in Sources */,
 				A1000000000000000000F103 /* EntityEffectTests.swift in Sources */,
+				A1000000000000000000F111 /* RideableMountTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

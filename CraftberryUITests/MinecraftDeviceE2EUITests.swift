@@ -163,6 +163,14 @@ final class MinecraftDeviceE2EUITests: XCTestCase {
         #endif
     }
 
+    func testCraftberryRedstoneRideableMountCanBeMountedSteeredAndDismounted() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("This is a physical-device Minecraft acceptance test; it requires Minecraft installed on the dedicated iPhone.")
+        #else
+        try MinecraftE2EHarness(testCase: self).runPreconfiguredWorld(.redstoneRideableMountSet, gameMode: .creative)
+        #endif
+    }
+
     func testCraftberryRedstoneCharmAppliesAndExpiresScriptedEffect() throws {
         #if targetEnvironment(simulator)
         throw XCTSkip("This is a physical-device Minecraft acceptance test; it requires Minecraft installed on the dedicated iPhone.")
@@ -896,6 +904,66 @@ extension MinecraftE2EScenario {
             MinecraftStep(name: "Allow the tamed companion time to follow", action: .wait(seconds: 20)),
             MinecraftStep(name: "Query for the companion near its distant owner", action: .chatCommand("/testfor @e[family=tameable_companion,r=6]")),
             MinecraftStep(name: "Confirm the companion followed its owner", action: .assertText("Found"))
+        ]
+    )
+
+    static let redstoneRideableMountSet = MinecraftE2EScenario(
+        launchArgument: "--ui-testing-redstone-rideable-mount-set",
+        prompt: "Generate a redstone rideable mount with a craftable spawn egg",
+        projectName: "Redstone",
+        expectedCraftedItemName: "Redstone Spawn Egg",
+        behaviorPackName: "Redstone Behavior",
+        resourcePackName: "Redstone Resources",
+        craftingPlan: MinecraftCraftingPlan(
+            recipes: [
+                .init(
+                    outputName: "Redstone Spawn Egg",
+                    ingredients: [
+                        .init(searchText: "redstone ingot", resultColumn: 1, destinations: [.topCenter, .middleLeft, .middleRight, .bottomCenter]),
+                        .init(searchText: "egg", resultColumn: 1, destinations: [.middleCenter])
+                    ],
+                    beforePickupVerification: nil,
+                    afterPickupVerification: .text("Spawn"),
+                    outputDestination: firstCraftSlot,
+                    shouldResetTableAfterPickup: false
+                )
+            ],
+            finalHotbarTap: nil
+        ),
+        postCraftingSteps: [
+            MinecraftStep(name: "Set daytime for a controlled mount test", action: .chatCommand("/time set day")),
+            MinecraftStep(name: "Clear weather for a controlled mount test", action: .chatCommand("/weather clear")),
+            MinecraftStep(name: "Disable natural mob spawning for a deterministic mount test", action: .chatCommand("/gamerule domobspawning false")),
+            MinecraftStep(name: "Clear prior rideable mounts", action: .chatCommand("/kill @e[family=rideable_mount]")),
+            MinecraftStep(name: "Build a clear mount platform", action: .chatCommand("/fill 94 79 94 106 79 96 stone")),
+            MinecraftStep(name: "Clear the air above the mount platform", action: .chatCommand("/fill 94 80 94 106 82 96 air")),
+            MinecraftStep(name: "Place a solid spawn-egg target block", action: .chatCommand("/setblock 98 80 95 stone")),
+            MinecraftStep(name: "Return to the calibrated mount spawn position", action: .chatCommand("/tp @s 100 80 95 90 10")),
+            MinecraftStep(name: "Select the crafted Redstone Spawn Egg", action: .tap(x: layout.hotbarSlot(1).x, y: layout.hotbarSlot(1).y)),
+            MinecraftStep(name: "Use the spawn egg on the nearby block", action: .tap(x: 0.5075, y: 0.265)),
+            MinecraftStep(name: "Wait for the rideable mount to spawn", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Query for the spawned rideable mount", action: .chatCommand("/testfor @e[family=rideable_mount]")),
+            MinecraftStep(name: "Confirm the rideable mount spawned", action: .assertText("Found")),
+            MinecraftStep(name: "Center the mount for the ride interaction", action: .chatCommand("/tp @e[family=rideable_mount] 98 81 95")),
+            MinecraftStep(name: "Wait for the mount to settle", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Mount the creature", action: .tap(x: 0.5, y: 0.5)),
+            MinecraftStep(name: "Wait for the mounted controls", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Confirm the player is mounted", action: .assertText("Dismount")),
+            MinecraftStep(name: "Push the left movement control forward", action: .drag(x: 0.20, y: 0.75, endX: 0.20, endY: 0.50)),
+            MinecraftStep(name: "Keep steering the mount forward", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Push the left movement control forward again", action: .drag(x: 0.20, y: 0.75, endX: 0.20, endY: 0.50)),
+            MinecraftStep(name: "Keep steering the mount forward again", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Push the left movement control forward once more", action: .drag(x: 0.20, y: 0.75, endX: 0.20, endY: 0.50)),
+            MinecraftStep(name: "Wait for the steered mount to travel", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Query for the mount away from its spawn point", action: .chatCommand("/testfor @e[family=rideable_mount,x=98,y=81,z=95,rm=3]")),
+            MinecraftStep(name: "Confirm steering moved the mount", action: .assertText("Found")),
+            MinecraftStep(name: "Return the mount to a known dismount point", action: .chatCommand("/tp @e[family=rideable_mount] 98 81 95")),
+            MinecraftStep(name: "Wait for the mount to settle before dismounting", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Press Minecraft's Dismount action", action: .tapTextRow(x: 0.5, text: "Dismount")),
+            MinecraftStep(name: "Wait for the player to dismount", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Move the player away from the mount", action: .chatCommand("/tp @s 112 80 95 90 0")),
+            MinecraftStep(name: "Query for the mount at the dismount point", action: .chatCommand("/testfor @e[family=rideable_mount,x=98,y=81,z=95,r=3]")),
+            MinecraftStep(name: "Confirm the mount stayed behind after dismount", action: .assertText("Found"))
         ]
     )
 

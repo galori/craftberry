@@ -641,7 +641,12 @@ struct EntityDocument: Encodable {
         let tameable: Tameable?
         let isTamed: EmptyComponent?
         let behaviorFollowOwner: BehaviorFollowOwner?
-        enum CodingKeys: String, CodingKey { case isBaby = "minecraft:is_baby"; case scale = "minecraft:scale"; case ageable = "minecraft:ageable"; case experienceReward = "minecraft:experience_reward"; case loot = "minecraft:loot"; case breedable = "minecraft:breedable"; case attack = "minecraft:attack"; case movement = "minecraft:movement"; case environmentSensor = "minecraft:environment_sensor"; case tameable = "minecraft:tameable"; case isTamed = "minecraft:is_tamed"; case behaviorFollowOwner = "minecraft:behavior.follow_owner" }
+        let rideable: Rideable?
+        let isSaddled: EmptyComponent?
+        let inputGroundControlled: EmptyComponent?
+        let canPowerJump: EmptyComponent?
+        let behaviorPlayerRideTamed: EmptyComponent?
+        enum CodingKeys: String, CodingKey { case isBaby = "minecraft:is_baby"; case scale = "minecraft:scale"; case ageable = "minecraft:ageable"; case experienceReward = "minecraft:experience_reward"; case loot = "minecraft:loot"; case breedable = "minecraft:breedable"; case attack = "minecraft:attack"; case movement = "minecraft:movement"; case environmentSensor = "minecraft:environment_sensor"; case tameable = "minecraft:tameable"; case isTamed = "minecraft:is_tamed"; case behaviorFollowOwner = "minecraft:behavior.follow_owner"; case rideable = "minecraft:rideable"; case isSaddled = "minecraft:is_saddled"; case inputGroundControlled = "minecraft:input_ground_controlled"; case canPowerJump = "minecraft:can_power_jump"; case behaviorPlayerRideTamed = "minecraft:behavior.player_ride_tamed" }
 
         init(
             isBaby: EmptyComponent?,
@@ -655,7 +660,12 @@ struct EntityDocument: Encodable {
             environmentSensor: EnvironmentSensor? = nil,
             tameable: Tameable? = nil,
             isTamed: EmptyComponent? = nil,
-            behaviorFollowOwner: BehaviorFollowOwner? = nil
+            behaviorFollowOwner: BehaviorFollowOwner? = nil,
+            rideable: Rideable? = nil,
+            isSaddled: EmptyComponent? = nil,
+            inputGroundControlled: EmptyComponent? = nil,
+            canPowerJump: EmptyComponent? = nil,
+            behaviorPlayerRideTamed: EmptyComponent? = nil
         ) {
             self.isBaby = isBaby
             self.scale = scale
@@ -669,6 +679,11 @@ struct EntityDocument: Encodable {
             self.tameable = tameable
             self.isTamed = isTamed
             self.behaviorFollowOwner = behaviorFollowOwner
+            self.rideable = rideable
+            self.isSaddled = isSaddled
+            self.inputGroundControlled = inputGroundControlled
+            self.canPowerJump = canPowerJump
+            self.behaviorPlayerRideTamed = behaviorPlayerRideTamed
         }
     }
     struct Event: Encodable {
@@ -693,6 +708,25 @@ struct EntityDocument: Encodable {
         let startDistance: Int
         let stopDistance: Int
         enum CodingKeys: String, CodingKey { case priority; case speedMultiplier = "speed_multiplier"; case startDistance = "start_distance"; case stopDistance = "stop_distance" }
+    }
+    struct Rideable: Encodable {
+        let seatCount: Int
+        let crouchingSkipInteract: Bool
+        let familyTypes: [String]
+        let interactText: String
+        let seats: [Seat]
+
+        struct Seat: Encodable {
+            let position: [Double]
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case seatCount = "seat_count"
+            case crouchingSkipInteract = "crouching_skip_interact"
+            case familyTypes = "family_types"
+            case interactText = "interact_text"
+            case seats
+        }
     }
     struct Scale: Encodable { let value: Double }
     struct Boss: Encodable { let hudRange: Int; let shouldDarkenSky: Bool; enum CodingKeys: String, CodingKey { case hudRange = "hud_range"; case shouldDarkenSky = "should_darken_sky" } }

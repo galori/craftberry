@@ -138,14 +138,16 @@ other scenarios export and import a prepared `.mcworld` with packs active, then
 check their named behavior in Minecraft. This avoids repeating activation menus
 for unrelated feature checks. `minecraft-e2e tameable` crafts and spawns a companion,
 tames it with bone, moves its owner beyond the follow threshold, and checks that the
-companion is near the owner again.
+companion is near the owner again. `minecraft-e2e mount` crafts and spawns the
+already tame and saddled mount, then mounts, steers, and dismounts it with
+experiments off.
 
 Run the focused scenario for changed behavior. Run
 `scripts/ios-device.sh minecraft-e2e-all` for a roadmap milestone, a broad
 compiler or packaging change, a Minecraft profile upgrade, or a release. It
-runs the eighteen stable scenarios, including the scripted charm effect and expiry check,
+runs the twenty stable scenarios, including the scripted charm effect and expiry check,
 the boss health phase, Survival attack, and deterministic reward check, plus tameable bone
-taming and owner follow. The focused music-record scenario is blocked
+taming and owner follow and rideable-mount steering and dismount. The focused music-record scenario is blocked
 because custom `minecraft:record` sound-event names require the Beta APIs
 experiment, which the stable profile keeps off; it is excluded from this suite
 and has not passed device acceptance. GitHub Actions runs the stable suite

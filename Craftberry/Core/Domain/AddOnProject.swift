@@ -471,6 +471,7 @@ public enum EntityArchetype: String, Codable, Equatable, Sendable {
     case hostile
     case boss
     case tameable
+    case rideable
 
     var isHostile: Bool { self == .hostile || self == .boss }
 }

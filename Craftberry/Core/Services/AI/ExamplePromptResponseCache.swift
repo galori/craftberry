@@ -1375,6 +1375,14 @@ enum ExamplePromptResponseCache {
             project = try AddOnProject.materialTameableEntitySet(materialName: "Ember", color: .orange, sourceItem: "minecraft:blaze_rod", sourceCount: 4, health: 20, shortDescription: "A blaze rod Ember companion tamed with bone that follows its owner.", originalPrompt: originalPrompt, identity: identity)
         case "Create a quartz tameable pet that follows its owner with bone":
             project = try AddOnProject.materialTameableEntitySet(materialName: "Frostbite", color: .white, sourceItem: "minecraft:quartz", sourceCount: 4, health: 20, shortDescription: "A quartz Frostbite pet tamed with bone that follows its owner.", originalPrompt: originalPrompt, identity: identity)
+        case "A diamond rideable mount set with a tame saddled Azure mount":
+            project = try AddOnProject.materialRideableMountSet(materialName: "Azure", color: .blue, sourceItem: "minecraft:diamond", sourceCount: 4, health: 24, shortDescription: "A diamond Azure mount that is ready to ride and steer.", originalPrompt: originalPrompt, identity: identity)
+        case "An emerald rideable mount named Verdant you can steer":
+            project = try AddOnProject.materialRideableMountSet(materialName: "Verdant", color: .green, sourceItem: "minecraft:emerald", sourceCount: 4, health: 24, shortDescription: "An emerald Verdant mount that is ready to ride and steer.", originalPrompt: originalPrompt, identity: identity)
+        case "A redstone rideable mount set with a saddled Pulse mount":
+            project = try AddOnProject.materialRideableMountSet(materialName: "Pulse", color: .red, sourceItem: "minecraft:redstone", sourceCount: 4, health: 24, shortDescription: "A redstone Pulse mount that is ready to ride and steer.", originalPrompt: originalPrompt, identity: identity)
+        case "A quartz rideable mount named Frostbite for riding":
+            project = try AddOnProject.materialRideableMountSet(materialName: "Frostbite", color: .white, sourceItem: "minecraft:quartz", sourceCount: 4, health: 24, shortDescription: "A quartz Frostbite mount that is ready to ride and steer.", originalPrompt: originalPrompt, identity: identity)
         case "A redstone sparkle creature Pulse that bursts and chimes when summoned":
             project = try AddOnProject.materialEffectEntitySet(materialName: "Pulse", color: .red, sourceItem: "minecraft:redstone", sourceCount: 4, particle: .burst, sound: .chime, shortDescription: "A redstone creature that bursts into sparks and chimes when summoned.", originalPrompt: originalPrompt, identity: identity)
         case "An emerald fountain creature Verdant that rings a bell when it appears":
@@ -1522,6 +1530,10 @@ enum ExamplePromptResponseCache {
             "An emerald tameable creature that follows its owner after bone taming",
             "Make a blaze rod tameable companion that follows me when tamed with bone",
             "Create a quartz tameable pet that follows its owner with bone",
+            "A diamond rideable mount set with a tame saddled Azure mount",
+            "An emerald rideable mount named Verdant you can steer",
+            "A redstone rideable mount set with a saddled Pulse mount",
+            "A quartz rideable mount named Frostbite for riding",
             "A diamond hostile creature set with a player-attacking Azure mob",
             "An emerald hostile entity set named Verdant that attacks players",
             "A quartz hostile mob set named Frostbite that attacks the player",

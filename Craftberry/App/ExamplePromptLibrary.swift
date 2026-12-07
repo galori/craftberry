@@ -16,7 +16,7 @@ struct ExamplePrompt: Identifiable, Equatable, Sendable {
 /// 4–20, and one of the supported project kinds (single sword, ingot + sword, tool set, weapon
 /// set, armor set, consumable set, block set, furnace set, smithing set). Add a handful of prompts here whenever a new capability ships — see AGENTS.md.
 enum ExamplePromptLibrary {
-    static let all: [ExamplePrompt] = singleSwords + materialSwordSets + toolSets + weaponSets + armorSets + consumableSets + blockSets + furnaceSets + smithingSets + brewingSets + oreSets + cropSets + entitySets + tameableEntitySets + hostileEntitySets + bossEntitySets + effectEntitySets + mechanicSets + structureSets + biomeSets
+    static let all: [ExamplePrompt] = singleSwords + materialSwordSets + toolSets + weaponSets + armorSets + consumableSets + blockSets + furnaceSets + smithingSets + brewingSets + oreSets + cropSets + entitySets + tameableEntitySets + rideableMountSets + hostileEntitySets + bossEntitySets + effectEntitySets + mechanicSets + structureSets + biomeSets
 
     /// Picks `count` prompts at random, preferring ones the user is not already looking at.
     static func selection(
@@ -193,6 +193,13 @@ enum ExamplePromptLibrary {
         ExamplePrompt(emoji: "🐾", text: "An emerald tameable creature that follows its owner after bone taming"),
         ExamplePrompt(emoji: "🔥", text: "Make a blaze rod tameable companion that follows me when tamed with bone"),
         ExamplePrompt(emoji: "❄️", text: "Create a quartz tameable pet that follows its owner with bone")
+    ]
+
+    private static let rideableMountSets: [ExamplePrompt] = [
+        ExamplePrompt(emoji: "🐎", text: "A diamond rideable mount set with a tame saddled Azure mount"),
+        ExamplePrompt(emoji: "🏇", text: "An emerald rideable mount named Verdant you can steer"),
+        ExamplePrompt(emoji: "🐴", text: "A redstone rideable mount set with a saddled Pulse mount"),
+        ExamplePrompt(emoji: "🎠", text: "A quartz rideable mount named Frostbite for riding")
     ]
 
     private static let hostileEntitySets: [ExamplePrompt] = [
