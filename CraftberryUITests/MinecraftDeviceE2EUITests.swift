@@ -220,6 +220,13 @@ private let firstCraftSlot = layout.hotbarSlot(1)
 private let slotAfterIngredientsReturn = layout.hotbarSlot(6)
 
 extension MinecraftE2EScenario {
+    private static func withChatSettle(_ steps: [MinecraftStep]) -> [MinecraftStep] {
+        steps.flatMap { step in
+            guard case .chatCommand = step.action else { return [step] }
+            return [step, MinecraftStep(name: "Let chat close after \(step.name)", action: .wait(seconds: 2))]
+        }
+    }
+
     static let emeraldSword = MinecraftE2EScenario(
         launchArgument: "--ui-testing-emerald-sword",
         prompt: "Create an Emerald Test Sword crafted from emeralds",
@@ -915,7 +922,7 @@ extension MinecraftE2EScenario {
         behaviorPackName: "Redstone Behavior",
         resourcePackName: "Redstone Resources",
         craftingPlan: MinecraftCraftingPlan(recipes: [], finalHotbarTap: nil),
-        postCraftingSteps: [
+        postCraftingSteps: withChatSettle([
             // shortcut: the shared Creative search keyboard cannot type the space in
             // "redstone ingot" on the iPhone 13 Pro (space key absent from the
             // accessibility tree, runs 47924313438 and 47929500998). Issue the
@@ -923,10 +930,6 @@ extension MinecraftE2EScenario {
             // mount, steering, and dismount rather than inventory search.
             MinecraftStep(name: "Close the staged crafting interface", action: .tap(x: layout.closeCraftingTable.x, y: layout.closeCraftingTable.y)),
             MinecraftStep(name: "Wait for the creative HUD", action: .wait(seconds: 2)),
-            MinecraftStep(name: "Set daytime for a controlled mount test", action: .chatCommand("/time set day")),
-            MinecraftStep(name: "Clear weather for a controlled mount test", action: .chatCommand("/weather clear")),
-            MinecraftStep(name: "Disable natural mob spawning for a deterministic mount test", action: .chatCommand("/gamerule domobspawning false")),
-            MinecraftStep(name: "Clear prior rideable mounts", action: .chatCommand("/kill @e[family=rideable_mount]")),
             MinecraftStep(name: "Build a clear mount platform", action: .chatCommand("/fill 94 79 94 106 79 96 stone")),
             MinecraftStep(name: "Clear the air above the mount platform", action: .chatCommand("/fill 94 80 94 106 82 96 air")),
             MinecraftStep(name: "Place a solid spawn-egg target block", action: .chatCommand("/setblock 98 80 95 stone")),
@@ -958,7 +961,7 @@ extension MinecraftE2EScenario {
             MinecraftStep(name: "Move the player away from the mount", action: .chatCommand("/tp @s 112 80 95 90 0")),
             MinecraftStep(name: "Query for the mount at the dismount point", action: .chatCommand("/testfor @e[family=rideable_mount,x=98,y=81,z=95,r=3]")),
             MinecraftStep(name: "Confirm the mount stayed behind after dismount", action: .assertText("Found"))
-        ]
+        ])
     )
 
     static let redstoneMechanicSet = MinecraftE2EScenario(
