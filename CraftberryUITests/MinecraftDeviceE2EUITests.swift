@@ -729,7 +729,7 @@ extension MinecraftE2EScenario {
                 .init(
                     outputName: "Redstone Spawn Egg",
                     ingredients: [
-                        .init(searchText: "redstone ingot", resultColumn: 1, destinations: [.topCenter, .middleLeft, .middleRight, .bottomCenter]),
+                        .init(searchText: "ingot", resultColumn: 1, destinations: [.topCenter, .middleLeft, .middleRight, .bottomCenter]),
                         .init(searchText: "egg", resultColumn: 1, destinations: [.middleCenter])
                     ],
                     beforePickupVerification: nil,
