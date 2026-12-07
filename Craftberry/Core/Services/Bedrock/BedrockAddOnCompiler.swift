@@ -899,14 +899,26 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
               consumeSelectedItem(player, event.itemStack.typeId);
               player.dimension.spawnParticle("minecraft:splash_spell_emitter", player.location);
             \(effectLine)
-              for (const entity of player.dimension.getEntities({ location: player.location, maxDistance: \(drink.splashRadius) })) {
+              // Query by family and measure the radius here. Earlier device runs applied the
+              // player effect but no effect to a chicken 2.24 blocks away; the affected count
+              // keeps that failure visible in the Content Log instead of silently passing.
+              const splashRadius = \(drink.splashRadius);
+              let affected = 0;
+              for (const entity of player.dimension.getEntities({ families: ["mob"] })) {
                 if (entity.id === player.id) continue;
-                if (!entity.matches({ families: ["mob"] })) continue;
+                const dx = entity.location.x - player.location.x;
+                const dy = entity.location.y - player.location.y;
+                const dz = entity.location.z - player.location.z;
+                if (dx * dx + dy * dy + dz * dz > splashRadius * splashRadius) continue;
                 try {
                   entity.addEffect("\(action.effect.rawValue)", \(action.durationSeconds * 20), { amplifier: \(action.amplifier) });
+                  affected += 1;
                 } catch (error) {
                   console.warn("Craftberry splash skipped " + entity.typeId + ": " + error);
                 }
+              }
+              if (affected === 0) {
+                console.warn("Craftberry splash found no mob within " + splashRadius + " blocks");
               }
             });
 

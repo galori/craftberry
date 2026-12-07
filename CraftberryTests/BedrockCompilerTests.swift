@@ -274,14 +274,26 @@ final class BedrockCompilerTests: XCTestCase {
           consumeSelectedItem(player, event.itemStack.typeId);
           player.dimension.spawnParticle("minecraft:splash_spell_emitter", player.location);
           player.addEffect("speed", 1200, { amplifier: 0 });
-          for (const entity of player.dimension.getEntities({ location: player.location, maxDistance: 4 })) {
+          // Query by family and measure the radius here. Earlier device runs applied the
+          // player effect but no effect to a chicken 2.24 blocks away; the affected count
+          // keeps that failure visible in the Content Log instead of silently passing.
+          const splashRadius = 4;
+          let affected = 0;
+          for (const entity of player.dimension.getEntities({ families: ["mob"] })) {
             if (entity.id === player.id) continue;
-            if (!entity.matches({ families: ["mob"] })) continue;
+            const dx = entity.location.x - player.location.x;
+            const dy = entity.location.y - player.location.y;
+            const dz = entity.location.z - player.location.z;
+            if (dx * dx + dy * dy + dz * dz > splashRadius * splashRadius) continue;
             try {
               entity.addEffect("speed", 1200, { amplifier: 0 });
+              affected += 1;
             } catch (error) {
               console.warn("Craftberry splash skipped " + entity.typeId + ": " + error);
             }
+          }
+          if (affected === 0) {
+            console.warn("Craftberry splash found no mob within " + splashRadius + " blocks");
           }
         });
 
@@ -432,7 +444,7 @@ final class BedrockCompilerTests: XCTestCase {
         var world = { afterEvents: { itemUse: { subscribe: function (h) { handlers.push(h); } } } };
         function entity(id, typeId, families, location, health, throwsOnEffect) {
           return {
-            id: id, typeId: typeId, location: location, effects: [],
+            id: id, typeId: typeId, location: location, families: families, effects: [],
             matches: function (options) {
               return (options.families || []).every(function (f) { return families.indexOf(f) >= 0; });
             },
@@ -462,8 +474,7 @@ final class BedrockCompilerTests: XCTestCase {
           spawnParticle: function () {},
           getEntities: function (options) {
             return everything.filter(function (e) {
-              var dx = e.location.x - options.location.x, dy = e.location.y - options.location.y, dz = e.location.z - options.location.z;
-              return Math.sqrt(dx * dx + dy * dy + dz * dz) <= options.maxDistance;
+              return (options.families || []).every(function (f) { return e.families.indexOf(f) >= 0; });
             });
           }
         };
