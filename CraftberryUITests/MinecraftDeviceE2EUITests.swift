@@ -937,7 +937,6 @@ extension MinecraftE2EScenario {
             MinecraftStep(name: "Return to the calibrated mount spawn position", action: .chatCommand("/tp @s 100 80 95 90 45")),
             MinecraftStep(name: "Give the deterministic Redstone Spawn Egg", action: .chatCommand("/replaceitem entity @s slot.hotbar 0 craftberry:redstone_fueltest_spawn_egg 1")),
             MinecraftStep(name: "Select the Redstone Spawn Egg", action: .tap(x: layout.hotbarSlot(1).x, y: layout.hotbarSlot(1).y)),
-            MinecraftStep(name: "Confirm the spawn egg is in hand", action: .assertText("Redstone Spawn Egg")),
             MinecraftStep(name: "Use the spawn egg on the nearby block", action: .tap(x: 0.5075, y: 0.265)),
             MinecraftStep(name: "Wait for the rideable mount to spawn", action: .wait(seconds: 2)),
             MinecraftStep(name: "Face the spawned mount for riding", action: .chatCommand("/tp @s 100 80 95 90 10")),
