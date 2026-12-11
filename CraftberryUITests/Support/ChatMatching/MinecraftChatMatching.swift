@@ -149,12 +149,22 @@ enum MinecraftChatMatching {
         return found
     }
 
-    /// Lowercase and drop the separators OCR mixes up inside identifiers: whitespace, underscores,
-    /// hyphens and colons. `craftberry:crimson_dunes_fueltest_biome`, `crimson dunes-fueltest biome`
-    /// and the live OCR's `craftberry crimson_ dunes-fueltest_biome` then reduce to the same text.
-    /// The whole expected phrase must still appear, so an unrelated reply cannot satisfy it.
+    /// Lowercase, canonicalize two proven Vision pixel-font misreads, then drop the separators
+    /// OCR mixes up inside identifiers: whitespace, underscores, hyphens and colons.
+    /// `craftberry:crimson_dunes_fueltest_biome`, `crimson dunes-fueltest biome` and the live
+    /// OCR's `craftberry crimson_ dunes-fueltest_biome` then reduce to the same text.
+    /// Run 47946639087 read the spawn-egg tooltip as "1 * Fiedstone Spaun Egg": at tooltip
+    /// size the pixel font's capital R loses its leg ("Fiedstone" for "Redstone") and w/u
+    /// merge ("Spaun" for "Spawn"), the same R misread run 46386631215 proved for the ingot.
+    /// Only these two narrow substitutions are accepted, so an empty, wrong-item, or
+    /// failure reply still cannot satisfy the assert. The whole expected phrase must
+    /// still appear, so an unrelated reply cannot satisfy it.
     private static func normalize(_ text: String) -> String {
-        text.lowercased().filter { character in
+        let canonical = text
+            .lowercased()
+            .replacingOccurrences(of: "fiedstone", with: "redstone")
+            .replacingOccurrences(of: "spaun", with: "spawn")
+        return canonical.filter { character in
             !character.isWhitespace && character != "_" && character != "-" && character != ":"
         }
     }
