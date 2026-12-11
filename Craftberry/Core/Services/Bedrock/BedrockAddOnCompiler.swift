@@ -481,7 +481,15 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
                                 ? SpawnRuleDocument.DifficultyFilter(min: "easy", max: "hard")
                                 : nil,
                             weight: SpawnRuleDocument.Weight(default: entity.archetype.isHostile ? 100 : 10),
-                            herd: entity.archetype.isHostile ? nil : SpawnRuleDocument.Herd(minSize: 2, maxSize: 4),
+                            // A passive creature must appear exactly once per spawn-egg use. Any
+                            // minecraft:herd block on the spawn rule makes Bedrock place a herd
+                            // in addition to the egg's own entity, even with min_size=max_size=1:
+                            // run 46552663751 found two creatures two seconds after one tap, and
+                            // the pre-egg scoped /testfor proved the arena empty. Omitting the
+                            // block leaves one natural spawn and one egg spawn as one creature.
+                            herd: entity.archetype == .passive
+                                ? nil
+                                : (entity.archetype.isHostile ? nil : SpawnRuleDocument.Herd(minSize: 1, maxSize: 1)),
                             biomeFilter: entity.archetype.isHostile
                                 ? SpawnRuleDocument.BiomeFilter(allOf: [
                                     .init(test: "has_biome_tag", operator: nil, value: "monster"),
