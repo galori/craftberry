@@ -945,6 +945,11 @@ extension MinecraftE2EScenario {
             MinecraftStep(name: "Center the mount for the ride interaction", action: .chatCommand("/tp @e[family=rideable_mount] 98 81 95")),
             MinecraftStep(name: "Wait for the mount to settle", action: .wait(seconds: 1)),
             MinecraftStep(name: "Mount the creature", action: .tap(x: 0.5, y: 0.5)),
+            // Run 48724713008: the world tap on the mount does not mount the player by itself —
+            // it only draws the game's "Ride" action button (all 17 OCR attempts read "Ride",
+            // never "Dismount"). Press the button Minecraft offers, found by its own label,
+            // exactly like the tameable "Tame" plate.
+            MinecraftStep(name: "Press Minecraft's Ride action", action: .tapTextRow(x: 0.5, text: "Ride")),
             MinecraftStep(name: "Wait for the mounted controls", action: .wait(seconds: 2)),
             MinecraftStep(name: "Confirm the player is mounted", action: .assertText("Dismount")),
             MinecraftStep(name: "Push the left movement control forward", action: .drag(x: 0.20, y: 0.75, endX: 0.20, endY: 0.50)),
