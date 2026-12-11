@@ -949,6 +949,45 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertEqual(recipe.afterPickupVerification, .text("Ingot"))
     }
 
+    /// Run 48467776600 read the crafted egg tooltip as "Redstone Spaun Egg" and mount run
+    /// 47946639087 read the material as "Fiedstone". Only those two misreads are accepted:
+    /// a wrong item, an empty reply, or a genuine failure reply must still fail.
+    func testSpawnEggTooltipAcceptsKnownOCRVariantsButStaysStrict() {
+        let spaun = chatLine("Redstone Spaun Egg", top: 0.30)
+        XCTAssertNotNil(
+            MinecraftChatMatching.newestMatch(for: ["Spawn"], in: [spaun], baseline: []),
+            "Spaun must count as Spawn."
+        )
+        let both = chatLine("Crafting All items Fiedstone Spaun Egg", top: 0.30)
+        XCTAssertNotNil(
+            MinecraftChatMatching.newestMatch(for: ["Spawn"], in: [both], baseline: []),
+            "Both misreads together must still satisfy the Spawn tooltip check."
+        )
+        XCTAssertNotNil(
+            MinecraftChatMatching.newestMatch(for: ["Redstone Spawn Egg"], in: [both], baseline: []),
+            "Both misreads together must still satisfy the full egg name."
+        )
+        let sword = chatLine("Redstone Sword", top: 0.30)
+        XCTAssertNil(
+            MinecraftChatMatching.newestMatch(for: ["Spawn"], in: [sword], baseline: []),
+            "A wrong item must still fail."
+        )
+        XCTAssertNil(
+            MinecraftChatMatching.newestMatch(for: ["Spawn"], in: [], baseline: []),
+            "An empty reply must still fail."
+        )
+        XCTAssertNil(
+            MinecraftChatMatching.newestMatch(for: ["Redstone Spawn Egg"], in: [sword], baseline: []),
+            "A wrong full name must still fail."
+        )
+        let baseline = [chatLine("old chat line", top: 0.10)]
+        let failure = baseline + [chatLine("Syntax error: could not find Spawn Egg", top: 0.30)]
+        XCTAssertNil(
+            MinecraftChatMatching.newestMatch(for: ["Spawn"], in: failure, baseline: baseline),
+            "A genuine failure reply must still fail even when it echoes the item."
+        )
+    }
+
     func testSmithingScenarioUpgradesSwordAndAppliesAVisibleArmorTrim() throws {
         let scenario = MinecraftSmithingScenarioFactory.redstoneSmithingSet(layout: testSmithingLayout)
         let commands = scenario.postCraftingSteps.compactMap { step -> String? in

@@ -306,6 +306,48 @@ final class MinecraftChatMatchingTests: XCTestCase {
         ))
     }
 
+    /// Run 48467776600 read the crafted egg tooltip as "Redstone Spaun Egg" and mount run
+    /// 47946639087 read the material as "Fiedstone". Only those two misreads are accepted:
+    /// a wrong item, an empty reply, or a genuine failure reply must still fail.
+    func testSpawnEggTooltipAcceptsKnownOCRVariantsButStaysStrict() {
+        let spaun = [line("Redstone Spaun Egg", top: 0.30)]
+        XCTAssertNotNil(
+            MinecraftChatMatching.newestMatch(for: ["Spawn"], in: spaun, baseline: []),
+            "Spaun must count as Spawn."
+        )
+        let both = [line("Crafting All items Fiedstone Spaun Egg", top: 0.30)]
+        XCTAssertNotNil(
+            MinecraftChatMatching.newestMatch(for: ["Spawn"], in: both, baseline: []),
+            "Both misreads together must still satisfy the Spawn tooltip check."
+        )
+        XCTAssertNotNil(
+            MinecraftChatMatching.newestMatch(for: ["Redstone Spawn Egg"], in: both, baseline: []),
+            "Both misreads together must still satisfy the full egg name."
+        )
+        XCTAssertNil(
+            MinecraftChatMatching.newestMatch(for: ["Spawn"], in: [line("Redstone Sword", top: 0.30)], baseline: []),
+            "A wrong item must still fail."
+        )
+        XCTAssertNil(
+            MinecraftChatMatching.newestMatch(for: ["Spawn"], in: [], baseline: []),
+            "An empty reply must still fail."
+        )
+        XCTAssertNil(
+            MinecraftChatMatching.newestMatch(
+                for: ["Redstone Spawn Egg"],
+                in: [line("Redstone Sword", top: 0.30)],
+                baseline: []
+            ),
+            "A wrong full name must still fail."
+        )
+        let baseline = [line("old chat line", top: 0.10)]
+        let failure = baseline + [line("Syntax error: could not find Spawn Egg", top: 0.30)]
+        XCTAssertNil(
+            MinecraftChatMatching.newestMatch(for: ["Spawn"], in: failure, baseline: baseline),
+            "A genuine failure reply must still fail even when it echoes the item."
+        )
+    }
+
     private func line(_ text: String, top: CGFloat) -> MinecraftOCRLine {
         MinecraftOCRLine(text: text, top: top, bottom: top + 0.04)
     }

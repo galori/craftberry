@@ -107,6 +107,11 @@ enum MinecraftChatMatching {
     /// biome id it rejected, so matching the id alone would pass a step whose command failed.
     private static let failureIndicators = ["syntaxerror", "unknowncommand", "couldnotfind"]
 
+    /// Known Vision misreads at the tooltip font size, canonicalized before matching. Run
+    /// 48467776600 read "Spawn" as "Spaun" in "Redstone Spaun Egg"; mount run 47946639087
+    /// read "Redstone" as "Fiedstone". Only these two substrings are mapped, so a wrong item
+    /// ("Sword"), an empty reply, or a genuine failure reply still fails.
+
     /// Every occurrence of `expected`, in reading order.
     ///
     /// The shortest window that matches is used, and the match must end inside the window's last
@@ -153,9 +158,20 @@ enum MinecraftChatMatching {
     /// hyphens and colons. `craftberry:crimson_dunes_fueltest_biome`, `crimson dunes-fueltest biome`
     /// and the live OCR's `craftberry crimson_ dunes-fueltest_biome` then reduce to the same text.
     /// The whole expected phrase must still appear, so an unrelated reply cannot satisfy it.
+    /// Known misreads (see `ocrVariantReplacements`) are canonicalized after stripping, so
+    /// "Spaun" counts as "Spawn" without letting "Sword" or an empty reply pass.
     private static func normalize(_ text: String) -> String {
-        text.lowercased().filter { character in
+        var normalized = text.lowercased().filter { character in
             !character.isWhitespace && character != "_" && character != "-" && character != ":"
         }
+        for (misread, canonical) in ocrVariantReplacements {
+            normalized = normalized.replacingOccurrences(of: misread, with: canonical)
+        }
+        return normalized
     }
+
+    private static let ocrVariantReplacements = [
+        ("spaun", "spawn"),
+        ("fiedstone", "redstone"),
+    ]
 }
