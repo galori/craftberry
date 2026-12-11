@@ -246,6 +246,7 @@ private struct UITestingLLMClient: LLMClient {
         let usesRedstoneEffectSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-effect-set")
         let usesRedstoneHostileEntitySet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-hostile-entity-set")
         let usesRedstoneTameableEntitySet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-tameable-entity-set")
+        let usesRedstoneRideableMountSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-rideable-mount-set")
         let usesRedstoneEnchantableSwordSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-redstone-enchantable-sword-set")
         let usesMusicRecordSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-music-record-set")
         let usesBiomeSet = ProcessInfo.processInfo.arguments.contains("--ui-testing-biome-set")
@@ -329,6 +330,17 @@ private struct UITestingLLMClient: LLMClient {
                 sourceCount: 4,
                 health: 24,
                 shortDescription: "A redstone companion tamed with bone that follows its owner.",
+                originalPrompt: prompt,
+                identity: identity
+            )
+        } else if usesRedstoneRideableMountSet {
+            project = try AddOnProject.materialRideableMountSet(
+                materialName: "Redstone",
+                color: .red,
+                sourceItem: "minecraft:redstone",
+                sourceCount: 4,
+                health: 24,
+                shortDescription: "A redstone mount that is ready to ride, steer, and dismount.",
                 originalPrompt: prompt,
                 identity: identity
             )

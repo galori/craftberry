@@ -668,6 +668,67 @@ final class OpenAIResponsesClientTests: XCTestCase {
         XCTAssertEqual(generation.project?.entities.first?.health, 24)
     }
 
+    func testClientAssemblesRideableMountSetFromStructuredIntentAndSchema() async throws {
+        let structuredText = """
+        {"schemaVersion":1,"outcome":"ready","message":"Ready to build.","shortDescription":"A rideable mount pack.","materialRideableMountSet":{"materialName":"Azure","color":"blue","sourceItem":"diamond","sourceCount":4,"health":24}}
+        """
+        let responseData = try JSONSerialization.data(withJSONObject: ["output": [["content": [["type": "output_text", "text": structuredText]]]]])
+        let recorder = RequestRecorder()
+        URLProtocolStub.store.setHandler { request in
+            _ = recorder.record(request)
+            return (try XCTUnwrap(HTTPURLResponse(url: try XCTUnwrap(request.url), statusCode: 200, httpVersion: nil, headerFields: nil)), responseData)
+        }
+        defer { URLProtocolStub.store.setHandler(nil) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [URLProtocolStub.self]
+        let stableIdentity = identity()
+        let client = OpenAIResponsesClient(apiKey: "test-key", session: URLSession(configuration: configuration), identityGenerator: { stableIdentity })
+
+        let generation = try await client.generateProject(from: "A rideable Azure mount")
+
+        let project = try XCTUnwrap(generation.project)
+        XCTAssertEqual(project.entities.first?.archetype, .rideable)
+        XCTAssertEqual(project.entities.first?.displayName, "Azure Mount")
+        XCTAssertEqual(project.entities.first?.health, 24)
+        XCTAssertTrue(project.spawnRules.isEmpty)
+
+        let requestBody = try XCTUnwrap(recorder.body(at: 0))
+        let requestDocument = try XCTUnwrap(JSONSerialization.jsonObject(with: requestBody) as? [String: Any])
+        let format = try XCTUnwrap((requestDocument["text"] as? [String: Any])?["format"] as? [String: Any])
+        let schema = try XCTUnwrap(format["schema"] as? [String: Any])
+        XCTAssertTrue(try XCTUnwrap(schema["required"] as? [String]).contains("materialRideableMountSet"))
+        let properties = try XCTUnwrap(schema["properties"] as? [String: Any])
+        let variants = try XCTUnwrap((properties["materialRideableMountSet"] as? [String: Any])?["anyOf"] as? [[String: Any]])
+        let objectSchema = try XCTUnwrap(variants.first { $0["type"] as? String == "object" })
+        let objectProperties = try XCTUnwrap(objectSchema["properties"] as? [String: Any])
+        XCTAssertNotNil(objectProperties["materialName"])
+        XCTAssertNotNil(objectProperties["health"])
+    }
+
+    func testClientRejectsRideableMountCombinedWithAnotherIntent() async throws {
+        let structuredText = """
+        {"schemaVersion":1,"outcome":"ready","message":"Ready to build.","shortDescription":"Mixed intents.","materialRideableMountSet":{"materialName":"Azure","color":"blue","sourceItem":"diamond","sourceCount":4,"health":24},"materialBossEntitySet":{"materialName":"Azure","color":"red","sourceItem":"diamond","sourceCount":4,"health":40}}
+        """
+        let responseData = try JSONSerialization.data(withJSONObject: ["output": [["content": [["type": "output_text", "text": structuredText]]]]])
+        URLProtocolStub.store.setHandler { request in
+            (try XCTUnwrap(HTTPURLResponse(url: try XCTUnwrap(request.url), statusCode: 200, httpVersion: nil, headerFields: nil)), responseData)
+        }
+        defer { URLProtocolStub.store.setHandler(nil) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [URLProtocolStub.self]
+        let stableIdentity = identity()
+        let client = OpenAIResponsesClient(apiKey: "test-key", session: URLSession(configuration: configuration), identityGenerator: { stableIdentity })
+
+        do {
+            _ = try await client.generateProject(from: "A rideable mount and a boss")
+            XCTFail("An intent carrying two payloads must be rejected.")
+        } catch {
+            guard case LLMClientError.invalidResponse = error else {
+                return XCTFail("Expected invalidResponse, got \(error).")
+            }
+        }
+    }
+
     func testClientReturnsUnsupportedForMusicRecordIntentInStableProfile() async throws {
         let structuredText = """
         {"schemaVersion":1,"outcome":"ready","message":"Ready to build.","shortDescription":"A dreamy music record.","musicRecordSet":{"title":"First Light","color":"cyan","style":"dreamy"}}

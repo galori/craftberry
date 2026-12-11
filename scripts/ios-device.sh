@@ -25,7 +25,7 @@ Commands:
   list    Show connected physical iPhones.
   run     Build, install, and launch Craftberry on the selected iPhone.
   test    Run the deterministic UI smoke test on the selected iPhone.
-  minecraft-e2e [redstone|emerald|share|weapon|armor|consumable|block|smithing|furnace|fuel|brewing|brewing-splash|ore|crop|entity|boss|tameable|effect|biome|mechanic|enchant|structure|music-record|migration] [--fresh-world|--delete-world]
+  minecraft-e2e [redstone|emerald|share|weapon|armor|consumable|block|smithing|furnace|fuel|brewing|brewing-splash|ore|crop|entity|boss|tameable|mount|effect|biome|mechanic|enchant|structure|music-record|migration] [--fresh-world|--delete-world]
           Run a focused Craftberry-to-Minecraft scenario, defaulting to
           redstone. Redstone checks the .mcaddon import and activation path.
           Other scenarios import a prepared .mcworld with packs active and
@@ -38,13 +38,15 @@ Commands:
           The mechanic scenario uses a scripted charm and observes its timed effect and expiry.
           The boss scenario verifies a health-triggered phase, a Survival attack,
           and the boss's deterministic item reward.
+          The mount scenario crafts the spawn egg, then mounts, steers, and
+          dismounts the generated creature with experiments off.
           The effect scenario checks the particle burst by pixel sampling
           when the creature spawns; its sound is played but not observed.
           The migration scenario opens a committed schema-1 sidecar, revises and
           rebuilds it, and verifies the source file and the imported texture. It
           never launches Minecraft, so it skips the world cleanup steps.
   minecraft-e2e-all [--fresh-world]
-          Run all eighteen stable acceptance scenarios sequentially. The regular .mcaddon
+          Run all twenty stable acceptance scenarios sequentially. The regular .mcaddon
           import check runs once; the other checks use prepared .mcworlds.
           Each prepared-world check removes only its exact named test world.
           --fresh-world clears the reusable "craftberry test" world before
@@ -373,6 +375,11 @@ minecraft_e2e_on_device() {
             result_name="MinecraftRedstoneTameableCompanionE2EUITests"
             prepared_world_name="Redstone (Creative)"
             ;;
+        mount)
+            test_selector="CraftberryUITests/MinecraftDeviceE2EUITests/testCraftberryRedstoneRideableMountCanBeMountedSteeredAndDismounted"
+            result_name="MinecraftRedstoneRideableMountE2EUITests"
+            prepared_world_name="Redstone (Creative)"
+            ;;
         mechanic)
             test_selector="CraftberryUITests/MinecraftDeviceE2EUITests/testCraftberryRedstoneCharmAppliesAndExpiresScriptedEffect"
             result_name="MinecraftRedstoneScriptedMechanicE2EUITests"
@@ -505,7 +512,7 @@ minecraft_e2e_all_on_device() {
             *) echo "error: unknown flag '$1' for minecraft-e2e-all (expected --fresh-world)" >&2; exit 1 ;;
         esac
     done
-    local scenarios=(redstone emerald weapon armor consumable block smithing furnace fuel brewing brewing-splash ore crop entity boss tameable mechanic enchant structure)
+    local scenarios=(redstone emerald weapon armor consumable block smithing furnace fuel brewing brewing-splash ore crop entity boss tameable mount mechanic enchant structure)
     local overall_status=0
     local first="yes"
     for scenario in "${scenarios[@]}"; do

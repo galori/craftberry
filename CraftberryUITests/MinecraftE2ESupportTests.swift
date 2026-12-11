@@ -103,6 +103,51 @@ final class MinecraftE2ESupportTests: XCTestCase {
         XCTAssertLessThan(countReward, confirmReward)
     }
 
+    func testRideableMountAcceptanceScenarioMountsSteersAndDismounts() throws {
+        let scenario = MinecraftE2EScenario.redstoneRideableMountSet
+
+        XCTAssertEqual(scenario.launchArgument, "--ui-testing-redstone-rideable-mount-set")
+        XCTAssertEqual(scenario.expectedCraftedItemName, "Redstone Spawn Egg")
+        XCTAssertTrue(scenario.craftingPlan.recipes.isEmpty, "The mount scenario issues its deterministic egg by command; the shared Creative search keyboard cannot type the space in 'redstone ingot'.")
+        let commands = scenario.postCraftingSteps.compactMap { step -> String? in
+            guard case .chatCommand(let command) = step.action else { return nil }
+            return command
+        }
+        XCTAssertTrue(commands.contains("/replaceitem entity @s slot.hotbar 0 craftberry:redstone_fueltest_spawn_egg 1"))
+        XCTAssertTrue(commands.allSatisfy { $0 == $0.lowercased() }, "Mount scenario chat commands must stay on the calibrated lowercase keyboard plane.")
+        XCTAssertTrue(commands.contains("/testfor @e[family=rideable_mount]"))
+        XCTAssertTrue(commands.contains("/testfor @e[family=rideable_mount,x=98,y=81,z=95,rm=3]"))
+        XCTAssertTrue(commands.contains("/testfor @e[family=rideable_mount,x=98,y=81,z=95,r=3]"))
+        XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .assertText("Dismount") })
+        XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .tapTextRow(x: 0.5, text: "Dismount") })
+        // Run 48724713008: the world tap on the mount only draws the game's "Ride" plate
+        // (all 17 OCR attempts read "Ride", never "Dismount"), so the tap alone never mounts.
+        // The plate press is what mounts, exactly like the tameable "Tame" plate.
+        XCTAssertTrue(scenario.postCraftingSteps.contains { $0.action == .tapTextRow(x: 0.5, text: "Ride") })
+        XCTAssertTrue(scenario.postCraftingSteps.contains { step in
+            if case .drag = step.action { return true }
+            return false
+        })
+
+        let names = scenario.postCraftingSteps.map(\.name)
+        let spawn = try XCTUnwrap(names.firstIndex { $0.contains("Use the spawn egg") })
+        let mount = try XCTUnwrap(names.firstIndex { $0 == "Mount the creature" })
+        let pressRide = try XCTUnwrap(names.firstIndex { $0 == "Press Minecraft's Ride action" })
+        XCTAssertEqual(scenario.postCraftingSteps[pressRide].action, .tapTextRow(x: 0.5, text: "Ride"))
+        let confirmMounted = try XCTUnwrap(names.firstIndex { $0 == "Confirm the player is mounted" })
+        let steer = try XCTUnwrap(names.firstIndex { $0.contains("steering moved") })
+        let dismount = try XCTUnwrap(names.firstIndex { $0 == "Press Minecraft's Dismount action" })
+        let moveAway = try XCTUnwrap(names.firstIndex { $0 == "Move the player away from the mount" })
+        let confirmLeftBehind = try XCTUnwrap(names.firstIndex { $0 == "Confirm the mount stayed behind after dismount" })
+        XCTAssertLessThan(spawn, mount)
+        XCTAssertLessThan(mount, pressRide)
+        XCTAssertLessThan(pressRide, confirmMounted)
+        XCTAssertLessThan(confirmMounted, steer)
+        XCTAssertLessThan(steer, dismount)
+        XCTAssertLessThan(dismount, moveAway)
+        XCTAssertLessThan(moveAway, confirmLeftBehind)
+    }
+
     func testEffectScenarioProvesTheCreatureExistsAndKeepsTheBurstAsEvidence() throws {
         let scenario = MinecraftE2EScenario.redstoneEffectEntitySet
         XCTAssertEqual(scenario.launchArgument, "--ui-testing-redstone-effect-set")

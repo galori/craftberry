@@ -306,6 +306,26 @@ final class MinecraftChatMatchingTests: XCTestCase {
         ))
     }
 
+    /// Run 47946639087 read the in-hand spawn-egg tooltip as "1 * Fiedstone Spaun Egg":
+    /// at tooltip size the pixel font's capital R loses its leg ("Fiedstone" for "Redstone")
+    /// and w/u merge ("Spaun" for "Spawn"), the same R misread run 46386631215 proved for the
+    /// ingot. The spawn-egg assert accepts exactly these two proven misreads, while an empty,
+    /// wrong-item, or failure reply still fails. Passive run 48467776600 failed the same way,
+    /// so the canonicalization lives in Support's normalize where both lanes share it.
+    func testSpawnEggAssertAcceptsOnlyItsProvenOCRMisreads() {
+        func screen(_ reply: String) -> [MinecraftOCRLine] {
+            [line("Position: 100, 80, 95", top: 0.234), line(reply, top: 0.286)]
+        }
+        for misread in ["1 * Fiedstone Spaun Egg", "Fiedstone Spaun Egg", "Redstone Spawn Egg", "Redstone Spaun Egg", "Fiedstone Spawn Egg"] {
+            XCTAssertNotNil(MinecraftChatMatching.newestMatch(for: ["Redstone Spawn Egg"], in: screen(misread), baseline: []), misread)
+        }
+        XCTAssertNotNil(MinecraftChatMatching.newestMatch(for: ["Spawn"], in: screen("Spaun"), baseline: []))
+        for wrong in ["Diamond Sword", "Stone", "Bone", "Could not find entity", ""] {
+            XCTAssertNil(MinecraftChatMatching.newestMatch(for: ["Redstone Spawn Egg"], in: screen(wrong), baseline: []), wrong)
+        }
+        XCTAssertNil(MinecraftChatMatching.newestMatch(for: ["Redstone Spawn Egg"], in: [], baseline: []))
+    }
+
     private func line(_ text: String, top: CGFloat) -> MinecraftOCRLine {
         MinecraftOCRLine(text: text, top: top, bottom: top + 0.04)
     }

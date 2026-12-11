@@ -293,8 +293,21 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
                     )
                     : nil,
                 tameable: nil,
-                isTamed: nil,
-                behaviorFollowOwner: nil
+                isTamed: entity.archetype == .rideable ? EntityDocument.EmptyComponent() : nil,
+                behaviorFollowOwner: nil,
+                rideable: entity.archetype == .rideable
+                    ? EntityDocument.Rideable(
+                        seatCount: 1,
+                        crouchingSkipInteract: true,
+                        familyTypes: ["player"],
+                        interactText: "action.interact.ride.horse",
+                        seats: [EntityDocument.Rideable.Seat(position: [0.0, 0.925, -0.2])]
+                    )
+                    : nil,
+                isSaddled: entity.archetype == .rideable ? EntityDocument.EmptyComponent() : nil,
+                inputGroundControlled: entity.archetype == .rideable ? EntityDocument.EmptyComponent() : nil,
+                canPowerJump: entity.archetype == .rideable ? EntityDocument.EmptyComponent() : nil,
+                behaviorPlayerRideTamed: entity.archetype == .rideable ? EntityDocument.EmptyComponent() : nil
             )
             var componentGroups = [adultGroupName: adultGroup]
             var spawnComponentGroups = [adultGroupName]
@@ -413,9 +426,11 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
                     componentGroups: componentGroups,
                     events: events,
                     components: EntityDocument.Components(
-                        typeFamily: EntityDocument.TypeFamily(family: [entity.id.rawValue, isHostile ? "monster" : "animal", "mob"] + (entity.archetype == .tameable ? ["tameable_companion"] : [])),
+                        typeFamily: EntityDocument.TypeFamily(family: [entity.id.rawValue, isHostile ? "monster" : "animal", "mob"] + (entity.archetype == .tameable ? ["tameable_companion"] : []) + (entity.archetype == .rideable ? ["rideable_mount"] : [])),
                         breathable: EntityDocument.Breathable(totalSupply: 15, suffocateTime: 0),
-                        collisionBox: EntityDocument.CollisionBox(width: 0.6, height: 0.8),
+                        collisionBox: entity.archetype == .rideable
+                            ? EntityDocument.CollisionBox(width: 1.4, height: 1.6)
+                            : EntityDocument.CollisionBox(width: 0.6, height: 0.8),
                         nameable: EntityDocument.EmptyComponent(),
                         health: EntityDocument.Health(value: entity.health, max: entity.health),
                         movement: EntityDocument.Movement(value: 0.25),
@@ -443,9 +458,9 @@ public final class BedrockAddOnCompiler: AddOnCompiling, Sendable {
                                 priority: 2
                             )
                             : nil,
-                        jumpStatic: isHostile || entity.archetype == .tameable ? EntityDocument.EmptyComponent() : nil,
-                        movementBasic: isHostile || entity.archetype == .tameable ? EntityDocument.EmptyComponent() : nil,
-                        navigationWalk: isHostile || entity.archetype == .tameable
+                        jumpStatic: isHostile || entity.archetype == .tameable || entity.archetype == .rideable ? EntityDocument.EmptyComponent() : nil,
+                        movementBasic: isHostile || entity.archetype == .tameable || entity.archetype == .rideable ? EntityDocument.EmptyComponent() : nil,
+                        navigationWalk: isHostile || entity.archetype == .tameable || entity.archetype == .rideable
                             ? EntityDocument.NavigationWalk(canPassDoors: true, canWalk: true)
                             : nil,
                         boss: entity.archetype == .boss ? EntityDocument.Boss(hudRange: 55, shouldDarkenSky: false) : nil

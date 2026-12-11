@@ -163,6 +163,14 @@ final class MinecraftDeviceE2EUITests: XCTestCase {
         #endif
     }
 
+    func testCraftberryRedstoneRideableMountCanBeMountedSteeredAndDismounted() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("This is a physical-device Minecraft acceptance test; it requires Minecraft installed on the dedicated iPhone.")
+        #else
+        try MinecraftE2EHarness(testCase: self).runPreconfiguredWorld(.redstoneRideableMountSet, gameMode: .creative)
+        #endif
+    }
+
     func testCraftberryRedstoneCharmAppliesAndExpiresScriptedEffect() throws {
         #if targetEnvironment(simulator)
         throw XCTSkip("This is a physical-device Minecraft acceptance test; it requires Minecraft installed on the dedicated iPhone.")
@@ -212,6 +220,13 @@ private let firstCraftSlot = layout.hotbarSlot(1)
 private let slotAfterIngredientsReturn = layout.hotbarSlot(6)
 
 extension MinecraftE2EScenario {
+    private static func withChatSettle(_ steps: [MinecraftStep]) -> [MinecraftStep] {
+        steps.flatMap { step in
+            guard case .chatCommand = step.action else { return [step] }
+            return [step, MinecraftStep(name: "Let chat close after \(step.name)", action: .wait(seconds: 2))]
+        }
+    }
+
     static let emeraldSword = MinecraftE2EScenario(
         launchArgument: "--ui-testing-emerald-sword",
         prompt: "Create an Emerald Test Sword crafted from emeralds",
@@ -897,6 +912,62 @@ extension MinecraftE2EScenario {
             MinecraftStep(name: "Query for the companion near its distant owner", action: .chatCommand("/testfor @e[family=tameable_companion,r=6]")),
             MinecraftStep(name: "Confirm the companion followed its owner", action: .assertText("Found"))
         ]
+    )
+
+    static let redstoneRideableMountSet = MinecraftE2EScenario(
+        launchArgument: "--ui-testing-redstone-rideable-mount-set",
+        additionalLaunchArguments: ["--ui-testing-stable-fuel-identifier"],
+        prompt: "Generate a redstone rideable mount with a craftable spawn egg",
+        projectName: "Redstone",
+        expectedCraftedItemName: "Redstone Spawn Egg",
+        behaviorPackName: "Redstone Behavior",
+        resourcePackName: "Redstone Resources",
+        craftingPlan: MinecraftCraftingPlan(recipes: [], finalHotbarTap: nil),
+        postCraftingSteps: withChatSettle([
+            // shortcut: the shared Creative search keyboard cannot type the space in
+            // "redstone ingot" on the iPhone 13 Pro (space key absent from the
+            // accessibility tree, runs 47924313438 and 47929500998). Issue the
+            // already unit-tested spawn egg by command so this scenario measures
+            // mount, steering, and dismount rather than inventory search.
+            MinecraftStep(name: "Close the staged crafting interface", action: .tap(x: layout.closeCraftingTable.x, y: layout.closeCraftingTable.y)),
+            MinecraftStep(name: "Wait for the creative HUD", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Build a clear mount platform", action: .chatCommand("/fill 94 79 94 106 79 96 stone")),
+            MinecraftStep(name: "Clear the air above the mount platform", action: .chatCommand("/fill 94 80 94 106 82 96 air")),
+            MinecraftStep(name: "Place a solid spawn-egg target block", action: .chatCommand("/setblock 98 80 95 stone")),
+            MinecraftStep(name: "Return to the calibrated mount spawn position", action: .chatCommand("/tp @s 100 80 95 90 45")),
+            MinecraftStep(name: "Give the deterministic Redstone Spawn Egg", action: .chatCommand("/replaceitem entity @s slot.hotbar 0 craftberry:redstone_fueltest_spawn_egg 1")),
+            MinecraftStep(name: "Select the Redstone Spawn Egg", action: .tap(x: layout.hotbarSlot(1).x, y: layout.hotbarSlot(1).y)),
+            MinecraftStep(name: "Use the spawn egg on the nearby block", action: .tap(x: 0.5075, y: 0.265)),
+            MinecraftStep(name: "Wait for the rideable mount to spawn", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Face the spawned mount for riding", action: .chatCommand("/tp @s 100 80 95 90 10")),
+            MinecraftStep(name: "Query for the spawned rideable mount", action: .chatCommand("/testfor @e[family=rideable_mount]")),
+            MinecraftStep(name: "Confirm the rideable mount spawned", action: .assertText("Found")),
+            MinecraftStep(name: "Center the mount for the ride interaction", action: .chatCommand("/tp @e[family=rideable_mount] 98 81 95")),
+            MinecraftStep(name: "Wait for the mount to settle", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Mount the creature", action: .tap(x: 0.5, y: 0.5)),
+            // Run 48724713008: the world tap on the mount does not mount the player by itself —
+            // it only draws the game's "Ride" action button (all 17 OCR attempts read "Ride",
+            // never "Dismount"). Press the button Minecraft offers, found by its own label,
+            // exactly like the tameable "Tame" plate.
+            MinecraftStep(name: "Press Minecraft's Ride action", action: .tapTextRow(x: 0.5, text: "Ride")),
+            MinecraftStep(name: "Wait for the mounted controls", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Confirm the player is mounted", action: .assertText("Dismount")),
+            MinecraftStep(name: "Push the left movement control forward", action: .drag(x: 0.20, y: 0.75, endX: 0.20, endY: 0.50)),
+            MinecraftStep(name: "Keep steering the mount forward", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Push the left movement control forward again", action: .drag(x: 0.20, y: 0.75, endX: 0.20, endY: 0.50)),
+            MinecraftStep(name: "Keep steering the mount forward again", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Push the left movement control forward once more", action: .drag(x: 0.20, y: 0.75, endX: 0.20, endY: 0.50)),
+            MinecraftStep(name: "Wait for the steered mount to travel", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Query for the mount away from its spawn point", action: .chatCommand("/testfor @e[family=rideable_mount,x=98,y=81,z=95,rm=3]")),
+            MinecraftStep(name: "Confirm steering moved the mount", action: .assertText("Found")),
+            MinecraftStep(name: "Return the mount to a known dismount point", action: .chatCommand("/tp @e[family=rideable_mount] 98 81 95")),
+            MinecraftStep(name: "Wait for the mount to settle before dismounting", action: .wait(seconds: 1)),
+            MinecraftStep(name: "Press Minecraft's Dismount action", action: .tapTextRow(x: 0.5, text: "Dismount")),
+            MinecraftStep(name: "Wait for the player to dismount", action: .wait(seconds: 2)),
+            MinecraftStep(name: "Move the player away from the mount", action: .chatCommand("/tp @s 112 80 95 90 0")),
+            MinecraftStep(name: "Query for the mount at the dismount point", action: .chatCommand("/testfor @e[family=rideable_mount,x=98,y=81,z=95,r=3]")),
+            MinecraftStep(name: "Confirm the mount stayed behind after dismount", action: .assertText("Found"))
+        ])
     )
 
     static let redstoneMechanicSet = MinecraftE2EScenario(
